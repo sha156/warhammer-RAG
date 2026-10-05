@@ -1,14 +1,15 @@
 """Read-only, hash-bound retained metadata bundles for authority rebuilds.
 
-This first boundary authenticates metadata integrity, not canonical body coverage.
-It does not adopt metadata, edit a database, commit, or publish a candidate. A later
-recovery boundary must check final authority/category witnesses before adoption.
+These boundaries authenticate metadata integrity and detect canonical body drift,
+without new canonical body certification. They do not adopt metadata, edit a
+database, commit, or publish. Recovery must separately verify final authorities.
 Callers must coordinate a single writer throughout freezing and publication.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import sqlite3
 import sys
@@ -308,3 +309,150 @@ def load_retained_bundle(path: Path, *, expected_sha256: str,
     bundle = _json(raw.decode("utf-8"))
     validate_retained_bundle(bundle, plan=plan)
     return bundle
+
+
+# Versioned consumer dependency map, not a semantic interpretation of rules.
+# text_zh in abilities contains the imported ENGLISH rule body. Composition
+# consumers use points_json.items; retaining the whole input is deliberately
+# conservative, including price/provenance changes, rather than guessing which
+# descriptors encode model counts. Localization remains part of consumed rows.
+BODY_CATEGORY_INPUTS = {
+    "models": (
+        ("models", "unit_id,name,m,t,sv,invuln,w,ld,oc,base,count_options_json", "unit_id", "rowid"),
+        ("datasheets", "damaged_w,damaged_description", "id", "rowid"),
+    ),
+    "weapons": (
+        ("weapons", "id,unit_id,name_zh,name_en,range,a,bs_ws,s,ap,d,keywords_json", "unit_id", "rowid"),
+    ),
+    "abilities": (
+        ("abilities", "id,owner_id,scope,condition_json,name_zh,name_en,text_zh,effect_dsl_json,dsl_status",
+         "owner_id", "rowid"),
+    ),
+    "equipment": (
+        ("datasheets", "loadout,transport,leader_head,leader_footer", "id", "rowid"),
+        # The weapon option pool and Leader/other rule restrictions are consumed
+        # alongside the equipment text. Do not infer which prose is a restriction.
+        ("weapons", "id,unit_id,name_zh,name_en,range,a,bs_ws,s,ap,d,keywords_json", "unit_id", "rowid"),
+        ("abilities", "id,owner_id,scope,condition_json,name_zh,name_en,text_zh,effect_dsl_json,dsl_status",
+         "owner_id", "rowid"),
+    ),
+    "composition": (
+        ("units", "points_json", "id", "rowid"),
+        ("models", "name,count_options_json", "unit_id", "rowid"),
+        ("datasheets", "loadout,role,legend,virtual", "id", "rowid"),
+    ),
+    "keywords": (("units", "keywords_json", "id", "rowid"),),
+}
+
+
+def _cell(value: Any) -> list:
+    """Encode SQLite storage types without null/empty/numeric coercion."""
+    if value is None:
+        return ["null"]
+    if type(value) is str:
+        return ["text", value]
+    if type(value) is int:
+        return ["integer", str(value)]
+    if type(value) is float and math.isfinite(value):
+        return ["real", repr(value)]
+    if type(value) is bytes:
+        return ["blob", value.hex()]
+    raise ValueError("Unsupported/non-finite body witness storage value")
+
+
+def _body_rows(conn: sqlite3.Connection, table: str, columns: str,
+               predicate: str, args: tuple, order: str) -> dict[str, Any]:
+    # Every SQL identifier comes from the fixed map above or the DSL allowlist.
+    rows = _query(conn, f"SELECT {columns} FROM {table} WHERE {predicate} ORDER BY {order}", args)
+    return {"table": table, "columns": columns.split(","),
+            "rows": [[_cell(value) for value in row] for row in rows]}
+
+
+def _body_identity(conn: sqlite3.Connection, identity: dict[str, Any]) -> None:
+    if len(_query(conn, "SELECT id FROM factions WHERE id=?", (identity["faction_id"],))) != 1:
+        raise ValueError("Body witness canonical faction mismatch")
+    uid = identity["unit_id"]
+    if uid is None:
+        if _query(conn, "SELECT id FROM units WHERE faction_id=? AND lower(name_en)=lower(?)",
+                  (identity["faction_id"], identity["name_en"])):
+            raise ValueError("Source-only identity gained a canonical body")
+        return
+    rows = _query(conn, "SELECT name_en,faction_id,keywords_json FROM units WHERE id=?", (uid,))
+    if len(rows) != 1 or list(rows[0][:2]) != [identity["name_en"], identity["faction_id"]]:
+        raise ValueError("Body witness canonical identity mismatch")
+    keywords = _json(rows[0][2])
+    if not isinstance(keywords, dict) or keywords.get("faction_keywords") != identity["faction_keywords"]:
+        raise ValueError("Body witness ordered faction keywords mismatch")
+    sheets = _query(conn, "SELECT name,faction_id FROM datasheets WHERE id=?", (uid,))
+    if len(sheets) != 1 or list(sheets[0]) != [identity["name_en"], identity["faction_id"]]:
+        raise ValueError("Body witness datasheet identity mismatch")
+
+
+def capture_body_witnesses(conn: sqlite3.Connection, *, bundle: dict[str, Any],
+                           plan: dict[str, Any]) -> dict[str, Any]:
+    """Read declared canonical English categories on a caller-owned connection.
+
+    This is a drift witness for already accepted declarations, never a new body
+    certification. The caller must separately authenticate raw sources, current
+    ledger/markers, historical receipts and the external witness digest before
+    metadata recovery. Localized unit_zh_detail/glossary and guarded ability
+    projections require a separate witness before full-body metadata adoption;
+    this map alone is NOT a complete card/wiki consumer-category boundary.
+    No SQL writes, commit, connection close or publication.
+    Historical coverage history is integrity-checked but is not re-certified as
+    today's body. The caller owns a stable read/candidate transaction.
+    """
+    bundle = _json(bundle_bytes(bundle).decode("utf-8"))
+    plan = _json(bundle_bytes(plan).decode("utf-8"))
+    validate_retained_bundle(bundle, plan=plan)
+    images = {table: _rows(image, table) for table, image in bundle["tables"].items()}
+    records = _coverage(images)
+    witnesses = []
+    for record, (_, key, raw) in zip(records, images["source_coverage_registry"]):
+        identity = record["identity"]
+        _body_identity(conn, identity)
+        body = record["body"]
+        if body["scope"] == ["full_body"] or body["retained_snapshot"] is not None:
+            scope = list(BODY_CATEGORY_INPUTS)
+        else:
+            scope = body["scope"]
+        categories = {}
+        for category in scope:
+            categories[category] = [
+                _body_rows(conn, table, columns, f"{column}=?", (identity["unit_id"],), order)
+                for table, columns, column, order in BODY_CATEGORY_INPUTS[category]]
+            if category == "abilities":
+                # profile.load_unit_dsl validates EVERY non-null payload before
+                # filtering its faction. Bind that whole validation dependency,
+                # including shared stratagem/enhancement DSL, not just owned rows.
+                from engines.simulator.dsl import parse_db_payload
+                for table in ("abilities", "stratagems", "enhancements"):
+                    image = _body_rows(conn, table, "id,effect_dsl_json,dsl_status",
+                                       "effect_dsl_json IS NOT NULL", (), "rowid")
+                    for row in image["rows"]:
+                        if row[1][0] != "text":
+                            raise ValueError("Consumed DSL payload must be text")
+                        parse_db_payload(row[1][1])
+                    categories[category].append(image)
+        if body["scope"] == ["full_body"] or body["retained_snapshot"] is not None:
+            if not categories["models"][0]["rows"]:
+                raise ValueError("Full/retained body witness requires model rows")
+        witnesses.append({"identity_key": key, "record_sha256": hashlib.sha256(raw.encode("utf-8")).hexdigest(),
+                          "identity": identity, "categories": categories})
+    # Detach all caller-owned objects, preserving raw strings inside witnesses.
+    return _json(bundle_bytes({"schema_version": 1, "purpose": "accepted_body_drift_only",
+                               "records": witnesses}).decode("utf-8"))
+
+
+def validate_body_witnesses(conn: sqlite3.Connection, *, bundle: dict[str, Any],
+                            plan: dict[str, Any], witnesses: dict[str, Any],
+                            expected_sha256: str) -> None:
+    """Reject any certified category/identity drift; never refresh its witness."""
+    _digest(expected_sha256)
+    expected = bundle_bytes(witnesses)
+    if hashlib.sha256(expected).hexdigest() != expected_sha256:
+        raise ValueError("External body witness digest mismatch")
+    # Revalidates ALL retained inventory/history before an equal-body shortcut.
+    actual = capture_body_witnesses(conn, bundle=bundle, plan=plan)
+    if bundle_bytes(actual) != expected:
+        raise ValueError("Accepted body category/identity witness changed; reviewed replacement required")
