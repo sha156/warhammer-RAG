@@ -328,7 +328,8 @@ def _insert_keywords(cur, rows: List[dict]) -> int:
 
 def build_database(csv_dir: Path, db_path: Path,
                     terms_path: Optional[Path] = None, *,
-                    historical_mfm_snapshot: Optional[Path] = None) -> BuildReport:
+                    historical_mfm_snapshot: Optional[Path] = None,
+                    prior_db_path: Optional[Path] = None) -> BuildReport:
     """建表并导入当前已有的 CSV。
 
     缺失的 CSV（Wargear.csv 除外）计入 missing_csv；已有数据的表如实导入行数；
@@ -337,6 +338,12 @@ def build_database(csv_dir: Path, db_path: Path,
 
     原子替换：先写 `<db>.tmp.sqlite`，全部导入成功 commit 后 os.replace 到 db_path；
     中途任何失败删临时文件、旧库保持原样（旧实现先 unlink 旧库，崩溃留残缺 db）。
+
+    ``prior_db_path`` selects the read-only retained archive/MFM input when
+    ``db_path`` is a private candidate. Omission keeps the existing destination
+    as the prior, including first-build absence. An explicit prior must exist
+    and must not be the scratch file this builder removes. The caller owns
+    input hash validation and the outer authority/publication boundary.
     """
     csv_dir = Path(csv_dir)
     report = BuildReport(
@@ -345,8 +352,14 @@ def build_database(csv_dir: Path, db_path: Path,
                      and not (csv_dir / name).exists()])
 
     db_path = Path(db_path)
-    db_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = db_path.with_suffix(".tmp.sqlite")
+    prior_path = db_path if prior_db_path is None else Path(prior_db_path)
+    if prior_db_path is not None:
+        if prior_path.resolve() == tmp_path.resolve():
+            raise ValueError("Explicit prior database must not be the build scratch file")
+        if not prior_path.is_file():
+            raise FileNotFoundError("Explicit prior database is missing: " + str(prior_path))
+    db_path.parent.mkdir(parents=True, exist_ok=True)
     if tmp_path.exists():
         tmp_path.unlink()
 
@@ -434,10 +447,10 @@ def build_database(csv_dir: Path, db_path: Path,
                     cur, _read_csv(path, report))
 
             report.historical_prices = preserve_historical_prices(
-                db_path, conn, historical_mfm_snapshot)
+                prior_path, conn, historical_mfm_snapshot)
             # Deleted source cards may disappear from newer caches. Preserve their
             # verified archive without carrying old canonical tables into the rebuild.
-            archived = preserve_archived_units(db_path, conn)
+            archived = preserve_archived_units(prior_path, conn)
             if archived:
                 report.row_counts["source_archived_units"] = archived
             conn.commit()
