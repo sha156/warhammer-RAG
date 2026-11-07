@@ -263,6 +263,63 @@ def _extract_json_object(text: str) -> Dict[str, Any]:
     return obj
 
 
+def _extract_step(text: str, tool_specs: List[Dict[str, str]]) -> Dict[str, Any]:
+    """Keep JSON steps intact; recover only explicitly named, registered DSML tools.
+
+    DeepSeek can leak native markup even in JSON mode, sometimes without the
+    opening invoke/parameter tags. Never identify a tool from argument names.
+    Like the loop protocol, return one step; later calls must be planned again
+    after the model sees this tool's result.
+    """
+    try:
+        return _extract_json_object(text)
+    except ValueError:
+        if not text or "｜｜DSML｜｜" not in text:
+            raise
+    registered = {spec["name"] for spec in tool_specs}
+    for block in text.split("</｜｜DSML｜｜ invoke>")[:-1]:
+        invoke = re.search(r'<｜｜DSML｜｜ invoke\b([^>]*)>', block)
+        attributes = dict(re.findall(r'(\w+)="([^"]*)"', invoke[1])) if invoke else {}
+        body = block[invoke.end():] if invoke else block
+        params: Dict[str, Any] = {}
+        try:
+            for parameter in re.finditer(
+                r'<｜｜DSML｜｜ parameter\b([^>]*)>(.*?)</｜｜DSML｜｜ parameter>',
+                body, re.DOTALL,
+            ):
+                attrs = dict(re.findall(r'(\w+)="([^"]*)"', parameter[1]))
+                name = attrs.get("name")
+                if not name or name in params:
+                    raise ValueError("DSML 参数名缺失或重复")
+                params[name] = (parameter[2] if attrs.get("string") == "true"
+                                else json.loads(parameter[2]))
+            named_tool = attributes.get("name")
+            explicit_tool = params.pop("tool", None)
+            tool = named_tool if named_tool in registered else explicit_tool
+            if not isinstance(tool, str) or tool not in registered:
+                continue
+            if explicit_tool is not None and explicit_tool != tool:
+                continue
+            # Remove complete parameters and dangling wrapper tags from a
+            # truncated prefix, retaining its JSON argument object verbatim.
+            remainder = re.sub(
+                r'<｜｜DSML｜｜ parameter\b[^>]*>.*?</｜｜DSML｜｜ parameter>',
+                '', body, flags=re.DOTALL,
+            )
+            remainder = re.sub(r'</?｜｜DSML｜｜ (?:calls|parameter)\b[^>]*>', '', remainder).strip()
+            if remainder:
+                if params:
+                    continue  # Two argument sources would be ambiguous.
+                args = json.loads(remainder)
+            else:
+                args = params["args"] if set(params) == {"args"} else params
+            if isinstance(args, dict):
+                return {"type": "tool_call", "tool": tool, "args": args}
+        except ValueError:
+            continue
+    raise ValueError("DSML 未包含可恢复的已注册工具步骤")
+
+
 class OpenAICompatLLMClient:
     """deepseek / glm 兼容 OpenAI 接口的真实 LLMClient。
 
@@ -330,18 +387,20 @@ class OpenAICompatLLMClient:
             want_json=True,
         )
         try:
-            return _extract_json_object(text)
+            return _extract_step(text, tool_specs)
         except ValueError:
-            # 只对「响应内容 JSON 解析失败」重试一次（模型偶发输出噪声/供应商静默
-            # 忽略 response_format）；API/网络异常不在此重试（直接抛给 loop 降级），
-            # 避免批量并发场景放大瞬时故障调用量（评审 L 项）。
+            # 只对响应内容解析失败重试一次，不重试 API/网络异常。
+            retry_messages = chat_messages + [{
+                "role": "user",
+                "content": "请只输出一个 JSON 步骤对象，不要输出工具调用标记。",
+            }]
             text = self._chat(
-                chat_messages,
+                retry_messages,
                 max_tokens=3200,
                 temperature=self.temperature,
                 want_json=True,
             )
-            return _extract_json_object(text)
+            return _extract_step(text, tool_specs)
 
     # ── 底层调用 ──────────────────────────────────────────────────
     def _chat(
