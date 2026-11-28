@@ -2,10 +2,7 @@
 import copy
 import json
 import sqlite3
-import subprocess
-import sys
 from contextlib import closing
-from pathlib import Path
 
 import pytest
 
@@ -364,22 +361,19 @@ def test_reintroduced_superseded_source_list_is_rejected(tmp_path):
 
 
 def test_new_metadata_conflict_returns_nonzero_from_actual_csv_build_cli(tmp_path):
-    from tests.test_official_restore_failures import _CLI_BOOTSTRAP
-    db = database(tmp_path)
+    from tests.test_official_restore_failures import _run_build_cli
+
     declared = manifest()
     declared["unit_sources"]["one"][0]["published"] = "2026-02-30"
-    path = tmp_path / "synthetic.json"
-    path.write_text(json.dumps(declared), encoding="utf-8")
-    (tmp_path / "Abilities.csv").write_text(
-        "id|name|description|\nrule|Synthetic rule|old|\n", encoding="utf-8")
-    result = subprocess.run([sys.executable, "-X", "utf8", "-c", _CLI_BOOTSTRAP, str(db), str(path)],
-        cwd=str(Path(__file__).resolve().parents[1]), capture_output=True, encoding="utf-8", timeout=30)
-    assert "'abilities': 1" in result.stdout
+    db, before, result = _run_build_cli(tmp_path, declared, {
+        "Abilities.csv": "id|name|description|\nrule|Synthetic rule|old|\n",
+    })
     assert result.returncode == 1, result.stdout + result.stderr
     assert "Invalid source date" in result.stdout
-    assert "Required restoration failed" in result.stdout
-    assert "CLI asset stage spy" not in result.stdout.split("Invalid source date", 1)[1]
-    with sqlite3.connect(db) as conn:
+    assert "Restored build failed" in result.stdout
+    assert "[1/11]" not in result.stdout
+    assert db.read_bytes() == before
+    with closing(sqlite3.connect(db)) as conn:
         assert conn.execute("SELECT text_zh FROM abilities").fetchall() == [("old",)]
         assert not conn.execute("SELECT name FROM sqlite_master WHERE name LIKE 'official_%'").fetchall()
 
