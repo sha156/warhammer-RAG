@@ -153,8 +153,11 @@ from db_compile.aliases import load_alias_expansions
 
 # 语料层级（11版迁移S2）：chunk 元数据缺 edition/layer 时（旧索引）按书名回退分类
 from corpus_manifest import edition_layer_tag, load_manifest, resolve_book_metadata
+import core_rules_sections
 
 _CORPUS_MANIFEST = load_manifest(Path(__file__).parent / "corpus_manifest.json")
+# F10: numbered-section excerpts of the current official rules (index cached per store).
+_SECTION_LANE = core_rules_sections.SectionLane()
 
 _DB_PATH = Path(__file__).parent / "db" / "wh40k.sqlite"
 # 别名库加载告警（H1）：None=正常。DB 文件不存在属预期（未构建，函数自身返回空 dict
@@ -381,116 +384,6 @@ def _complete_fetch_k(vectorstore, minimum):
     return max(minimum, count, len(docs))
 
 
-def _core_rules_target_intent(query: str) -> bool:
-    """Recognize the reviewed target-declaration rule question shape."""
-    return (
-        "核心规则" in query
-        and ("射击" in query or "攻击" in query)
-        and "目标" in query
-        and any(term in query for term in ("同时", "声明", "掷骰前", "剩余攻击", "转移", "转给"))
-    )
-
-
-_EXCERPT_GAP = "\n\n[…]\n\n"
-
-
-def _reviewed_range(text: str, start: str, end: str | None = None) -> str | None:
-    """Whole lines from the line containing ``start`` up to the line containing ``end``.
-
-    Without ``end`` the range stops at the next blank line (one paragraph).
-    Returns None when a marker is absent, so callers fail closed.
-    """
-    lines = text.splitlines()
-    first = next((i for i, line in enumerate(lines) if start in line), None)
-    if first is None:
-        return None
-    if end is None:
-        last = next((i for i in range(first + 1, len(lines)) if not lines[i].strip()), len(lines))
-    else:
-        last = next((i for i in range(first + 1, len(lines)) if end in lines[i]), None)
-        if last is None:
-            return None
-    excerpt = "\n".join(lines[first:last]).strip()
-    return excerpt or None
-
-
-def _reviewed_excerpt(source: Document, marker: str, ranges) -> Document | None:
-    parts = [_reviewed_range(source.page_content, *bounds) for bounds in ranges]
-    if any(part is None for part in parts):
-        return None
-    return Document(page_content=_EXCERPT_GAP.join(parts),
-                    metadata={**source.metadata, "reviewed_excerpt": marker})
-
-
-def _core_rules_section_passages(query: str, vectorstore, eligible) -> list[tuple[Document, Document]]:
-    """Return reviewed excerpts of the official sections target-declaration questions need.
-
-    Each item is ``(excerpt, source_chunk)``. The excerpts are whole-line ranges of
-    the official Core Rules chunks, chosen by reviewed section headings, so they fit
-    ahead of other evidence in the model-facing message budget. The lane does not
-    encode document IDs or printed/indexed page numbers, so a chunk reindex remains
-    safe. Missing or duplicate headings disable the lane and preserve ordinary RRF.
-    """
-    if not _core_rules_target_intent(query):
-        return []
-
-    documents = getattr(getattr(vectorstore, "docstore", None), "_dict", {}).values()
-    candidates = []
-    for document in documents:
-        metadata = document.metadata
-        if not eligible(metadata):
-            continue
-        tags = resolve_book_metadata(metadata, _CORPUS_MANIFEST)
-        if (metadata.get("book") != "Core Rules - New 40K Core Rules"
-                or tags.get("edition") != "11"
-                or tags.get("layer") != "rules"
-                or tags.get("status") == "historical"):
-            continue
-        candidates.append(document)
-
-    def has_heading(document, heading: str) -> bool:
-        return re.search(heading, document.page_content, flags=re.MULTILINE) is not None
-
-    making_attacks = [
-        document for document in candidates
-        if has_heading(document, r"^##\s*04\s*$")
-        and "### MAKING ATTACKS" in document.page_content
-        and "**2. SELECT TARGETS**" in document.page_content
-    ]
-    resolve_attacks = [
-        document for document in candidates
-        if has_heading(document, r"^##\s*3\.\s*RESOLVE ATTACKS 04\.03")
-        and "**Select Enemy Unit**" in document.page_content
-    ]
-    inflict_damage = [
-        document for document in candidates
-        if "### 4. INFLICT DAMAGE 05.04" in document.page_content
-    ]
-    if len(making_attacks) != 1 or len(resolve_attacks) != 1 or len(inflict_damage) != 1:
-        return []
-
-    plan = [
-        (making_attacks[0], "04 SELECTING TARGETS / 04.02 SELECT TARGETS", [
-            ("**SELECTING TARGETS**",),
-            ("### MAKING ATTACKS", "**1. SELECT WEAPONS**"),
-            ("**2. SELECT TARGETS**", "> ++"),
-        ]),
-        (resolve_attacks[0], "04.03 RESOLVE ATTACKS", [
-            ("## 3. RESOLVE ATTACKS 04.03", "**SEE ALSO**"),
-        ]),
-        (inflict_damage[0], "05.04 INFLICT DAMAGE", [
-            ("### 4. INFLICT DAMAGE 05.04",),
-        ]),
-    ]
-    pairs = []
-    for source, marker, ranges in plan:
-        excerpt = _reviewed_excerpt(source, marker, ranges)
-        if excerpt is None:
-            return []
-        pairs.append((excerpt, source))
-    return pairs
-
-
 # ══════════════════════════════════════════════
 #  混合检索核心函数
 # ══════════════════════════════════════════════
@@ -529,6 +422,7 @@ def hybrid_retrieve(
     （不影响其他召回通道继续工作）的故障描述；不传则行为与从前逐字节一致。
     """
     # ── 查询扩展（社区译名 → 库内译名）──
+    raw_query = query          # the section lane scores the user's own words
     query = expand_query(query)
     # A registry declaration also scopes indexes whose stored tags predate it.
     historical_declared = any(entry.get("status") == "historical"
@@ -589,8 +483,6 @@ def hybrid_retrieve(
         except Exception as e:
             _record_retrieval_failure(errors, "规则层保底检索", e)
 
-    section_docs = _core_rules_section_passages(query, vectorstore, eligible) if not filter_books else []
-
     # ── RRF 融合 ──
     merged = reciprocal_rank_fusion(faiss_docs, bm25_docs)
 
@@ -601,7 +493,7 @@ def hybrid_retrieve(
         # 「降级把前面成功的工具结果一并作废」是同一个形状。
         # 现实里两者共用同一个 vectorstore、很难只空一边（故审查里列为疑似），
         # 但 FAISS / BM25 任一侧抛异常时 merged 就是空的，那时保底还活着。
-        if not rules_docs and not section_docs:
+        if not rules_docs:
             return []
         merged = list(rules_docs)
 
@@ -627,24 +519,52 @@ def hybrid_retrieve(
             st.warning(f"Rerank 出错，使用 RRF 结果: {e}")
             top_passages = passages[:RERANK_TOP_N]
 
+    def passage_key(meta, text):
+        return (str(meta.get("source", "")), meta.get("page"), text)
+
+    def is_rules(passage):
+        return resolve_book_metadata(passage.get("meta") or {}, _CORPUS_MANIFEST)["layer"] == "rules"
+
+    # ── F10：编号章节摘录（section-aware lane）──
+    # Ranked chunks are cut by size, not by rule section, so an overview chunk can
+    # rank well while only pointing at the sections that hold the answer. The lane
+    # excerpts the sections the query names, the ranked rules hits belong to and
+    # those sections cross-reference. It returns [] (leaving RRF untouched) when no
+    # current rules section is involved, and fails closed on ambiguous keys. An
+    # explicit book filter turns it off, like the rules floor.
+    section_docs = []
+    if not filter_books:
+        def include_section(meta):
+            if not eligible(meta):
+                return False
+            tags = resolve_book_metadata(meta, _CORPUS_MANIFEST)
+            return (tags.get("layer") == "rules" and str(tags.get("edition")) == "11"
+                    and tags.get("status") != "historical")
+
+        # Rules passages that are sure to survive the shrink below; sections they
+        # already carry whole are not excerpted again.
+        rules_ranked = [p["text"] for p in top_passages if is_rules(p)]
+        delivered = set(rules_ranked[:max(RERANK_TOP_N - core_rules_sections.MAX_SECTIONS, 0)])
+        try:
+            section_docs = _SECTION_LANE.passages(
+                raw_query, vectorstore, include_section, faiss_docs + bm25_docs, delivered,
+                scope=json.dumps(_CORPUS_MANIFEST, sort_keys=True, ensure_ascii=False))
+        except Exception as e:
+            _record_retrieval_failure(errors, "规则章节摘录", e)
+            section_docs = []
+
     # The rules floor covers its own best candidates, not just the presence of
     # the layer. An overview can rank well without covering the asked rule.
     if rules_docs or section_docs:
-        def passage_key(meta, text):
-            return (str(meta.get("source", "")), meta.get("page"), text)
-
-        def is_rules(passage):
-            return resolve_book_metadata(passage.get("meta") or {}, _CORPUS_MANIFEST)["layer"] == "rules"
-
         top_passages = list(top_passages)
         capacity = RERANK_TOP_N
         section_entries = []
         if section_docs:
-            # Reviewed excerpts go first so they land inside the model-facing message
-            # budget. Their whole source chunks are superseded, and the ranked list
-            # shrinks to make room: lowest-ranked non-rules first, then rules.
+            # Section excerpts go first so they land inside the model-facing message
+            # budget. Source chunks the excerpts cover are superseded, and the ranked
+            # list shrinks to make room: lowest-ranked non-rules first, then rules.
             superseded = {passage_key(source.metadata, source.page_content)
-                          for _, source in section_docs}
+                          for _, sources in section_docs for source in sources}
             section_entries = [{"id": f"rules_section_{i}", "text": excerpt.page_content,
                                 "meta": excerpt.metadata}
                                for i, (excerpt, _) in enumerate(section_docs)]
@@ -685,9 +605,9 @@ def hybrid_retrieve(
             "page":    meta.get("page", "?"),
             **tags,
         })
-        if meta.get("reviewed_excerpt"):
-            # Tell the reader this passage is a reviewed excerpt of the cited page.
-            results[-1]["reviewed_excerpt"] = meta["reviewed_excerpt"]
+        if meta.get(core_rules_sections.EXCERPT_TAG):
+            # Tell the reader this passage is a bounded excerpt of the named section.
+            results[-1][core_rules_sections.EXCERPT_TAG] = meta[core_rules_sections.EXCERPT_TAG]
         if tags.get("status") == "historical":
             # Put the limitation in text as well as metadata so bounded tool
             # excerpts cannot silently present archived rules as current.

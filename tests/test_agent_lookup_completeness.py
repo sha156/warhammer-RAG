@@ -127,7 +127,11 @@ def test_merged_card_source_scope_survives_wire_packing(tmp_path):
     wire = _render_loop_message({"role": "tool", "name": "get_entity", "content": result})
     assert "中间省略" not in wire["content"]
     assert result["source_scope"] in wire["content"]
-    assert '"_omitted_fields": ["page"]' in wire["content"]
+    # The oversized page is cut at a line boundary and the cut is disclosed, not dropped.
+    body = json.loads(wire["content"].split("\n", 1)[1])
+    note = body["_truncated_fields"]["page"]
+    assert note["omitted_lines"] > 0 and "get_entity" in note["requery"]
+    assert body["page"].startswith("---\nid: '202'") and "_omitted_fields" not in body
     assert "不是逐字段出处" in result["source_scope"]
 
 
