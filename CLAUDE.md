@@ -1,10 +1,24 @@
 # 战锤40K 规则书 RAG 问答系统
 
-## October 5 saved and stopped release checkpoint
+## Current status — 2026-11-28 (release R0–R9 done)
 
-The user requested save and stop. Resume from `docs/superpowers/reports/2026-10-05-paused-release-checkpoint.md`. All owned GNHF processes and active reviews are stopped; partial edits and ignored proofs remain saved in their worktrees, with patch/untracked-file recovery copies under `db_sources/release-check-20260930/host/stop-20261005/`. The clean, pushed application baseline before this documentation checkpoint is `b30ad297dfcfac76797a630e7318c1444b517745`; PR #75 remains draft and unmerged.
+The release plan `docs/superpowers/plans/2026-10-29-finish-release-and-followups.md` is the
+single source of truth for status and next steps; R0–R9 are done and PR #75 is released to
+`main` as a merge commit (Decision D), so SHAs cited in reports stay reachable.
 
-Reviewed runtime integration passed 696 focused native tests and frontend 22/type/lint/build; merged snapshot checks passed 140. The latest broad native run is still the intermediate 5,385 passed / 14 failed / zero errors/skips result. A test-only candidate now saves a paired 314-node correction and the Sororitas/Death Guard report now covers 52 records, but root integration is pending. Atomic authority rebuild and Chinese-name/fallback edits are unfinished. Staged alias-history closure, remaining source preparation, active promotion, final full native/wiki/CI, new Docker/browser/chat/export/recall/benchmark acceptance and GitHub merge remain outstanding. Docker is left running the older API/web images, and the active SQLite hash remains `afb9b99da103b61d25b0db82b824c5caf8aaeed1e7237b739ef0bbf15102b855`. No complete-release or latest full-Codex parity is claimed. Earlier active/pending entries below are historical where superseded by this pause.
+- Data baseline: Oct 3 frozen inputs plus R5's reviewed Chinese projection, built offline.
+  DB SHA-256 `f6f901656e4fe70b2b94f965a1ea0e2ad79e8dfad5bd9867971533ffaae4ffe1`
+  (receipt `db_sources/release-check-20260930/host/finish/R5/RECEIPT.json`). The weekly
+  online task `wh40k-oracle-update` stays **disabled** until F2 makes it staged and safe.
+- Verification: full native pytest 5,723 passed / 0 failed / 0 errors / 0 skipped
+  (`finish/R8/R8ab/full.xml`); hosted CI at `820951454` Python 5,101 passed / 586
+  local-asset skips, frontend tsc/eslint/build green; Playwright 12/12; benchmark v3.7
+  77.4 (89 ✅ / 15 ⚠️ / 11 ❌, `finish/R8/R8c/REPORT.md`).
+- Known limits: Custodes reflects Oct 3 data (F3/F4); FAISS not refreshed after the
+  projection; 47 unsupported historical names unproven; 4 Black Library identities
+  quarantined; Docker restart durability unverified (F7); no full current-Codex parity.
+- Next: follow-ups F1–F16 in the plan, each on its own branch and PR off `main`. F8 trims
+  the dated sections below into `docs/superpowers/history/`; they are historical.
 
 ## October 1 final source-retirement native acceptance
 
