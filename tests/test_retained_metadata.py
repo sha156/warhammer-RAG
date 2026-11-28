@@ -4,6 +4,7 @@ import hashlib
 import json
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 
 import pytest
 
@@ -313,3 +314,66 @@ def test_unknown_plan_version_rejected(prior, version):
     plan["schema_version"] = version
     with pytest.raises(ValueError, match="plan version"):
         retained.freeze_retained_metadata(plan)
+
+
+def test_source_history_replays_retained_bytes_and_rejects_a_downgrade(prior):
+    plan = reviewed_plan(prior)
+    bundle = retained.freeze_retained_metadata(plan)
+    first = {"source_date": "2026-09-14", "unit_sources": {"sentinel": [source()]}}
+    second = {"source_date": "2026-09-30",
+              "unit_sources": {"sentinel": [source("2026-09-30", "b")]}}
+    with pytest.raises(ValueError, match="newer than selected target"):
+        retained.planned_source_rows(bundle, [first])
+    expected = retained.planned_source_rows(bundle, [first, second])
+    for table, rows in expected.items():
+        assert rows == bundle["tables"][table]["rows"]
+
+
+@pytest.mark.parametrize("blocked", [False, True])
+def test_adoption_restores_raw_history_atomically_in_caller_transaction(prior, tmp_path, blocked):
+    from shutil import copyfile
+
+    from db_compile import ability_localization, blacklibrary
+
+    plan = reviewed_plan(prior)
+    bundle = retained.freeze_retained_metadata(plan)
+    bindings = {str(path.resolve()): retained.file_digest(path) for path in (
+        Path(ability_localization.__file__), ability_localization.POLICY,
+        Path(blacklibrary.__file__), Path(blacklibrary.__file__).with_name("blacklibrary_identity.py"),
+        Path(blacklibrary.__file__).with_name("blacklibrary_identity_bindings.json"),
+    )}
+    with closing(sqlite3.connect(prior)) as conn:
+        body = retained.capture_body_witnesses(conn, bundle=bundle, plan=plan)
+        localized = retained.capture_localized_witnesses(conn, bundle=bundle, plan=plan, bindings=bindings)
+    candidate = tmp_path / "candidate.sqlite"
+    copyfile(prior, candidate)
+    with closing(sqlite3.connect(candidate)) as conn:
+        old = key(price_record())
+        conn.execute("DELETE FROM source_coverage_history WHERE identity_key=?", (old,))
+        conn.execute("DELETE FROM source_coverage_registry WHERE identity_key=?", (old,))
+        conn.execute("CREATE TABLE caller_changes(value)")
+        if blocked:
+            conn.execute("CREATE TRIGGER block_history BEFORE INSERT ON source_coverage_history "
+                         "BEGIN SELECT RAISE(ABORT, 'late history failure'); END")
+        conn.commit()
+        conn.execute("INSERT INTO caller_changes VALUES ('pending')")
+        arguments = dict(bundle=bundle, plan=plan, manifests=[], body_witnesses=body,
+                         body_sha256=hashlib.sha256(retained.bundle_bytes(body)).hexdigest(),
+                         localized_witnesses=localized,
+                         localized_sha256=hashlib.sha256(retained.bundle_bytes(localized)).hexdigest(),
+                         bindings=bindings)
+        if blocked:
+            with pytest.raises(sqlite3.IntegrityError, match="late history failure"):
+                retained.restore_retained_metadata(conn, **arguments)
+            assert conn.execute("SELECT count(*) FROM source_coverage_registry").fetchone() == (1,)
+            assert conn.execute("SELECT count(*) FROM source_coverage_history").fetchone() == (2,)
+        else:
+            assert retained.restore_retained_metadata(conn, **arguments) == {
+                "source_coverage_registry": 2, "source_coverage_history": 4,
+            }
+            assert retained.restore_retained_metadata(conn, **arguments) == {}
+            for table in ("source_coverage_registry", "source_coverage_history"):
+                assert retained._image(conn, table)["rows"] == bundle["tables"][table]["rows"]
+        assert conn.in_transaction
+        assert conn.execute("SELECT value FROM caller_changes").fetchall() == [("pending",)]
+        conn.rollback()

@@ -286,3 +286,42 @@ def test_localized_code_bindings_are_required_even_without_body_records(body_db)
         bundle = retained.freeze_retained_metadata(plan)
         with pytest.raises(ValueError, match="Missing required localized projection bindings"):
             retained.capture_localized_witnesses(conn, bundle=bundle, plan=plan, bindings={})
+
+
+def test_localized_witness_binds_detail_and_invalidations(body_db, monkeypatch):
+    from pathlib import Path
+
+    from db_compile import ability_localization, blacklibrary
+
+    bundle, plan = accepted_bundle(body_db)
+    bound = [Path(ability_localization.__file__), ability_localization.POLICY,
+             Path(blacklibrary.__file__), Path(blacklibrary.__file__).with_name("blacklibrary_identity.py"),
+             Path(blacklibrary.__file__).with_name("blacklibrary_identity_bindings.json")]
+    bindings = {str(path.resolve()): retained.file_digest(path) for path in bound}
+    prior = retained.file_digest
+    visited = []
+
+    def record_hash(path):
+        visited.append(path)
+        return prior(path)
+
+    monkeypatch.setattr(retained, "file_digest", record_hash)
+    with closing(sqlite3.connect(body_db)) as conn:
+        conn.executescript("""
+            CREATE TABLE unit_zh_detail(canonical_id, name_zh, faction_zh, score, stats_json,
+                                       abilities_json, weapons_json, intro_json, source);
+            INSERT INTO unit_zh_detail VALUES ('unit','Example','Faction',75,'{}','[]','[]','[]','blackforum');
+            CREATE TABLE blacklibrary_detail_identity(canonical_id, source_id, source_name_en,
+                source_faction_zh, canonical_name_en, faction_id);
+            INSERT INTO blacklibrary_detail_identity VALUES ('unit','id','Test Unit','Faction','Test Unit','SM');
+        """)
+        witness = retained.capture_localized_witnesses(conn, bundle=bundle, plan=plan, bindings=bindings)
+        assert sorted(str(path) for path in visited) == sorted(bindings)
+        assert len(witness["records"]) == 1
+        digest = hashlib.sha256(retained.bundle_bytes(witness)).hexdigest()
+        retained.validate_localized_witnesses(conn, bundle=bundle, plan=plan, witnesses=witness,
+                                              expected_sha256=digest, bindings=bindings)
+        conn.execute("UPDATE unit_zh_detail SET abilities_json='[1]'")
+        with pytest.raises(ValueError, match="localized category/identity witness changed"):
+            retained.validate_localized_witnesses(conn, bundle=bundle, plan=plan, witnesses=witness,
+                                                  expected_sha256=digest, bindings=bindings)

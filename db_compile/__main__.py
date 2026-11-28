@@ -14,11 +14,14 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("build", help="db_sources/wahapedia/*.csv → wh40k.sqlite（默认自动补回官方分/别名/中文层）")
-    p.add_argument("--csv-dir", default="db_sources/wahapedia")
-    p.add_argument("--db", default="db/wh40k.sqlite")
-    p.add_argument("--terms", default="wiki/terms.json")
-    p.add_argument("--no-restore", action="store_true",
-                   help="只重建骨架，不补回官方 MFM 分数/别名/中文层（危险：会留下降级库）")
+    p.add_argument("--csv-dir")
+    p.add_argument("--db")
+    p.add_argument("--terms")
+    build_mode = p.add_mutually_exclusive_group()
+    build_mode.add_argument("--no-restore", action="store_true",
+                            help="只重建骨架，不补回官方 MFM 分数/别名/中文层（危险：会留下降级库）")
+    build_mode.add_argument("--authority-plan", type=Path,
+                            help="Use an explicit pinned plan for the atomic restored build")
 
     mg = sub.add_parser(
         "migrate",
@@ -151,7 +154,31 @@ def main() -> None:
 
     args = ap.parse_args()
     if args.cmd == "build":
-        report = build_database(Path(args.csv_dir), Path(args.db), Path(args.terms))
+        from db_compile.update import UpdateConfig
+
+        overrides = {name: Path(value) for name in ("db", "csv_dir", "terms")
+                     if (value := getattr(args, name)) is not None}
+        result = None
+        if args.no_restore:
+            cfg = UpdateConfig(**overrides)
+            report = build_database(cfg.csv_dir, cfg.db, cfg.terms)
+        else:
+            from db_compile import authority_rebuild, retained_metadata
+
+            try:
+                if args.authority_plan is not None:
+                    plan = retained_metadata._json(args.authority_plan.read_text(encoding="utf-8"))
+                    cfg = authority_rebuild.config_from_plan(plan)
+                    if any(path.resolve() != getattr(cfg, name).resolve() for name, path in overrides.items()):
+                        ap.error("Build path overrides must match --authority-plan")
+                else:
+                    cfg = UpdateConfig(offline=True, fetch_mfm=False, check_downloads=False, **overrides)
+                    plan = authority_rebuild.default_plan(cfg)
+                result = authority_rebuild.rebuild_with_authorities(cfg, plan=plan)
+                report = result.build
+            except (OSError, ValueError) as error:
+                print(f"Restored build failed: {error}")
+                raise SystemExit(1) from error
         print("行数:", report.row_counts)
         if report.skipped:
             print("⚠️  缺 id 跳过行数:", report.skipped)
@@ -169,17 +196,14 @@ def main() -> None:
         if args.no_restore:
             print("\n⚠️  已跳过恢复：官方 MFM 分数/别名/中文层未补回，当前为降级库。"
                   "\n    需手动跑 `python -m db_compile update --offline` 或去掉 --no-restore 重建。")
+        elif not result.ok:
+            failures = ", ".join(stage.name for stage in result.restoration.stages if not stage.ok)
+            print(f"Required restoration failed: {result.restoration.aborted_at or failures}.")
+            raise SystemExit(1)
         else:
-            # 防呆：build 清库会覆盖官方分/别名/中文层，自动用本地缓存补回，避免留下降级库。
-            print("\n重建完成，自动补回官方分数/别名/中文层（本地缓存，离线）…")
-            from db_compile.update import UpdateConfig, restore_authority_layers
-            restoration = restore_authority_layers(UpdateConfig(
-                db=Path(args.db), csv_dir=Path(args.csv_dir), terms=Path(args.terms)))
-            if not restoration.ok:
-                failures = ", ".join(stage.name for stage in restoration.stages if not stage.ok)
-                print(f"Required restoration failed: {restoration.aborted_at or failures}. "
-                      "Build is unsuccessful; the target may contain earlier committed stages.")
-                raise SystemExit(1)
+            print("Restored database published")
+            print(json.dumps({"verification": result.verification, "plan_sha256": result.plan_sha256,
+                              "bundle_sha256": result.bundle_sha256}, ensure_ascii=False))
     elif args.cmd == "migrate":
         import sqlite3
 

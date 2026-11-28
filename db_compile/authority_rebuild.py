@@ -15,8 +15,11 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from db_compile import retained_metadata as rm, source_reconcile
+from db_compile import retained_metadata as rm, source_coverage, source_reconcile
 from db_compile.file_publish import replace_with_retry
+
+
+_BOOTSTRAP_SHA256 = "29b0838504b1e5e1486646f6dcb4466c46d2c68513bcd06e963e4ed174ae34f7"
 
 
 @dataclasses.dataclass
@@ -166,13 +169,44 @@ def default_plan(cfg) -> dict[str, Any]:
     return make_plan(cfg, retention=retention, current_snapshot=matches[0])
 
 
+def config_from_plan(plan):
+    """Decode the complete absolute BUILD configuration supplied by a plan."""
+    from db_compile.update import UpdateConfig
+
+    fields = dataclasses.fields(UpdateConfig)
+    values = plan.get("config") if isinstance(plan, dict) else None
+    rm._object(values, {field.name for field in fields}, "authority plan configuration")
+    config = {}
+    for field in fields:
+        value = values[field.name]
+        if field.type in ("Path", "Optional[Path]"):
+            if field.type == "Optional[Path]" and value is None:
+                continue
+            if not isinstance(value, str) or not Path(value).is_absolute():
+                raise ValueError(f"Authority plan {field.name} must be an absolute path")
+            value = Path(value)
+        elif field.name == "categories":
+            if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
+                raise ValueError("Authority plan categories must be a list of strings")
+            value = tuple(value)
+        elif type(value) is not bool:
+            raise ValueError(f"Authority plan {field.name} must be a boolean")
+        config[field.name] = value
+    return UpdateConfig(**config)
+
+
 def _check_inputs(cfg, plan) -> None:
     rm._object(plan, {"schema_version", "config", "files", "trees", "current_snapshot", "retention",
         "body_witnesses", "body_sha256", "localized_witnesses", "localized_sha256",
         "bundle_sha256", "coverage_delta"}, "authority plan")
     if type(plan["schema_version"]) is not int or plan["schema_version"] != 1 or plan["config"] != _config(cfg):
         raise ValueError("Authority plan configuration mismatch")
-    required, trees = _input_contract(cfg, Path(plan["current_snapshot"]))
+    snapshot = Path(plan["current_snapshot"])
+    if not snapshot.is_absolute():
+        raise ValueError("Current MFM snapshot must be absolute")
+    if not isinstance(plan["files"], dict):
+        raise ValueError("Authority plan requires an input fingerprint map")
+    required, trees = _input_contract(cfg, snapshot)
     if plan["trees"] != trees or not {str(p) for p in required} <= set(plan["files"]):
         raise ValueError("Unmentioned authority input/module membership")
     for text, expected in plan["files"].items():
@@ -199,24 +233,79 @@ def _manifests(cfg) -> list[dict]:
     manifests = source_reconcile._ordered_manifests(target, None)
     source_reconcile._compile_rows(manifests)
     if cfg.source_reconcile_bootstrap_manifest is not None:
-        bootstrap = rm._json(cfg.source_reconcile_bootstrap_manifest.read_text("utf-8"))
+        raw = cfg.source_reconcile_bootstrap_manifest.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != _BOOTSTRAP_SHA256:
+            raise ValueError("Reviewed September 14 bootstrap fingerprint changed")
+        bootstrap = rm._json(raw.decode("utf-8"))
         if bootstrap != manifests[0] or len(manifests) < 2:
             raise ValueError("Explicit bootstrap must equal the selected envelope's first reviewed revision")
     return manifests
 
 
+def _projection_patches(manifests, payload_dir):
+    """Identify derived ability patches backed by the same guarded detachment edit."""
+    from db_compile.dsl_apply import _fingerprint
+
+    ability_ids = {patch["key"]["id"] for manifest in manifests for patch in manifest["patches"]
+                   if patch["table"] == "abilities"}
+    materialized = {}
+    for path in sorted(payload_dir.glob("*.json")):
+        for entry in rm._json(path.read_text("utf-8"))["entries"]:
+            if entry["id"] in ability_ids and entry.get("materialize"):
+                if entry["id"] in materialized:
+                    raise ValueError(f"Duplicate projected source patch: {entry['id']}")
+                materialized[entry["id"]] = entry
+    derived = {}
+    effective = []
+    for manifest in manifests:
+        detachments = {p["key"]["id"]: p for p in manifest["patches"] if p["table"] == "detachments"}
+        patches = []
+        for patch in manifest["patches"]:
+            uid = patch["key"].get("id")
+            entry = materialized.get(uid) if patch["table"] == "abilities" else None
+            if entry is None:
+                patches.append(patch)
+                continue
+            materialization = entry["materialize"]
+            source_id = materialization.get("from_id")
+            parent = detachments.get(source_id)
+            if (materialization != {"from_table": "detachments", "from_id": source_id,
+                                    "from_column": "rule_text"}
+                    or parent is None or uid in derived
+                    or any(patch[state] is None or parent[state] is None
+                           or patch[state] != {"text_zh": parent[state].get("rule_text")}
+                           for state in ("from", "to"))
+                    or any(patch.get(key) != parent.get(key) for key in ("source", "additional_sources"))):
+                raise ValueError(f"Projected source patch lacks an identical canonical guard: {uid}")
+            text = patch["to"]["text_zh"]
+            pin = entry.get("provenance", {}).get("text_sha256")
+            # The DSL stage deletes this derivative when its effects describe the old text.
+            derived[uid] = [] if entry["effects"] and pin and _fingerprint(text) != pin else [(text,)]
+        effective.append({**manifest, "patches": patches})
+    return effective, derived
+
+
 def _prior_contract(conn) -> dict[str, Any]:
     # Exact identity/faction order and archive serialization, not body promotion.
     units = rm._query(conn, "SELECT id,name_en,faction_id,keywords_json FROM units ORDER BY rowid")
-    identities = [[uid, name, faction, rm._json(raw)["faction_keywords"]] for uid, name, faction, raw in units]
-    archive = rm._query(conn, "SELECT * FROM source_archived_units ORDER BY rowid")
+    identities = [[uid, name, faction, rm._json(raw).get("faction_keywords") if raw is not None else None]
+                  for uid, name, faction, raw in units]
+    archive = (rm._query(conn, "SELECT * FROM source_archived_units ORDER BY rowid")
+               if source_coverage._exists(conn, "source_archived_units") else [])
     return {"identities": identities, "archive": [list(r) for r in archive]}
 
 
-def _verify_final(conn, cfg, snapshot, manifests, build, prior_contract) -> dict[str, Any]:
+def _verify_final(conn, cfg, snapshot, manifests, build, prior_contract, *, derived=None) -> dict[str, Any]:
     from db_compile.mfm_source import verify_ledger
     from db_compile import mfm, mfm_sync, mfm_history
     rm.verify_source_rows(conn, manifests)
+    for uid, expected in (derived or {}).items():
+        rows = rm._query(conn, "SELECT owner_id,text_zh FROM abilities WHERE id=?", (uid,))
+        actual = [(text,) for owner, text in rows if owner is None]
+        if len(actual) != len(rows):
+            raise ValueError(f"Derived detachment ability identity drift: {uid}")
+        if actual != expected:
+            raise ValueError(f"Derived detachment ability drift: {uid}")
     ledger = verify_ledger(cfg.db, snapshot, connection=conn)
     if not ledger["equal"] or ledger["source_rows"] == 0:
         raise ValueError("Complete current MFM ledger/source/capture drift")
@@ -234,7 +323,7 @@ def _verify_final(conn, cfg, snapshot, manifests, build, prior_contract) -> dict
     # Reuse the exact independently approved matcher, including chapter and
     # conditional price handling, to compute the complete current marker set.
     selected, _, _ = mfm._canonical_rows(conn, factions, snapshot)
-    matched = {uid for fid, name, uid, _, _, rows, _ in selected
+    matched = {uid: rows for fid, name, uid, _, _, rows, _ in selected
                if mfm._base_prices(rows, f"{fid}/{name}")}
     for uid, raw in rm._query(conn, "SELECT id,points_json FROM units"):
         data = rm._json(raw)
@@ -242,20 +331,32 @@ def _verify_final(conn, cfg, snapshot, manifests, build, prior_contract) -> dict
         capture_key = "fetched_at" if uid in matched else "checked_at"
         if marker is not (uid in matched) or data.get("mfm", {}).get(capture_key) != snapshot["fetched_at"]:
             raise ValueError("Current MFM marker/capture drift: " + uid)
+        if uid in matched:
+            tiers = [{"tier": tier, "models": models, "cost": cost} for tier, models, cost in matched[uid]]
+            if data["mfm"].get("tiers") != tiers:
+                raise ValueError("Current MFM complete tiers drift: " + uid)
     bindings = rm._json(mfm_history.BINDINGS.read_text("utf-8"))
-    if mfm_history._verified_source(cfg.historical_mfm_snapshot or mfm_history.DEFAULT_SNAPSHOT, bindings) is None:
-        raise ValueError("Historical MFM receipts unavailable")
-    if build.historical_prices.get("status") == "unavailable":
-        raise ValueError("Historical MFM required restoration unavailable")
-    for binding in bindings["records"]:
-        uid = binding["canonical"]["id"]
-        if uid not in build.historical_prices.get("restored", []):
-            continue
-        actual = mfm_history._identity(conn, binding)
-        expected = mfm_history._historical_payload(binding)
-        expected["mfm"]["checked_at"] = snapshot["fetched_at"]
-        if actual != expected:
-            raise ValueError("Historical price/identity projection drift: " + uid)
+    historical = build.historical_prices
+    reviewed = {binding["canonical"]["id"]: binding for binding in bindings["records"]}
+    present = {uid for uid in reviewed if rm._query(conn, "SELECT id FROM units WHERE id=?", (uid,))}
+    restored, newer = set(historical["restored"]), set(historical["newer_current"])
+    if present:
+        if mfm_history._verified_source(cfg.historical_mfm_snapshot or mfm_history.DEFAULT_SNAPSHOT, bindings) is None:
+            raise ValueError("Historical MFM receipts unavailable")
+        if historical["status"] != "verified" or restored & newer or restored | newer != present:
+            raise ValueError("Historical MFM required restoration unavailable")
+    elif restored or newer or historical["status"] != "not_applicable":
+        raise ValueError("Historical MFM report has no matching canonical rows")
+    for uid in present:
+        actual = mfm_history._identity(conn, reviewed[uid])
+        if uid in newer:
+            if uid not in matched:
+                raise ValueError("Historical MFM newer projection missing from current snapshot: " + uid)
+        else:
+            expected = mfm_history._historical_payload(reviewed[uid])
+            expected["mfm"]["checked_at"] = snapshot["fetched_at"]
+            if actual != expected:
+                raise ValueError("Historical price/identity projection drift: " + uid)
     if prior_contract is not None:
         actual = _prior_contract(conn)
         if actual != prior_contract:
@@ -264,7 +365,8 @@ def _verify_final(conn, cfg, snapshot, manifests, build, prior_contract) -> dict
         raise ValueError("Candidate integrity check failed")
     return {"ledger": ledger, "compared": prices["compared"], "current_markers": len(matched),
             "historical": build.historical_prices, "context_unmatched": prices["context_unmatched"],
-            "source_cells": sum(len(p["to"]) for m in manifests for p in m["patches"])}
+            "source_cells": sum(len(p["to"]) for m in manifests for p in m["patches"]) + len(derived or {}),
+            "derived_source_projections": sorted(derived or {})}
 
 
 def rebuild_with_authorities(cfg, *, plan, retained_bundle=None) -> RebuildResult:
@@ -286,16 +388,17 @@ def rebuild_with_authorities(cfg, *, plan, retained_bundle=None) -> RebuildResul
     original = rm.file_digest(target) if target.is_file() else None
     retention = plan["retention"]
     prior = Path(retention["prior_path"]) if retention is not None else None
-    bundle = (rm.freeze_retained_metadata(retention) if retained_bundle is None and retention is not None
-              else retained_bundle)
-    if retention is not None:
-        rm.validate_retained_bundle(bundle, plan=retention)
-        if _sha(bundle) != plan["bundle_sha256"]:
-            raise ValueError("Retained bundle external pin mismatch")
-    elif bundle is not None:
-        raise ValueError("Retained bundle requires explicit retention plan")
+    if retention is None and (original is not None or retained_bundle is not None):
+        raise ValueError("Existing destination or retained bundle requires an explicit retention plan")
+    bundle = rm.freeze_retained_metadata(retention) if retention is not None else None
+    if retained_bundle is not None and rm.bundle_bytes(retained_bundle) != rm.bundle_bytes(bundle):
+        raise ValueError("Retained bundle differs from the frozen prior")
+    if bundle is not None and _sha(bundle) != plan["bundle_sha256"]:
+        raise ValueError("Retained bundle external pin mismatch")
     prior_contract = _read(prior, _prior_contract) if prior is not None else None
     manifests = _manifests(cfg)
+    effective, derived = (_projection_patches(manifests, cfg.dsl_payloads)
+                          if cfg.source_reconcile_bootstrap_manifest is not None else (manifests, {}))
     snapshot = load_snapshot(Path(plan["current_snapshot"]))
     if rm._json(cfg.mfm_json.read_text("utf-8")).get("source_snapshot") != snapshot:
         raise ValueError("Current source receipts/cache changed")
@@ -314,21 +417,25 @@ def rebuild_with_authorities(cfg, *, plan, retained_bundle=None) -> RebuildResul
         conn = sqlite3.connect(candidate.as_uri() + "?mode=rw", uri=True)
         try:
             rm._query(conn, "BEGIN IMMEDIATE")
-            verified = _verify_final(conn, private, snapshot, manifests, build, prior_contract)
+            verified = _verify_final(conn, private, snapshot, effective, build, prior_contract, derived=derived)
             if retention is not None:
                 verified["adoption"] = rm.restore_retained_metadata(conn, bundle=bundle, plan=retention,
-                    manifests=manifests, body_witnesses=plan["body_witnesses"], body_sha256=plan["body_sha256"],
+                    manifests=effective, body_witnesses=plan["body_witnesses"], body_sha256=plan["body_sha256"],
                     localized_witnesses=plan["localized_witnesses"], localized_sha256=plan["localized_sha256"],
                     bindings={p: d for p, d in plan["files"].items() if d is not None})
             if plan["coverage_delta"] is not None:
-                from db_compile.source_coverage import apply_coverage
                 delta = plan["coverage_delta"]
                 rm._object(delta, {"manifest", "expected_records"}, "coverage delta")
+                declared = source_coverage.validate_manifest(delta["manifest"])
                 if any(r["body"]["scope"] or r["body"]["retained_snapshot"] is not None
-                       for r in delta["manifest"]["records"]):
+                       for r in declared["records"]):
                     raise ValueError("New body declaration needs separately reviewed candidate/source witnesses")
-                verified["coverage_delta"] = apply_coverage(conn, delta["manifest"], expected_records=delta["expected_records"])
-            _verify_final(conn, private, snapshot, manifests, build, prior_contract)
+                verified["coverage_delta"] = source_coverage.apply_coverage(
+                    conn, declared, expected_records=delta["expected_records"])
+            coverage_rows = {table: rm._rows(rm._image(conn, table), table) for table in source_coverage.METADATA_DDL}
+            for record in rm._coverage(coverage_rows):
+                source_coverage._check_identity(conn, record)
+            _verify_final(conn, private, snapshot, effective, build, prior_contract, derived=derived)
             conn.commit()
         finally:
             rm._close(conn)

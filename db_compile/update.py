@@ -290,15 +290,17 @@ def stage_fp_rules(cfg: UpdateConfig) -> StageResult:
 def stage_source_reconcile(cfg: UpdateConfig) -> StageResult:
     """Restore reviewed official corrections before prices and DSL projections."""
     from db_compile.source_reconcile import apply_patches
-    bootstrap = None
     if cfg.source_reconcile_bootstrap_manifest is not None:
-        bootstrap = apply_patches(cfg.db, json.loads(
-            cfg.source_reconcile_bootstrap_manifest.read_text(encoding="utf-8")))
-    manifest = (json.loads(cfg.source_reconcile_manifest.read_text(encoding="utf-8"))
-                if cfg.source_reconcile_manifest is not None else None)
-    rep = apply_patches(cfg.db, manifest)
-    if bootstrap is not None:
-        rep = {**rep, "bootstrap": bootstrap}
+        from db_compile.authority_rebuild import _manifests, _projection_patches
+        manifests = _manifests(cfg)
+        effective, projections = _projection_patches(manifests, cfg.dsl_payloads)
+        bootstrap = apply_patches(cfg.db, manifests[0])
+        rep = apply_patches(cfg.db, manifests=effective)
+        rep = {**rep, "bootstrap": bootstrap, "derived_projections": sorted(projections)}
+    else:
+        manifest = (json.loads(cfg.source_reconcile_manifest.read_text(encoding="utf-8"))
+                    if cfg.source_reconcile_manifest is not None else None)
+        rep = apply_patches(cfg.db, manifest)
     return StageResult("source_reconcile", True,
                        f"Official corrections: {rep['applied']} updated, {rep['inserted']} inserted, {rep['already']} current",
                        detail=rep)

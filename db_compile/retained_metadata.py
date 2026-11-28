@@ -468,6 +468,7 @@ def capture_localized_witnesses(conn: sqlite3.Connection, *, bundle: dict[str, A
     the outer caller also pins Chinese caches, overrides and alias histories.
     """
     from db_compile import ability_localization, blacklibrary
+    bindings = dict(bindings)
     required = {str(Path(ability_localization.__file__).resolve()),
                 str(ability_localization.POLICY.resolve()),
                 str(Path(blacklibrary.__file__).resolve()),
@@ -487,21 +488,27 @@ def capture_localized_witnesses(conn: sqlite3.Connection, *, bundle: dict[str, A
             continue
         uid = record["identity"]["unit_id"]
         _body_identity(conn, record["identity"])
-        detail = _body_rows(conn, "unit_zh_detail",
+        def optional_rows(table, columns, predicate, args):
+            if not source_coverage._exists(conn, table):
+                return None
+            return _body_rows(conn, table, columns, predicate, args, "rowid")
+
+        detail = optional_rows("unit_zh_detail",
             "canonical_id,name_zh,faction_zh,score,stats_json,abilities_json,weapons_json,intro_json,source",
-            "canonical_id=?", (uid,), "rowid")
-        identity = _body_rows(conn, "blacklibrary_detail_identity",
+            "canonical_id=?", (uid,))
+        identity = optional_rows("blacklibrary_detail_identity",
             "canonical_id,source_id,source_name_en,source_faction_zh,canonical_name_en,faction_id",
-            "canonical_id=?", (uid,), "rowid")
+            "canonical_id=?", (uid,))
         names = _body_rows(conn, "units", "id,name_en,faction_id,name_zh", "id=?", (uid,), "rowid")
-        glossary = _body_rows(conn, "zh_keyword_glossary", "term_en,term_zh,obs", "1=1", (), "rowid")
-        invalidation = _body_rows(conn, "official_rule_revisions", "unit_id,source_date",
-                                  "unit_id=?", (uid,), "rowid")
-        raw = _query(conn, "SELECT abilities_json FROM unit_zh_detail WHERE canonical_id=?", (uid,))
-        if len(raw) > 1 or len(identity["rows"]) != len(detail["rows"]):
+        glossary = optional_rows("zh_keyword_glossary", "term_en,term_zh,obs", "1=1", ())
+        invalidation = optional_rows("official_rule_revisions", "unit_id,source_date", "unit_id=?", (uid,))
+        raw = (_query(conn, "SELECT abilities_json FROM unit_zh_detail WHERE canonical_id=?", (uid,))
+               if detail is not None else [])
+        identity_rows = identity["rows"] if identity is not None else []
+        if len(raw) > 1 or len(identity_rows) != len(raw):
             raise ValueError("Localized source identity/presence mismatch")
-        if identity["rows"]:
-            actual = identity["rows"][0]
+        if identity_rows:
+            actual = identity_rows[0]
             if actual[-2:] != names["rows"][0][1:3]:
                 raise ValueError("Localized canonical source identity changed")
         projected = blacklibrary.reviewed_abilities(conn, uid, _json(raw[0][0]) if raw else [])
@@ -557,7 +564,7 @@ def planned_source_rows(bundle: dict[str, Any], manifests: list[dict]) -> dict[s
 
     final = {}
     for manifest in manifests:
-        day = manifest["source_date"]
+        day = manifest.get("source_date")
         for uid, sources in manifest.get("unit_sources", {}).items():
             raw = json.dumps(sources, ensure_ascii=False)
             adopt("official_unit_source_revisions", [uid, day, raw])
@@ -618,6 +625,11 @@ def restore_retained_metadata(conn: sqlite3.Connection, *, bundle: dict[str, Any
     parsed = {t: _rows(i, t) for t, i in images.items()}
     _sources(parsed)
     _coverage(parsed)
+    for uid in _sources(expected):
+        if _query(conn, "SELECT id FROM units WHERE id=?", (uid,)) != [(uid,)]:
+            raise ValueError("Missing or ambiguous recovered source identity: " + uid)
+    for record in _coverage(expected):
+        source_coverage._check_identity(conn, record)
     for table, image in images.items():
         wanted = {tuple(r[i + 1] for i, p in enumerate(_PRIMARY_KEYS[table]) if p): r
                   for r in expected[table]}
@@ -646,14 +658,17 @@ def restore_retained_metadata(conn: sqlite3.Connection, *, bundle: dict[str, Any
         for table in TABLE_COLUMNS:
             if _rows(final[table], table) != expected[table]:
                 raise ValueError("Recovered raw metadata/order mismatch")
+            retained = bundle["tables"][table]
+            if retained is not None and any(final[table][key] != retained[key] for key in ("sql", "columns")):
+                raise ValueError("Recovered metadata schema differs from retained schema: " + table)
         _sources({t: _rows(i, t) for t, i in final.items()})
         _coverage({t: _rows(i, t) for t, i in final.items()})
         _query(conn, "RELEASE retained_adoption")
-    except BaseException:
+    except BaseException as original:
         try:
             _query(conn, "ROLLBACK TO retained_adoption")
             _query(conn, "RELEASE retained_adoption")
-        except BaseException:
-            pass
+        except BaseException as cleanup:
+            original.add_note("Metadata rollback failed: " + repr(cleanup))
         raise
     return changed
