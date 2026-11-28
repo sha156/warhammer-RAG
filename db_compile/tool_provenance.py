@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import date, datetime
 from urllib.parse import urlparse
@@ -9,6 +10,7 @@ from urllib.parse import urlparse
 from db_compile.source_reconcile import _read_source_history
 
 
+_log = logging.getLogger(__name__)
 _MFM = "Munitorum Field Manual (MFM)"
 
 
@@ -37,7 +39,15 @@ def body_sources(conn, unit_id):
     source_id, link = row or (None, None)
     mirror = urlparse(link or "").hostname == "wahapedia.ru"
     sources = []
-    current, history = _read_source_history(conn, unit_id)
+    try:
+        current, history = _read_source_history(conn, unit_id)
+    except ValueError as exc:
+        _log.warning("Unable to read official source provenance for %s: %s", unit_id, exc)
+        current, history = None, {}
+        sources.append(citation(
+            "官方兵牌来源（溯源记录不可读）", scope="datasheet",
+            provenance_status="unreadable",
+            provenance_note="来源历史记录不可读取，未采用其日期。"))
     if mirror:
         # The mirror's source_id has no book-title/date catalogue in SQLite.
         sources.append(citation("Wahapedia", scope="datasheet_base", source_id=source_id or None,
@@ -81,10 +91,11 @@ def canonical_points_source(points_json, points):
             return citation(_MFM if captured_at or url else "结构库历史点数（未记录价格来源）",
                             captured_at, "snapshot_capture", status="historical", url=url,
                             mfm_checked_at=mfm.get("checked_at"))
-        if mfm.get("current") is True or (points is not None and (captured_at or url)):
-            status = "published_snapshot" if mfm.get("current") is True else "stored"
-            return citation(_MFM, captured_at, "snapshot_capture", status=status, url=url,
-                            fetched_at=captured_at)
+        if mfm.get("current") is True:
+            return citation(_MFM, captured_at, "snapshot_capture", status="published_snapshot",
+                            url=url, fetched_at=captured_at)
+        if points is not None:
+            return citation("结构库已存点数（未标记为当前）", status="stored_not_current")
     if points is not None:
         return citation("结构库点数（未记录价格来源）", status="stored")
     return None

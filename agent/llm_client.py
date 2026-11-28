@@ -209,6 +209,26 @@ def _json_default(o: Any) -> Any:
     return str(o)
 
 
+def _detach_datasheet_citations(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Move citations off a copy of the card so they consume none of its text budget."""
+    citations = {key: payload.pop(key) for key in ("body_sources", "points_sources") if key in payload}
+    siblings = payload.get("same_name_other_factions")
+    if siblings:
+        payload["same_name_other_factions"] = [row.copy() for row in siblings]
+        sibling_sources = []
+        for row in payload["same_name_other_factions"]:
+            if "points_sources" in row:
+                sibling_sources.append({"candidate": row["candidate"], "unit_id": row["unit_id"],
+                                        "points_sources": row.pop("points_sources")})
+        if sibling_sources:
+            citations["same_name_other_factions"] = sibling_sources
+    historical = payload.get("historical_record")
+    if isinstance(historical, dict) and "provenance" in historical:
+        historical = payload["historical_record"] = historical.copy()
+        citations["historical_record"] = {"provenance": historical.pop("provenance")}
+    return citations
+
+
 def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
     """把 loop 内部 message 转成 OpenAI chat message。
 
@@ -237,21 +257,28 @@ def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
         # Splitting its JSON would lose rows while still claiming returned=N.
         if len(content) > 4000 and name != "list_faction_units":
             ability_evidence = {}
+            citations = {}
             if name == "get_datasheet" and isinstance(payload, dict):
-                # Large weapon tables can be shortened without losing rule bodies.
                 payload = payload.copy()
-                for key in ("abilities", "blacklibrary_faction_labels"):
-                    if key in payload:
-                        ability_evidence[key] = payload.pop(key)
-                zh = payload.get("datasheet_zh")
-                if isinstance(zh, dict) and "能力" in zh:
-                    zh = payload["datasheet_zh"] = zh.copy()
-                    ability_evidence["datasheet_zh"] = {"能力": zh.pop("能力")}
-                content = json.dumps(payload, ensure_ascii=False, default=_json_default)
+                citations = _detach_datasheet_citations(payload)
+                if citations:
+                    content = json.dumps(payload, ensure_ascii=False, default=_json_default)
+                if len(content) > 4000:
+                    # Large weapon tables can be shortened without losing rule bodies.
+                    for key in ("abilities", "blacklibrary_faction_labels"):
+                        if key in payload:
+                            ability_evidence[key] = payload.pop(key)
+                    zh = payload.get("datasheet_zh")
+                    if isinstance(zh, dict) and "能力" in zh:
+                        zh = payload["datasheet_zh"] = zh.copy()
+                        ability_evidence["datasheet_zh"] = {"能力": zh.pop("能力")}
+                    content = json.dumps(payload, ensure_ascii=False, default=_json_default)
             if len(content) > 4000:
                 head, tail = content[:2600], content[-1200:]
                 content = (f"{head}\n…（中间省略 {len(content) - 3800} 字；"
                            f"如需被省略的部分，请缩小查询范围后重查）…\n{tail}")
+            if citations:
+                content += "\n[兵牌来源证据]\n" + json.dumps(citations, ensure_ascii=False)
             if ability_evidence:
                 content += "\n[兵牌技能证据]\n" + json.dumps(ability_evidence, ensure_ascii=False)
         return {"role": "user", "content": f"[工具 {name} 返回]\n{content}"}

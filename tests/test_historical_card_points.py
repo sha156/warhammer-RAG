@@ -155,6 +155,53 @@ def test_agent_tools_label_historical_capture_and_later_check_separately(
     assert points["points"] is None
 
 
+def test_mfm_record_without_current_marker_is_stored_provenance(tmp_path):
+    from agent import tools
+
+    source = {key: value for key, value in SOURCE.items() if key != "current"}
+    db = fixture_database(tmp_path, payload(source))
+    sheet = tools.get_datasheet(ARMOUR, db_path=db)
+    point, = tools.calc_points([ARMOUR], db_path=db)["units"]
+    citation, = sheet["points_sources"]
+    assert point["points_sources"] == [citation]
+    assert "未标记为当前" in citation["name"]
+    assert citation["status"] == "stored_not_current"
+    assert citation["date"] is None and citation["date_kind"] is None
+    assert "official_sources" not in sheet
+
+
+@pytest.mark.parametrize("problem, diagnostic", [
+    ("malformed", "Malformed official sources JSON"),
+    ("duplicate", "Ambiguous official provenance"),
+    ("drift", "Official source provenance drift"),
+])
+def test_unreadable_official_provenance_does_not_drop_datasheet(tmp_path, caplog, problem, diagnostic):
+    from agent import tools
+
+    db = fixture_database(tmp_path, payload(dict(SOURCE, current=True)))
+    source = {"url": "https://example.invalid/card.pdf", "sha256": "a" * 64, "page": 1}
+    raw = "{broken" if problem == "malformed" else json.dumps([source])
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE TABLE official_unit_sources(unit_id TEXT, sources_json TEXT)")
+        conn.execute("INSERT INTO official_unit_sources VALUES (?, ?)", (ARMOUR, raw))
+        if problem == "duplicate":
+            conn.execute("INSERT INTO official_unit_sources VALUES (?, ?)", (ARMOUR, raw))
+        if problem == "drift":
+            conn.execute("CREATE TABLE official_unit_source_revisions("
+                         "unit_id TEXT, source_date TEXT, sources_json TEXT)")
+            older = json.dumps([dict(source, sha256="b" * 64)])
+            conn.execute("INSERT INTO official_unit_source_revisions VALUES (?, ?, ?)",
+                         (ARMOUR, "2026-09-13", older))
+
+    sheet = tools.get_datasheet(ARMOUR, db_path=db)
+    assert sheet["found"] and sheet["datasheet"]["unit_id"] == ARMOUR
+    citation, = sheet["body_sources"]
+    assert citation["provenance_status"] == "unreadable"
+    assert citation["date"] is None and citation["date_kind"] is None
+    assert "不可读取" in citation["provenance_note"]
+    assert diagnostic in caplog.text
+
+
 def test_agent_tools_keep_body_revision_separate_from_mfm_capture(tmp_path):
     from agent import tools
     from agent.llm_client import _render_loop_message
@@ -187,6 +234,29 @@ def test_agent_tools_keep_body_revision_separate_from_mfm_capture(tmp_path):
     wire = _render_loop_message({"role": "tool", "name": "get_datasheet", "content": sheet})
     assert all(value in wire["content"] for value in (
         "Faction Pack: Space Marines", "2026-09-13", "Munitorum Field Manual", "2026-09-14"))
+
+
+def test_datasheet_citations_do_not_displace_weapon_rows(tmp_path):
+    from agent import tools
+    from agent.llm_client import _render_loop_message
+
+    db = fixture_database(tmp_path, payload(dict(SOURCE, current=True)))
+    with sqlite3.connect(db) as conn:
+        conn.executemany(
+            "INSERT INTO weapons(id,unit_id,name_en,range,a,bs_ws,s,ap,d,keywords_json) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            [(f"wpn{i:02}", ARMOUR, f"Combi-weapon – profile {i:02}",
+              "24", "3", "2+", "7", "-2", "3", '["Rapid Fire 1"]') for i in range(1, 19)],
+        )
+    sheet = tools.get_datasheet(ARMOUR, db_path=db)
+    wire = _render_loop_message({"role": "tool", "name": "get_datasheet", "content": sheet})["content"]
+    weapons = sheet["datasheet"]["weapons"]
+    assert len(weapons) == 18
+    assert all(json.dumps(row, ensure_ascii=False) in wire for row in weapons)
+    assert "中间省略" not in wire
+    assert sheet["source_scope"] in wire
+    for key in ("body_sources", "points_sources"):
+        assert json.dumps(sheet[key], ensure_ascii=False) in wire
 
 
 def test_retired_prices_stay_unpriced_in_list_picker_and_roster(tmp_path):

@@ -9,12 +9,16 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Tuple
 
 from db_compile.tool_provenance import canonical_points_source
+
+
+_log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -186,7 +190,14 @@ def lookup_datasheet(db_path, unit_id: str) -> Optional[Datasheet]:
                 "FROM weapons WHERE unit_id = ? ORDER BY id", (unit_id,))
         ]
         from db_compile.source_reconcile import unit_sources
-        previews = [s for s in unit_sources(conn, unit_id) if s.get("kind") == "official-preview-image"]
+        try:
+            sources = unit_sources(conn, unit_id)
+            if not isinstance(sources, list) or any(not isinstance(source, dict) for source in sources):
+                raise ValueError("Official unit sources must be a list of objects")
+        except (TypeError, ValueError) as exc:
+            _log.warning("Unable to read datasheet preview metadata for %s: %s", unit_id, exc)
+            sources = []
+        previews = [source for source in sources if source.get("kind") == "official-preview-image"]
         source_note = ("Official preview " + previews[0].get("published", "") +
                        ": current MFM points; released codex rules not verified.") if previews else None
         if historical_points is not None:
