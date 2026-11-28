@@ -7,7 +7,8 @@
   balance    —— 平衡副本
   event      —— 组织赛文档
   reference  —— 版本弱相关参考（地形尺寸等）
-  codex-base —— 十版 codex 兵牌基底（11 版官方仍合法，被 overlay 修补）
+  codex-base —— 十版 codex 兵牌基底，作为 11 版 Faction Pack 补丁的底稿（被 overlay 修补；
+                不代表已核对完整现行 Codex）
 
 清单文件：仓库根 corpus_manifest.json（data/ 不入库，manifest 必须可追踪）。
 未列出的书回退 defaults（codex-base / 10）——这是 codex 的设计行为而非错误；

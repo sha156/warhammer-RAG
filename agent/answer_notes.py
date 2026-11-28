@@ -155,6 +155,37 @@ def qualify_sections(sections: List[str], notes: Iterable[str]) -> tuple[List[st
     return ["\n\n".join(part for part in section if part) for section in paragraphs], missing
 
 
+def dated_source_note(answer: str, passages: Iterable[dict]) -> str:
+    """Disclose codex-base books the answer actually cites, from layer metadata.
+
+    Retrieval alone is not reliance: only books cited by name in the answer
+    count, so rules/Faction Pack-only answers never get a codex claim.
+    """
+    books: dict[str, list[str]] = {}
+    for p in passages:
+        book = p.get("book") if isinstance(p, dict) else None
+        if not book or p.get("layer") != "codex-base" or f"《{book}》" not in (answer or ""):
+            continue
+        dates = books.setdefault(book, [])
+        label = f"{p['edition']}版资料" if p.get("edition") else ""
+        if p.get("effective_date"):
+            label += f"，effective {p['effective_date']}"
+        if label and label not in dates:
+            dates.append(label)
+    if not books:
+        return ""
+    cited = "、".join(f"《{b}》" + (f"（{'；'.join(d)}）" if d else "") for b, d in books.items())
+    return (f"来源边界：本回答引用的{cited}属十版 codex 兵牌基底，作为 11 版 Faction Pack 补丁的底稿；"
+            "本次未核对完整的现行 Codex，相关兵牌内容可能已被更新。")
+
+
+def append_note(answer: str, note: str) -> str:
+    """Append one note verbatim without rewriting the answer body."""
+    if not note or note in (answer or ""):
+        return answer
+    return f"{(answer or '').rstrip()}\n\n{note}"
+
+
 def qualify_answer(text: str, notes: Iterable[str]) -> str:
     sections, missing = qualify_sections([clean_answer(text)], notes)
     return "\n\n".join(part for part in [*sections, *missing] if part)

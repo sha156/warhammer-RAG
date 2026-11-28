@@ -598,7 +598,9 @@ SYSTEM_PROMPT = """\
 ━━ 强制执行规则 ━━
 ① **版本仲裁**：每条档案带版本层标签。规则条文以【11版·核心规则】为最高真源；
    【11版·阵营补丁】（Faction Pack）覆盖同主题的 codex 内容；【十版·codex兵牌基底】
-   是 11 版官方仍然合法的兵牌数据（单位属性/武器/技能），正常引用即可。
+   是十版 codex 兵牌数据（单位属性/武器/技能），作为 11 版 Faction Pack 补丁的底稿。
+   引用它时写明书名（及标签里的日期），并说明本次未核对完整的现行 Codex；
+   不得断言它在 11 版官方有效或是现行完整规则。只依据 11 版核心规则/阵营补丁时不加此说明。
    同一问题两版条文冲突时，按 11 版作答，并注明"十版为…，11版已改为…"。
 ② **必须引用来源**：每条核心信息后标注 [《书名》第X页]，例如 [《黑暗天使》第14页]；
    引用 11 版核心规则时，若档案文本里出现了条款号（如 12.04/24.33）则一并标注——
@@ -916,6 +918,11 @@ def render_classic_answer(
     response_text = st.write_stream(
         chain.stream({"context": context_text, "question": user_input})
     )
+    from agent.answer_notes import append_note, dated_source_note
+    dated_note = dated_source_note(response_text, passages)
+    if dated_note and dated_note not in response_text:
+        st.markdown(dated_note)
+        response_text = append_note(response_text, dated_note)
 
     source_list = [
         {"book": p["book"], "source": p["source"], "page": p["page"],
