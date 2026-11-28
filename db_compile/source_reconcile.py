@@ -31,6 +31,15 @@ FIELDS = {
 }
 IDENTITY = {table: {"id"} for table in FIELDS}
 IDENTITY["models"] = {"unit_id", "name"}
+METADATA_DDL = {
+    "official_rule_revisions": "CREATE TABLE IF NOT EXISTS official_rule_revisions "
+        "(unit_id TEXT PRIMARY KEY, source_date TEXT NOT NULL)",
+    "official_unit_sources": "CREATE TABLE IF NOT EXISTS official_unit_sources "
+        "(unit_id TEXT PRIMARY KEY, sources_json TEXT NOT NULL)",
+    "official_unit_source_revisions": "CREATE TABLE IF NOT EXISTS official_unit_source_revisions "
+        "(unit_id TEXT NOT NULL, source_date TEXT NOT NULL, sources_json TEXT NOT NULL, "
+        "PRIMARY KEY(unit_id,source_date))",
+}
 
 
 def _iso_date(value):
@@ -418,11 +427,8 @@ def _restore_sources(conn, uid, incoming):
 
 
 def _restore_metadata(conn, manifests):
-    conn.execute("CREATE TABLE IF NOT EXISTS official_rule_revisions (unit_id TEXT PRIMARY KEY, source_date TEXT NOT NULL)")
-    conn.execute("CREATE TABLE IF NOT EXISTS official_unit_sources (unit_id TEXT PRIMARY KEY, sources_json TEXT NOT NULL)")
-    conn.execute("CREATE TABLE IF NOT EXISTS official_unit_source_revisions "
-                 "(unit_id TEXT NOT NULL, source_date TEXT NOT NULL, sources_json TEXT NOT NULL, "
-                 "PRIMARY KEY(unit_id,source_date))")
+    for ddl in METADATA_DDL.values():
+        conn.execute(ddl)
     revisions, sources = {}, {}
     for item in manifests:
         for uid in item.get("invalidate_translation_for", []):

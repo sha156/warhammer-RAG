@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
-import os
 import sqlite3
 import sys
 import uuid
@@ -17,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from db_compile import retained_metadata as rm, source_reconcile
+from db_compile.file_publish import replace_with_retry
 
 
 @dataclasses.dataclass
@@ -221,21 +221,21 @@ def _verify_final(conn, cfg, snapshot, manifests, build, prior_contract) -> dict
     if not ledger["equal"] or ledger["source_rows"] == 0:
         raise ValueError("Complete current MFM ledger/source/capture drift")
     factions = mfm_sync.operational_factions(snapshot)
-    prices = mfm.check_points(cfg.db, factions, connection=conn)
+    prices = mfm.check_points(cfg.db, factions, connection=conn, source_snapshot=snapshot)
+    unexpected = [row for row in prices["context_unmatched"]
+                  if not mfm_sync._reviewed_context_gap(conn, factions, row)]
     if (prices["diffs"] or prices["db_missing_tiers"] or prices["db_extra_tiers"]
-            or prices["db_unparsed"] or prices["compared"] == 0):
+            or prices["db_unparsed"] or prices["db_context_diffs"] or unexpected
+            or prices["compared"] == 0):
         raise ValueError("Current MFM projection did not converge")
     enhancement = mfm_sync._enhancements(conn, snapshot)
     if enhancement["changes"]:
         raise ValueError("Current enhancement ledger projection drift")
     # Reuse the exact independently approved matcher, including chapter and
     # conditional price handling, to compute the complete current marker set.
-    matched = set()
-    units = mfm._load_db_units(conn)
-    index = mfm._norm_index(units)
-    for (faction, name), rows in mfm._rows_by_faction(factions).items():
-        if mfm._base_prices(rows, faction + "/" + name):
-            matched.update(row[0] for row in mfm._resolve_db_hits(units, index, faction, name) or [])
+    selected, _, _ = mfm._canonical_rows(conn, factions, snapshot)
+    matched = {uid for fid, name, uid, _, _, rows, _ in selected
+               if mfm._base_prices(rows, f"{fid}/{name}")}
     for uid, raw in rm._query(conn, "SELECT id,points_json FROM units"):
         data = rm._json(raw)
         marker = data.get("mfm", {}).get("current")
@@ -263,7 +263,8 @@ def _verify_final(conn, cfg, snapshot, manifests, build, prior_contract) -> dict
     if rm._query(conn, "PRAGMA integrity_check") != [("ok",)]:
         raise ValueError("Candidate integrity check failed")
     return {"ledger": ledger, "compared": prices["compared"], "current_markers": len(matched),
-            "historical": build.historical_prices, "source_cells": sum(len(p["to"]) for m in manifests for p in m["patches"])}
+            "historical": build.historical_prices, "context_unmatched": prices["context_unmatched"],
+            "source_cells": sum(len(p["to"]) for m in manifests for p in m["patches"])}
 
 
 def rebuild_with_authorities(cfg, *, plan, retained_bundle=None) -> RebuildResult:
@@ -338,7 +339,7 @@ def rebuild_with_authorities(cfg, *, plan, retained_bundle=None) -> RebuildResul
             raise ValueError("Destination changed during private BUILD")
         result = RebuildResult(True, True, build, restoration, verified,
                                _sha(bundle) if bundle is not None else None, _sha(plan))
-        os.replace(candidate, target)
+        replace_with_retry(candidate, target)
         return result
     finally:
         unwinding = sys.exception()

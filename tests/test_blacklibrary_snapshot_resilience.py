@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from db_compile import file_publish
 from scripts import fetch_blacklibrary_snapshot as module
 
 
@@ -22,7 +23,7 @@ WINDOWS_HANDLE_ONLY = pytest.mark.skipif(
 @pytest.fixture
 def windows_producer(monkeypatch):
     """Declare the synthetic producer platform without changing global os.name."""
-    monkeypatch.setattr(module, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(file_publish, "os", SimpleNamespace(name="nt"))
 
 
 class HeldReader:
@@ -231,7 +232,7 @@ def test_nonmatching_replace_and_cancellation_never_sleep(tmp_path, monkeypatch,
         calls.append(path)
         raise error
 
-    monkeypatch.setattr(module, "os", SimpleNamespace(name=platform))
+    monkeypatch.setattr(file_publish, "os", SimpleNamespace(name=platform))
     monkeypatch.setattr(module.time, "sleep", sleeps.append)
     monkeypatch.setattr(Path, "replace", fail)
     with pytest.raises(type(error)) as caught:
@@ -250,7 +251,7 @@ def test_non_windows_success_replaces_once_without_diagnostic(tmp_path, monkeypa
     counts = count_preparation(monkeypatch)
     attempts, errors, _ = actual_replacements(monkeypatch, target)
     sleeps = []
-    monkeypatch.setattr(module, "os", SimpleNamespace(name="posix"))
+    monkeypatch.setattr(file_publish, "os", SimpleNamespace(name="posix"))
     monkeypatch.setattr(module.time, "sleep", sleeps.append)
 
     result = snap._write_json("manifest.json", VALUE)

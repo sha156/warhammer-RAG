@@ -273,3 +273,16 @@ def test_wiki_weapon_row_order_drift_rejected_even_when_sorted_ids_match(body_db
         with pytest.raises(ValueError, match="witness changed"):
             check(conn, bundle, plan, witnesses, digest)
 
+
+
+def test_localized_code_bindings_are_required_even_without_body_records(body_db):
+    tables = {table: None for table in retained.TABLE_COLUMNS}
+    with closing(sqlite3.connect(body_db)) as conn:
+        tables.update({table: retained._image(conn, table) for table in tables})
+        plan = {"schema_version": 1, "prior_path": str(body_db),
+                "prior_sha256": retained.file_digest(body_db),
+                "expected_tables": {t: None if image is None else retained.table_digest(image)
+                                    for t, image in tables.items()}}
+        bundle = retained.freeze_retained_metadata(plan)
+        with pytest.raises(ValueError, match="Missing required localized projection bindings"):
+            retained.capture_localized_witnesses(conn, bundle=bundle, plan=plan, bindings={})

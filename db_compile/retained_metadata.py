@@ -467,6 +467,18 @@ def capture_localized_witnesses(conn: sqlite3.Connection, *, bundle: dict[str, A
     Bindings authenticate executable projection code and its source policy;
     the outer caller also pins Chinese caches, overrides and alias histories.
     """
+    from db_compile import ability_localization, blacklibrary
+    required = {str(Path(ability_localization.__file__).resolve()),
+                str(ability_localization.POLICY.resolve()),
+                str(Path(blacklibrary.__file__).resolve()),
+                str(Path(__file__).with_name("blacklibrary_identity.py").resolve()),
+                str(Path(__file__).with_name("blacklibrary_identity_bindings.json").resolve())}
+    if not required <= set(bindings):
+        raise ValueError("Missing required localized projection bindings")
+    for path in required:
+        _digest(bindings[path])
+        if file_digest(Path(path)) != bindings[path]:
+            raise ValueError("Localized projection binding changed")
     validate_retained_bundle(bundle, plan=plan)
     rows = {t: _rows(i, t) for t, i in bundle["tables"].items()}
     witnesses = []
@@ -475,18 +487,6 @@ def capture_localized_witnesses(conn: sqlite3.Connection, *, bundle: dict[str, A
             continue
         uid = record["identity"]["unit_id"]
         _body_identity(conn, record["identity"])
-        from db_compile import ability_localization, blacklibrary
-        required = {str(Path(ability_localization.__file__).resolve()),
-                    str(ability_localization.POLICY.resolve()),
-                    str(Path(blacklibrary.__file__).resolve()),
-                    str(Path(__file__).with_name("blacklibrary_identity.py").resolve()),
-                    str(Path(__file__).with_name("blacklibrary_identity_bindings.json").resolve())}
-        if not required <= set(bindings):
-            raise ValueError("Missing required localized projection bindings")
-        for path in required:
-            _digest(bindings[path])
-            if file_digest(Path(path)) != bindings[path]:
-                raise ValueError("Localized projection binding changed")
         detail = _body_rows(conn, "unit_zh_detail",
             "canonical_id,name_zh,faction_zh,score,stats_json,abilities_json,weapons_json,intro_json,source",
             "canonical_id=?", (uid,), "rowid")
@@ -526,11 +526,8 @@ def validate_localized_witnesses(conn: sqlite3.Connection, *, bundle: dict[str, 
 
 
 _RECOVERY_DDL = {
-    "official_rule_revisions": "CREATE TABLE official_rule_revisions (unit_id TEXT PRIMARY KEY, source_date TEXT NOT NULL)",
-    "official_unit_sources": "CREATE TABLE official_unit_sources (unit_id TEXT PRIMARY KEY, sources_json TEXT NOT NULL)",
-    "official_unit_source_revisions": "CREATE TABLE official_unit_source_revisions (unit_id TEXT NOT NULL, source_date TEXT NOT NULL, sources_json TEXT NOT NULL, PRIMARY KEY(unit_id,source_date))",
-    "source_coverage_registry": "CREATE TABLE source_coverage_registry (identity_key TEXT PRIMARY KEY,record_json TEXT NOT NULL)",
-    "source_coverage_history": "CREATE TABLE source_coverage_history (identity_key TEXT NOT NULL,record_sha256 TEXT NOT NULL,record_json TEXT NOT NULL,PRIMARY KEY(identity_key,record_sha256))",
+    **source_reconcile.METADATA_DDL,
+    **source_coverage.METADATA_DDL,
 }
 
 
