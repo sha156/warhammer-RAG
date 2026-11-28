@@ -218,6 +218,14 @@ export function Datasheet({ card, primaryEn = false, showBadge = true }: Datashe
           {card.factionKeywords}
         </div>
       ) : null}
+      {card.blacklibraryFactionLabels?.length ? (
+        <div className="flex flex-wrap items-baseline gap-2 bg-[#0e1619] px-3.5 py-1.5 font-cond text-[11.5px] tracking-[1px] text-[#8fa39d]">
+          <span className="text-[10.5px] tracking-[2px] text-[#5e716b]">
+            黑图书馆阵营标签
+          </span>
+          {card.blacklibraryFactionLabels.join("、")}
+        </div>
+      ) : null}
       <div className="flex flex-wrap gap-3.5 bg-[#10191c] px-3.5 py-1 font-mono text-[11px] text-[#7a8f89] max-tablet:gap-1.5 max-tablet:text-[10px]">
         <span>{card.src}</span>
         <span>{card.wiki}</span>

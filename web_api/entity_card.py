@@ -2,7 +2,7 @@
 
 数据全部来自 L3 结构库（英文权威真值 + 可选黑图中文层），零 LLM。诚实红线：
 - datasheet 不含 book/page → `src` 如实标「L3 结构库 · <阵营>」，绝不编造页码。
-- 能力文本黑图中文层常为空 → abilities 留空数组，不编能力描述。
+- 能力正文优先使用已匹配的中文片段，其余保留英文内容。
 """
 from __future__ import annotations
 
@@ -10,7 +10,10 @@ import html
 import re
 from typing import Any, Dict, List, Optional
 
-from db_compile.ability_localization import localized_ability_name, matched_ability_entries
+from db_compile.ability_localization import (ability_content_text,
+                                             localized_ability_name,
+                                             matched_ability_entries,
+                                             split_ability_entries)
 from web_api.contract import Ability, DamagedProfile, EntityCard, Stat, WeaponRow
 from web_api.keyword_refs import (KW_CLOSE, KW_OPEN, ability_spans, resolve_all,
                                   strip_markers)
@@ -117,29 +120,11 @@ def _split_tag(name: str):
     return None, name.strip()
 
 
-def _zh_ability(item: Any) -> Optional[Ability]:
-    if not isinstance(item, dict) or not localized_ability_name(item):
-        return None
+def _zh_ability(item: dict) -> Ability:
     tag, name = _split_tag(localized_ability_name(item))
     if item.get("source") == "official-db":
         tag = tag or "官方英文"
-    ability = _ability(tag, name, item.get("contentHtml"), _flatten_content(item.get("content")))
-    return ability if ability.text else None
-
-
-def _flatten_content(content: Any) -> str:
-    """黑图 content 嵌套结构 → 纯文本（兜底，contentHtml 缺时用）。"""
-    if not isinstance(content, list):
-        return ""
-    parts: List[str] = []
-    for block in content:
-        if isinstance(block, dict):
-            inner = block.get("content")
-            if isinstance(inner, list):
-                for span in inner:
-                    if isinstance(span, dict) and span.get("text"):
-                        parts.append(str(span["text"]))
-    return " ".join(parts).strip()
+    return _ability(tag, name, item.get("contentHtml"), ability_content_text(item.get("content")))
 
 
 def _eng_abilities(raw: Any) -> List[Ability]:
@@ -157,17 +142,14 @@ def _eng_abilities(raw: Any) -> List[Ability]:
     return out
 
 
-def _abilities(zh: Optional[Dict[str, Any]], eng: Any) -> List[Ability]:
+def _abilities(zh: List[dict], eng: Any) -> List[Ability]:
     """Keep canonical ability order and use only identity-matched translations."""
-    zh = zh or {}
-    raw = zh.get("能力") or zh.get("abilities") or []
     official = _eng_abilities(eng)
     if not official:
-        if not isinstance(raw, list):
-            return []
-        return [ability for item in raw if (ability := _zh_ability(item))]
-    mapped = matched_ability_entries(raw, [item for item in eng if isinstance(item, dict)])
-    return [_zh_ability(mapped.get(ability.name)) or ability for ability in official]
+        return [_zh_ability(item) for item in zh]
+    mapped = matched_ability_entries(zh, [item for item in eng if isinstance(item, dict)])
+    return [_zh_ability(mapped[ability.name]) if ability.name in mapped else ability
+            for ability in official]
 
 
 _STAT_LABELS = [("m", "M"), ("t", "T"), ("sv", "SV"), ("w", "W"), ("ld", "LD"), ("oc", "OC")]
@@ -203,6 +185,8 @@ def build_entity_card(
         invuln_val = None
 
     lang = str(tool_result.get("lang") or "zh")
+    zh_entries, faction_labels = split_ability_entries(
+        (zh or {}).get("能力") or (zh or {}).get("abilities"))
     weapons = ds.get("weapons") or []
     ranged = [_weapon_row(w, hot_weapon, lang) for w in weapons if w.get("kind") == "ranged"]
     melee = [_weapon_row(w, hot_weapon, lang) for w in weapons if w.get("kind") == "melee"]
@@ -233,7 +217,8 @@ def build_entity_card(
         invuln=invuln_val,
         ranged=ranged,
         melee=melee,
-        abilities=_abilities(zh, tool_result.get("abilities")),
+        abilities=_abilities(zh_entries, tool_result.get("abilities")),
+        blacklibraryFactionLabels=tool_result.get("blacklibrary_faction_labels") or faction_labels or None,
         loadout=loadout,
         damaged=damaged,
         leads=leads,

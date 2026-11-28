@@ -771,7 +771,8 @@ def get_datasheet(
     from contextlib import closing
     from dataclasses import asdict
 
-    from db_compile.ability_localization import localized_ability_name, matched_ability_entries
+    from db_compile.ability_localization import (localized_ability_name, matched_ability_entries,
+                                                 split_ability_entries)
     from db_compile.datasheet import AmbiguousUnitName, find_datasheet, load_abilities
 
     db_path = db_path or DB_PATH
@@ -863,7 +864,18 @@ def get_datasheet(
     except Exception as exc:  # noqa: BLE001
         # 表不存在/未建中文层是预期情形（中文层可选），但要留痕，不能装作没发生
         _log.warning("get_datasheet：黑图书馆中文层加载失败（unit_id=%s）：%s", ds.unit_id, exc)
+    with closing(sqlite3.connect(str(db_path))) as conn:
+        abilities = load_abilities(conn, ds.unit_id)
+    entries, faction_labels = split_ability_entries((zh or {}).get("能力"))
+    localized = matched_ability_entries(entries, abilities)
+    if faction_labels:
+        out["blacklibrary_faction_labels"] = faction_labels
     if zh:
+        if zh.get("能力") is not None:
+            # Keep only explicitly matched rows beside the canonical abilities.
+            # Without an English layer, keep the standalone Chinese source text.
+            selected = [dict(item, canonical_name_en=name) for name, item in localized.items()]
+            zh = {**zh, "能力": selected if abilities else entries}
         out["datasheet_zh"] = zh
         # 两源数值不一致时显式标注，防止一次回答内部自相矛盾——官方英文块为准。
         conflicts = None
@@ -882,13 +894,10 @@ def get_datasheet(
             out["note"] = (out.get("note", "")
                            + "黑图书馆中文层与官方源在部分属性上不一致，"
                              "数值以官方英文属性块(datasheet)为准。")
-    with closing(sqlite3.connect(str(db_path))) as conn:
-        abilities = load_abilities(conn, ds.unit_id)
-    localized = matched_ability_entries((zh or {}).get("能力"), abilities)
     for ability in abilities:
         name = ability["name_en"]
         identity = {"name_en": name}
-        translation = ability.get("name_zh") or localized_ability_name(localized.get(name, {}))
+        translation = ability.get("name_zh") or localized_ability_name(localized.get(name.strip(), {}))
         if translation and translation.casefold() != name.casefold():
             identity["name_zh"] = translation
         ability_index.append(identity)
@@ -1479,7 +1488,8 @@ TOOL_SPECS: List[Dict[str, str]] = [
     {"name": "validate_roster", "description": "解析文本军表并用引擎验表；未识别行必须显式修正"},
     {"name": "critique_roster", "description": "解析文本军表、验表并模拟点评；需明确模型数和武器装配，未识别行须先修正"},
     {"name": "calc_points", "description": "精确算分"},
-    {"name": "get_datasheet", "description": "权威兵牌：能力名见 ability_index，效果见 abilities；也提供属性、武器及点数"},
+    {"name": "get_datasheet", "description": "权威兵牌：能力名称见 ability_index，英文原文见 abilities。"
+     "黑图书馆阵营标签只供识别来源，不计为能力，也不证明适用性。另提供属性、武器及点数"},
     {"name": "archive_answer", "description": "把判定/结论存为 wiki 页（本迭代未接线）"},
     {"name": "rag_search", "description": "现有混合检索（兜底）"},
     {"name": "entity_resolver", "description": "中文名/英文名/社区俗名 → canonical id"},
