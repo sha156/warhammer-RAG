@@ -29,7 +29,7 @@ and will overwrite the database again.
 | R8 | 115-question benchmark | R6 | R7 | default (strongest triages) | M | run 2026-11-28 on v3.7: 83 ✅ / 16 ⚠️ / 16 ❌ = 72.2; every ❌ triaged (`R8/triage/REPORT.md`: 17 contract caps, 10 name/retirement, 3 DB, 2 variance) → R8a–R8c |
 | R8a | Drop 「官方仍合法的」 from `_NEXT_STEP_CONTRACT`; answers from codex-base/dated sources name the dated source and say the full current Codex wasn't checked (#11–20, #75–80, #113) | R8 | R8b | strongest reviews | S | done `b5be6d081` (prompt + deterministic classic-path note; web API has no classic re-answer path) |
 | R8b | Resolver indexes normalised `units.name_zh` as exact (conflicts → None); prefer the active row among same-name duplicates (#107, #108; #24/#33 → honest ambiguity). Code only, DB stays `f6f90165` | R8 | R8a | strongest reviews | S | done `8e01e3d08` (audit vs R7bcd 8,392 + R7g 17,370 sets: 0 wrong exact ids, only change = Hellflayer 000004101 → 000001144; full native 5,723 / 0 / 0 / 0, `R8/R8ab/full.xml`) |
-| R8c | Paid v3.7 re-run after R8a/R8b, per-question comparison with the 2026-11-28 run | R8a, R8b | — | strongest triages | S | done 2026-11-28 at `7de9fcc05`: 89 ✅ / 15 ⚠️ / 11 ❌ = 77.4 (from 72.2), degraded 32 → 32; up 8 (#14–17, #80, #107, #108, #119), down 2 (#10 judge variance on the same answer, #41 volatile), 0 regressions from R8a/R8b; coverage 19 missing / 2 rejected → F16 (`R8/R8c/REPORT.md`) |
+| R8c | Paid v3.7 re-run after R8a/R8b, per-question comparison with the 2026-11-28 run | R8a, R8b | — | strongest triages | S | done 2026-11-28 at `7de9fcc05`: 89 ✅ / 15 ⚠️ / 11 ❌ = 77.4 (from 72.2), degraded 32 → 32; up 8 (#14–17, #80, #107, #108, #119), down 2 (#10 judge variance on the same answer, #41 volatile), 0 regressions from R8a/R8b; coverage 6 qualified / 15 missing / 0 rejected (corrected 2026-11-28, see `R8/R8c/coverage-reconciliation.txt`) → F16 (`R8/R8c/REPORT.md`) |
 | R9 | Release: PR text, merge, handoff notes | R7, R8 | — | default | M | done 2026-11-28: CI skip fix `820951454` (hosted 5,101 passed / 586 skipped), release notes as PR body, PR #75 merged as a merge commit; CLAUDE.md status, devlog, error-notes, learn-notes and memory updated |
 | F1 | Finish the authority rebuild | R9 | F5-prep, F6, F7 | strongest | XL | todo |
 | F2 | Staged update + safe weekly job | R9 (F2.1–F2.3); F1 (rest) | F1 (F2.1–F2.3 only) | strongest | L | todo |
@@ -46,7 +46,7 @@ and will overwrite the database again.
 | F13 | DB corrections: Berzerkers T5 (World Eaters FP v1.3), #114/#115 point values vs the Sep 14 MFM | F3 | — | strongest | S | todo (known v3.7 README divergences) |
 | F14 | Weapon-name lookup from DB weapon rows (R8 #3, 高能融合炮) | R9 | F12 | default | M | todo |
 | F15 | Keep earlier tool findings when the loop falls back to PDF search (R8 #119) | R9 | F10 | strongest | S | todo |
-| F16 | Carry the source book and date in datasheet/points tool output so dated-source coverage can be met (R8c: 19 contract questions still "missing", e.g. #113 factually right but capped) | R9 | F12–F15 | default | S | todo (`R8/R8c/REPORT.md`) |
+| F16 | Carry the source book and date in datasheet/points tool output so dated-source coverage can be met (R8c: 15 contract questions still "missing", e.g. #113 factually right but capped) | R9 | F12–F15 | default | S | todo (`R8/R8c/REPORT.md`) |
 
 Model tiers: **strongest** = Opus-class (or Codex's top tier) for design, review and
 judgement; **default** = Sonnet-class for mechanical work. Sizes: S < 1 h,
@@ -992,6 +992,9 @@ Tasks:
   DB-less pytest job failed on unguarded R7 asset reads (1 failed / 41 errors at `630ad03a8`),
   fixed by skip guards in `820951454`; the user approved finishing and merging without
   further confirmation — Claude (Opus 5.5).
+
+- 2026-11-28 — corrected R8c and F16 coverage counts — saved R8c summary and per-answer
+  quote replay agree; the old counts match the pre-R8c run — F16 worker.
 
 ## Review log
 

@@ -132,6 +132,63 @@ def test_agent_datasheet_adapter_keeps_history_without_current_citation(tmp_path
     assert build_entity_card(result).pts == "—"
 
 
+@pytest.mark.parametrize("source, expected_date", [(SOURCE, "2026-09-14"), (
+    {"current": False, "checked_at": "2026-09-30T12:00:00Z"}, None,
+)])
+def test_agent_tools_label_historical_capture_and_later_check_separately(
+        tmp_path, source, expected_date):
+    from agent import tools
+
+    db = fixture_database(tmp_path, payload(source))
+    sheet = tools.get_datasheet(ARMOUR, db_path=db)
+    points = tools.calc_points([ARMOUR], db_path=db)["units"][0]
+    citation, = sheet["points_sources"]
+    assert points["points_sources"] == [citation]
+    assert citation["status"] == "historical"
+    assert citation["date"] == expected_date
+    assert citation["mfm_checked_at"] == "2026-09-30T12:00:00Z"
+    if expected_date:
+        assert citation["name"] == "Munitorum Field Manual (MFM)"
+        assert citation["date_kind"] == "snapshot_capture"
+    else:
+        assert citation["date_note"] == "未记录可用的来源日期。"
+    assert points["points"] is None
+
+
+def test_agent_tools_keep_body_revision_separate_from_mfm_capture(tmp_path):
+    from agent import tools
+    from agent.llm_client import _render_loop_message
+
+    db = fixture_database(tmp_path, payload(dict(SOURCE, current=True)))
+    patch = [{"title": "Faction Pack: Space Marines", "page": 7,
+              "url": "https://assets.warhammer-community.com/example.pdf", "sha256": "a" * 64}]
+    with sqlite3.connect(str(db)) as conn:
+        conn.execute("UPDATE datasheets SET source_id = '139', link = ? WHERE id = ?",
+                     ("https://wahapedia.ru/wh40k10ed/factions/space-marines/Marneus-Calgar", ARMOUR))
+        conn.execute("CREATE TABLE official_unit_sources(unit_id TEXT, sources_json TEXT)")
+        conn.execute("CREATE TABLE official_unit_source_revisions("
+                     "unit_id TEXT, source_date TEXT, sources_json TEXT)")
+        conn.execute("INSERT INTO official_unit_sources VALUES (?, ?)", (ARMOUR, json.dumps(patch)))
+        conn.execute("INSERT INTO official_unit_source_revisions VALUES (?, ?, ?)",
+                     (ARMOUR, "2026-09-13", json.dumps(patch)))
+
+    sheet = tools.get_datasheet(ARMOUR, db_path=db)
+    base, overlay = sheet["body_sources"]
+    assert base["name"] == "Wahapedia"
+    assert base["scope"] == "datasheet_base" and base["source_id"] == "139"
+    assert base["date"] is None and base["date_note"] == "未记录可用的来源日期。"
+    assert overlay["name"] == patch[0]["title"]
+    assert overlay["scope"] == "recorded_body_overlay"
+    assert overlay["page"] == 7 and overlay["date"] == "2026-09-13"
+    assert overlay["date_kind"] == "recorded_revision"
+    citation, = sheet["points_sources"]
+    assert citation["date"] == "2026-09-14" and citation["date_kind"] == "snapshot_capture"
+    assert tools.calc_points([NAME], db_path=db)["units"][0]["points_sources"] == [citation]
+    wire = _render_loop_message({"role": "tool", "name": "get_datasheet", "content": sheet})
+    assert all(value in wire["content"] for value in (
+        "Faction Pack: Space Marines", "2026-09-13", "Munitorum Field Manual", "2026-09-14"))
+
+
 def test_retired_prices_stay_unpriced_in_list_picker_and_roster(tmp_path):
     db = fixture_database(tmp_path, payload())
     assert list_units(db, "SM") == []

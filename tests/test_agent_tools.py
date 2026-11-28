@@ -816,15 +816,19 @@ class TestSameNameCrossFactionDisambiguation:
         assert "same_name_other_factions" not in result["units"][0]
         assert "same_name_cross_faction" not in result
 
-    def test_plain_canonical_id_input_is_unchanged(self, tmp_path):
-        """纯 id 入参是军表/web 的既有约定，行为不许被这次消歧改动波及。"""
+    def test_plain_canonical_id_keeps_points_and_reports_missing_source_date(self, tmp_path):
+        """The agent adds provenance to the existing canonical-ID result."""
         db = _mk_same_name_db(tmp_path)
 
         result = agent_tools.calc_points(["000004"], db_path=db,
                                           resolver=_resolver_for(db))
 
-        assert result == {"found": True, "units": [
-            {"unit_id": "000004", "name_en": "Helbrute", "points": 120, "note": None}]}
+        assert result == {"found": True, "units": [{
+            "unit_id": "000004", "name_en": "Helbrute", "points": 120, "note": None,
+            "points_sources": [{"name": "结构库点数（未记录价格来源）", "status": "stored",
+                                "date": None, "date_kind": None,
+                                "date_note": "未记录可用的来源日期。"}],
+        }]}
 
 
 @pytest.mark.skipif(not agent_tools.DB_PATH.exists(), reason="需要 db/wh40k.sqlite")

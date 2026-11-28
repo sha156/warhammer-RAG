@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Tuple
 
+from db_compile.tool_provenance import canonical_points_source
+
 
 @dataclass
 class ModelProfile:
@@ -59,6 +61,7 @@ class Datasheet:
     # Non-current MFM tiers are evidence, never selectable current price options.
     # Keep the original provenance dates; a capture is not an effective date.
     historical_points: Optional[dict] = None
+    points_source: Optional[dict] = None
 
 
 def _parse_points(points_json: Optional[str]) -> tuple:
@@ -197,7 +200,8 @@ def lookup_datasheet(db_path, unit_id: str) -> Optional[Datasheet]:
             unit_id=unit_id, name_en=name_en, name_zh=name_zh, faction=faction,
             points_min=points_min, points_options=points_options,
             keywords=_parse_keywords(keywords_json), models=models, weapons=weapons,
-            source_note=source_note, historical_points=historical_points)
+            source_note=source_note, historical_points=historical_points,
+            points_source=canonical_points_source(points_json, points_min))
     finally:
         conn.close()
 

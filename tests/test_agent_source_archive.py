@@ -51,6 +51,9 @@ def test_points_keep_historical_and_current_variants_separate(archive_db, query)
     assert old["unit_id"] is None
     assert old["historical_points"] == 200
     assert old["historical_record"]["source_id"] == "6"
+    citation = old["historical_record"]["provenance"]
+    assert citation["name"] == "黑图书馆本地缓存"
+    assert citation["date"] is None and citation["date_note"] == "未记录可用的来源日期。"
     scope = old["historical_record"]["identity_scope"]
     assert scope["model_counts"] == {"calgar": 1, "guard_models": 2}
     assert "two Victrix Honour Guard" in scope["composition_evidence"]
