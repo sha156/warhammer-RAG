@@ -20,11 +20,12 @@ and will overwrite the database again.
 | R6 | Full verification, push, CI green | R5 | — | default | M | done |
 | R7 | Docker images, browser suite, live chat checks | R6 | R8 | default (strongest judges answers) | L | judged FAIL 2026-11-05 → R7a–R7f |
 | R7a | Recover DeepSeek DSML tool-call markup (chats 04, 05) | R7 | R7b–R7e | strongest reviews | S | done 2026-11-06 (`b662e3bc7`) |
-| R7b | Answer presentation: formatter failure, raw dicts, duplicate/model-facing notes (01, 02, 06) | R7 | R7e | strongest | M | partial in tree, unreviewed (stopped 2026-11-07) |
-| R7c | Archived ordinary Calgar priced by name-only join; Antilochus "not found" (01) | R7 | R7e | strongest | M | partial in tree, unreviewed (stopped 2026-11-07) |
-| R7d | Faction-qualified re-query after ambiguity (Priest, 03) | R7 | R7e | strongest (with R7c) | S | partial in tree, unreviewed (stopped 2026-11-07) |
-| R7e | Diagnose Core-Rules retrieval miss (07b); fix before R8 if branch-caused | R7 | R7b–R7d | default (strongest decides) | M | diagnosed 2026-11-07 (`R7/R7e/REPORT.md`): pre-existing + narrow retirement regression; fix decision pending |
-| R7f | Rebuild API image, re-run the 11 chats + Playwright + error checks, re-judge | R7a–R7e | — | strongest judges | M | todo |
+| R7b | Answer presentation: formatter failure, raw dicts, duplicate/model-facing notes (01, 02, 06) | R7 | R7e | strongest | M | done 2026-11-28 (`c51893457`) |
+| R7c | Archived ordinary Calgar priced by name-only join; Antilochus "not found" (01) | R7 | R7e | strongest | M | done 2026-11-28 (`c51893457`) |
+| R7d | Faction-qualified re-query after ambiguity (Priest, 03) | R7 | R7e | strongest (with R7c) | S | done 2026-11-28 (`c51893457`) |
+| R7e | Diagnose Core-Rules retrieval miss (07b); fix before R8 if branch-caused | R7 | R7b–R7d | default (strongest decides) | M | branch-caused part fixed 2026-11-28 (`7e36c54e2`, rules floor checks its own top hits); remainder → F10 |
+| R7f | Rebuild API image, re-run the 11 chats + Playwright + error checks, re-judge | R7a–R7e | — | strongest judges | M | done; judged in `R7/R7f/VERDICTS-R7f.md` → R7g |
+| R7g | Card abilities, caveat dedup, bilingual tables, Captain identity / partial titles (R7f defects) | R7f | — | strongest judges | M | done 2026-11-28 (`0617c291b`, full native 5,705/0/0/0); live replay 10/11, 07b still FAIL (retrieval, not branch-caused) → F10. Public server redeployed at `0617c291b` (`server-redeploy-0617c291b/`) |
 | R8 | 115-question benchmark | R6 | R7 | default (strongest triages) | M | todo |
 | R9 | Release: PR text, merge, handoff notes | R7, R8 | — | default | M | todo |
 | F1 | Finish the authority rebuild | R9 | F5-prep, F6, F7 | strongest | XL | todo |
@@ -36,6 +37,8 @@ and will overwrite the database again.
 | F7 | Docker restart durability | R7 | anything | default | S | todo |
 | F8 | Repo hygiene + CLAUDE.md trim | R9; F1, F2, F5 for their worktrees | — | default | M | todo |
 | F9 | Card/chat abilities keep English rows; stop counting the faction heading (Captain, R7 chat 06) | R9 | F1–F7 | default | M | todo (scope: `R7/F9-scope/REPORT.md`) |
+| F10 | 07b Core-Rules coverage: section-aware retrieval (§05.04 with p.16–17), passage-aware packing instead of the 2,600/1,200 character cut, keep retrieved evidence when the step budget ends instead of `_fallback` replacing it | R9 | F1–F9 | strongest | M | todo (diagnosis: `R7/R7g/07b-diagnosis/REPORT.md`) |
+| F11 | Tighten the `get_entity` unique-title-substring fallback: 49 newly surfaced wrong pages (e.g. `Blast` → Kustom Boosta-blasta, `增援` → 撤退并增援); try Latin word boundaries, query/title length ratio ≈0.5, skip keyword names; keep the multiple-title hint through the near-miss return | R9 | F1–F10 | default | S | todo (evidence: `R7/R7g/blast-radius/rerun-unique-substring/`) |
 
 Model tiers: **strongest** = Opus-class (or Codex's top tier) for design, review and
 judgement; **default** = Sonnet-class for mechanical work. Sizes: S < 1 h,
@@ -970,6 +973,12 @@ Tasks:
 - 2026-11-06 — inserted R7a–R7f and F9 — R7 live acceptance judged FAIL on 2026-11-05
   (4 pass / 1 format-only / 6 fail, `R7/judge/VERDICTS.md`); the Nov 5 edit that should
   have added these rows failed. R7a committed as `b662e3bc7` — Claude (Opus 5.5).
+- 2026-11-28 — R7b–R7f marked done, inserted R7g, F10 and F11 — R7b/c/d (`c51893457`),
+  R7e (`7e36c54e2`) and R7g (`0617c291b`) committed and pushed to draft PR #75; R7g live
+  replay passed 10/11 with 07b still degraded by retrieval (pre-existing, diagnosed); the
+  unique-substring blast-radius rerun left 49 wrong surfaced pages for follow-up. The JD
+  Cloud server (117.72.200.170, web :8100, API :8101) was redeployed at `0617c291b` and
+  passed public checks. R8 and R9 still wait for the user — Claude (Opus 5.5).
 
 ## Review log
 
