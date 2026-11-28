@@ -243,6 +243,7 @@ _AUTHORITY_MODULES = (
     "official_zh_apply", "official_zh", "dsl_apply",
     "aliases", "community_aliases", "zh_weapons", "active_units", "crosscheck",
     "downloads", "blacklibrary_identity", "blacklibrary_scope", "ability_localization", "staged_update",
+    "file_publish",
 )
 
 
@@ -922,6 +923,7 @@ def prepare_blacklibrary_list(
                       code_root / "scripts/fetch_blacklibrary_snapshot.py"),
         SnapshotInput("db_compile/blacklibrary_scope.py",
                       code_root / "db_compile/blacklibrary_scope.py"),
+        SnapshotInput("db_compile/file_publish.py", code_root / "db_compile/file_publish.py"),
     ]
     stage = pin_inputs(selected, project_root=project_root, stage_dir=stage_dir,
                        protected_paths=protected_paths)

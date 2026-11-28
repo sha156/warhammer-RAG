@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from db_compile.blacklibrary_snapshot import merge_snapshot
+from db_compile import file_publish
 from scripts import fetch_blacklibrary_snapshot as module
 from tests.test_blacklibrary_snapshot import Session, snapshot, unit
 from tests.test_blacklibrary_snapshot_merge import existing
@@ -64,7 +65,7 @@ def test_actual_write_boundaries_partial_merge_rejection_and_resume(tmp_path, mo
     with monkeypatch.context() as patch:
         # This synthetic denial explicitly exercises the three-attempt Windows
         # producer contract on every host; pathlib keeps the actual host OS.
-        patch.setattr(module, "os", SimpleNamespace(name="nt"))
+        patch.setattr(file_publish, "os", SimpleNamespace(name="nt"))
         calls = inject_write_failure(patch, snap.out, name, operation, error,
                                      when=lambda: snap._phase == phase and (
                                          operation != "mkdir" or name != "details.json" or not calls))

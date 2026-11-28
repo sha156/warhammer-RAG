@@ -310,3 +310,126 @@ def test_empty_rebuild_is_not_applicable_and_does_not_open_old_database(tmp_path
     if hasattr(result, "historical_prices"):
         assert result.historical_prices["status"] == "not_applicable"
     _rename(target)
+
+
+def test_private_candidate_uses_retained_prior_for_history_and_archive(trial):
+    from db_compile.source_archive import project_deleted_details
+
+    cfg, data, _ = trial
+    _seed(trial, "official")
+    project_deleted_details(cfg.db, details=[{
+        "id": 6, "name_en": "Marneus Calgar",
+        "name_zh": "马涅乌斯.卡尔加（已删除）", "faction_zh": "极限战士",
+        "score": 200, "detail": {"能力": [{"name": "Historical", "text": "Evidence"}]},
+    }])
+    before = cfg.db.read_bytes()
+    with closing(sqlite3.connect(cfg.db)) as c:
+        archive = c.execute("SELECT * FROM source_archived_units").fetchall()
+    candidate = cfg.db.with_name("private.sqlite")
+    assert not candidate.exists()
+    report = build.build_database(
+        cfg.csv_dir, candidate, prior_db_path=cfg.db,
+        historical_mfm_snapshot=cfg.historical_mfm_snapshot,
+    )
+    assert cfg.db.read_bytes() == before
+    assert report.row_counts["source_archived_units"] == 1
+    assert _prices(candidate) == {
+        b["canonical"]["id"]: mfm_history._historical_payload(b) for b in data["records"]
+    }
+    with closing(sqlite3.connect(candidate)) as c:
+        assert c.execute("SELECT * FROM source_archived_units").fetchall() == archive
+    _rename(candidate)
+    _rename(cfg.db)
+
+
+def test_private_candidate_does_not_seed_history_over_retained_newer_current(trial):
+    cfg, data, _ = trial
+    _seed(trial, "official")
+    rows = [dict(b["ledger_rows"][0], cost=b["csv_price"]["points"] + 7)
+            for b in data["records"]]
+    snapshot = {"fetched_at": "2026-10-04T12:00:00Z", "pages": {
+        "space-marines": dict(parse_source_page("".join(_card(row) for row in rows)),
+                             url=data["snapshot"]["page"]["url"], sha256="b" * 64),
+    }}
+    assert apply_snapshot(cfg.db, snapshot)["ledger"]["equal"]
+    before = cfg.db.read_bytes()
+    candidate = cfg.db.with_name("private.sqlite")
+    report = build.build_database(
+        cfg.csv_dir, candidate, prior_db_path=cfg.db,
+        historical_mfm_snapshot=cfg.historical_mfm_snapshot,
+    )
+    assert report.historical_prices["newer_current"] == [b["canonical"]["id"] for b in data["records"]]
+    assert report.historical_prices["restored"] == []
+    # The raw skeleton awaits the current MFM stage; it must not acquire stale
+    # historical authority just because its private destination did not exist.
+    assert _prices(candidate) == {b["canonical"]["id"]: b["csv_price"] for b in data["records"]}
+    assert cfg.db.read_bytes() == before
+    _rename(candidate)
+    _rename(cfg.db)
+
+
+@pytest.mark.parametrize("error", [ValueError("late archive failure"), KeyboardInterrupt("cancelled")])
+def test_explicit_prior_failure_preserves_prior_and_private_target(trial, monkeypatch, error):
+    cfg, _, _ = trial
+    _seed(trial, "official")
+    before = cfg.db.read_bytes()
+    candidate = cfg.db.with_name("private.sqlite")
+    candidate.write_bytes(b"original private target")
+
+    def fail(*args):
+        raise error
+
+    monkeypatch.setattr(build, "preserve_archived_units", fail)
+    with pytest.raises(type(error)) as caught:
+        build.build_database(cfg.csv_dir, candidate, prior_db_path=cfg.db,
+                             historical_mfm_snapshot=cfg.historical_mfm_snapshot)
+    assert caught.value is error
+    assert cfg.db.read_bytes() == before
+    assert candidate.read_bytes() == b"original private target"
+    assert not candidate.with_suffix(".tmp.sqlite").exists()
+    _rename(candidate)
+    _rename(cfg.db)
+
+
+@pytest.mark.parametrize("kind", ["missing", "scratch"])
+def test_invalid_explicit_prior_rejects_before_scratch_cleanup(trial, kind):
+    cfg, _, _ = trial
+    candidate = cfg.db.with_name("private.sqlite")
+    candidate.write_bytes(b"original private target")
+    scratch = candidate.with_suffix(".tmp.sqlite")
+    scratch.write_bytes(b"retained scratch bytes")
+    prior = scratch if kind == "scratch" else cfg.db.with_name("missing.sqlite")
+    with pytest.raises(ValueError if kind == "scratch" else FileNotFoundError):
+        build.build_database(cfg.csv_dir, candidate, prior_db_path=prior)
+    assert candidate.read_bytes() == b"original private target"
+    assert scratch.read_bytes() == b"retained scratch bytes"
+
+
+def test_omitted_prior_matches_explicit_destination(trial):
+    cfg, _, _ = trial
+    _seed(trial, "official")
+    first = build.build_database(cfg.csv_dir, cfg.db, historical_mfm_snapshot=cfg.historical_mfm_snapshot)
+    before = cfg.db.read_bytes()
+    second = build.build_database(cfg.csv_dir, cfg.db, prior_db_path=cfg.db,
+                                  historical_mfm_snapshot=cfg.historical_mfm_snapshot)
+    assert first == second
+    assert cfg.db.read_bytes() == before
+
+
+@pytest.mark.parametrize("existing_target", [False, True])
+def test_corrupt_retained_prior_cannot_hide_behind_private_destination(trial, existing_target):
+    cfg, data, _ = trial
+    _seed(trial, "official")
+    with closing(sqlite3.connect(cfg.db)) as c, c:
+        c.execute("UPDATE units SET points_json='null' WHERE id=?", (data["records"][1]["canonical"]["id"],))
+    before = cfg.db.read_bytes()
+    candidate = cfg.db.with_name("private.sqlite")
+    if existing_target:
+        candidate.write_bytes(b"original private target")
+    with pytest.raises(ValueError, match="price payload is not an object"):
+        build.build_database(cfg.csv_dir, candidate, prior_db_path=cfg.db,
+                             historical_mfm_snapshot=cfg.historical_mfm_snapshot)
+    assert cfg.db.read_bytes() == before
+    assert candidate.read_bytes() == b"original private target" if existing_target else not candidate.exists()
+    assert not candidate.with_suffix(".tmp.sqlite").exists()
+    _rename(cfg.db)
