@@ -54,6 +54,9 @@ class UpdateConfig:
     # reviewed built-in manifest. This selects inputs, never publishes assets.
     source_reconcile_manifest: Optional[Path] = None
     historical_mfm_snapshot: Optional[Path] = None
+    # Build-scoped explicit bootstrap. The outer wrapper pins this independently
+    # before the critical source stage; existing UPDATE callers remain unchanged.
+    source_reconcile_bootstrap_manifest: Optional[Path] = None
 
 
 @dataclass
@@ -287,9 +290,15 @@ def stage_fp_rules(cfg: UpdateConfig) -> StageResult:
 def stage_source_reconcile(cfg: UpdateConfig) -> StageResult:
     """Restore reviewed official corrections before prices and DSL projections."""
     from db_compile.source_reconcile import apply_patches
+    bootstrap = None
+    if cfg.source_reconcile_bootstrap_manifest is not None:
+        bootstrap = apply_patches(cfg.db, json.loads(
+            cfg.source_reconcile_bootstrap_manifest.read_text(encoding="utf-8")))
     manifest = (json.loads(cfg.source_reconcile_manifest.read_text(encoding="utf-8"))
                 if cfg.source_reconcile_manifest is not None else None)
     rep = apply_patches(cfg.db, manifest)
+    if bootstrap is not None:
+        rep = {**rep, "bootstrap": bootstrap}
     return StageResult("source_reconcile", True,
                        f"Official corrections: {rep['applied']} updated, {rep['inserted']} inserted, {rep['already']} current",
                        detail=rep)

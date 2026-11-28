@@ -1,8 +1,8 @@
 """Read-only, hash-bound retained metadata bundles for authority rebuilds.
 
 These boundaries authenticate metadata integrity and detect canonical body drift,
-without new canonical body certification. They do not adopt metadata, edit a
-database, commit, or publish. Recovery must separately verify final authorities.
+without new canonical body certification. Guarded recovery uses the caller's
+explicit transaction; it never commits, closes that connection, or publishes.
 Callers must coordinate a single writer throughout freezing and publication.
 """
 from __future__ import annotations
@@ -456,3 +456,207 @@ def validate_body_witnesses(conn: sqlite3.Connection, *, bundle: dict[str, Any],
     actual = capture_body_witnesses(conn, bundle=bundle, plan=plan)
     if bundle_bytes(actual) != expected:
         raise ValueError("Accepted body category/identity witness changed; reviewed replacement required")
+
+
+def capture_localized_witnesses(conn: sqlite3.Connection, *, bundle: dict[str, Any],
+                                plan: dict[str, Any], bindings: dict[str, str]) -> dict[str, Any]:
+    """Bind localized projections separately; no new Chinese semantic claim.
+
+    Nonempty declared body scopes conservatively require the complete localized
+    consumer closure, including explicit absent detail rows and row ordering.
+    Bindings authenticate executable projection code and its source policy;
+    the outer caller also pins Chinese caches, overrides and alias histories.
+    """
+    validate_retained_bundle(bundle, plan=plan)
+    rows = {t: _rows(i, t) for t, i in bundle["tables"].items()}
+    witnesses = []
+    for record in _coverage(rows):
+        if not record["body"]["scope"] and record["body"]["retained_snapshot"] is None:
+            continue
+        uid = record["identity"]["unit_id"]
+        _body_identity(conn, record["identity"])
+        from db_compile import ability_localization, blacklibrary
+        required = {str(Path(ability_localization.__file__).resolve()),
+                    str(ability_localization.POLICY.resolve()),
+                    str(Path(blacklibrary.__file__).resolve()),
+                    str(Path(__file__).with_name("blacklibrary_identity.py").resolve()),
+                    str(Path(__file__).with_name("blacklibrary_identity_bindings.json").resolve())}
+        if not required <= set(bindings):
+            raise ValueError("Missing required localized projection bindings")
+        for path in required:
+            _digest(bindings[path])
+            if file_digest(Path(path)) != bindings[path]:
+                raise ValueError("Localized projection binding changed")
+        detail = _body_rows(conn, "unit_zh_detail",
+            "canonical_id,name_zh,faction_zh,score,stats_json,abilities_json,weapons_json,intro_json,source",
+            "canonical_id=?", (uid,), "rowid")
+        identity = _body_rows(conn, "blacklibrary_detail_identity",
+            "canonical_id,source_id,source_name_en,source_faction_zh,canonical_name_en,faction_id",
+            "canonical_id=?", (uid,), "rowid")
+        names = _body_rows(conn, "units", "id,name_en,faction_id,name_zh", "id=?", (uid,), "rowid")
+        glossary = _body_rows(conn, "zh_keyword_glossary", "term_en,term_zh,obs", "1=1", (), "rowid")
+        invalidation = _body_rows(conn, "official_rule_revisions", "unit_id,source_date",
+                                  "unit_id=?", (uid,), "rowid")
+        raw = _query(conn, "SELECT abilities_json FROM unit_zh_detail WHERE canonical_id=?", (uid,))
+        if len(raw) > 1 or len(identity["rows"]) != len(detail["rows"]):
+            raise ValueError("Localized source identity/presence mismatch")
+        if identity["rows"]:
+            actual = identity["rows"][0]
+            if actual[-2:] != names["rows"][0][1:3]:
+                raise ValueError("Localized canonical source identity changed")
+        projected = blacklibrary.reviewed_abilities(conn, uid, _json(raw[0][0]) if raw else [])
+        witnesses.append({"identity": record["identity"], "detail": detail,
+            "source_identity": identity, "names": names, "glossary": glossary,
+            "invalidation": invalidation,
+            "requires_current_english": source_reconcile.requires_current_english(conn, uid),
+            "reviewed_abilities": projected})
+    return {"schema_version": 1, "purpose": "localized_drift_only",
+            "bindings": bindings, "records": witnesses}
+
+
+def validate_localized_witnesses(conn: sqlite3.Connection, *, bundle: dict[str, Any],
+                                 plan: dict[str, Any], witnesses: dict[str, Any],
+                                 expected_sha256: str, bindings: dict[str, str]) -> None:
+    _digest(expected_sha256)
+    if hashlib.sha256(bundle_bytes(witnesses)).hexdigest() != expected_sha256:
+        raise ValueError("External localized witness digest mismatch")
+    if bundle_bytes(capture_localized_witnesses(conn, bundle=bundle, plan=plan,
+                                               bindings=bindings)) != bundle_bytes(witnesses):
+        raise ValueError("Accepted localized category/identity witness changed")
+
+
+_RECOVERY_DDL = {
+    "official_rule_revisions": "CREATE TABLE official_rule_revisions (unit_id TEXT PRIMARY KEY, source_date TEXT NOT NULL)",
+    "official_unit_sources": "CREATE TABLE official_unit_sources (unit_id TEXT PRIMARY KEY, sources_json TEXT NOT NULL)",
+    "official_unit_source_revisions": "CREATE TABLE official_unit_source_revisions (unit_id TEXT NOT NULL, source_date TEXT NOT NULL, sources_json TEXT NOT NULL, PRIMARY KEY(unit_id,source_date))",
+    "source_coverage_registry": "CREATE TABLE source_coverage_registry (identity_key TEXT PRIMARY KEY,record_json TEXT NOT NULL)",
+    "source_coverage_history": "CREATE TABLE source_coverage_history (identity_key TEXT NOT NULL,record_sha256 TEXT NOT NULL,record_json TEXT NOT NULL,PRIMARY KEY(identity_key,record_sha256))",
+}
+
+
+def _keyed(image: dict[str, Any] | None, table: str) -> dict[tuple, list]:
+    return {tuple(row[i + 1] for i, primary in enumerate(_PRIMARY_KEYS[table]) if primary): row
+            for row in _rows(image, table)}
+
+
+def planned_source_rows(bundle: dict[str, Any], manifests: list[dict]) -> dict[str, list[list]]:
+    """Reviewed source delta over exact retained rows; preserve unmentioned bytes.
+
+    A newer retained checkpoint outside the selected manifest is never downgraded
+    to an older build. Same-date conflicts reject before any metadata writes.
+    """
+    tables = {t: _keyed(bundle["tables"][t], t) for t in list(TABLE_COLUMNS)[:3]}
+
+    def adopt(table, values):
+        key = tuple(values[i] for i, primary in enumerate(_PRIMARY_KEYS[table]) if primary)
+        existing = tables[table].get(key)
+        if existing and table == "official_unit_source_revisions" and _json(existing[-1]) != _json(values[-1]):
+            raise ValueError("Retained same-date source conflict")
+        if existing and (existing[1:] == values or table != "official_rule_revisions"
+                         and _json(existing[-1]) == _json(values[-1])):
+            return
+        rowid = existing[0] if existing else max((r[0] for r in tables[table].values()), default=0) + 1
+        tables[table][key] = [rowid, *values]
+
+    final = {}
+    for manifest in manifests:
+        day = manifest["source_date"]
+        for uid, sources in manifest.get("unit_sources", {}).items():
+            raw = json.dumps(sources, ensure_ascii=False)
+            adopt("official_unit_source_revisions", [uid, day, raw])
+            final[uid] = (day, raw)
+        for uid in manifest.get("invalidate_translation_for", []):
+            existing = tables["official_rule_revisions"].get((uid,))
+            if existing and existing[-1] > day and manifest is manifests[-1]:
+                raise ValueError("Retained invalidation is newer than selected target")
+            if not existing or existing[-1] <= day:
+                adopt("official_rule_revisions", [uid, day])
+    for uid, (day, raw) in final.items():
+        if any(key[0] == uid and key[1] > day for key in tables["official_unit_source_revisions"]):
+            raise ValueError("Retained source checkpoint is newer than selected target")
+        adopt("official_unit_sources", [uid, raw])
+    result = {t: sorted(values.values(), key=lambda row: row[0]) for t, values in tables.items()}
+    _sources(result)
+    return result
+
+
+def verify_source_rows(conn: sqlite3.Connection, manifests: list[dict]) -> None:
+    """Read every final guarded cell after all authorities; no replay/writes."""
+    for chain in source_reconcile._compile_rows(manifests):
+        key = dict(chain.key)
+        rows = _query(conn, f"SELECT {','.join(chain.fields)} FROM {chain.table} WHERE "
+                      + " AND ".join(f"{column} IS ?" for column in key), tuple(key.values()))
+        expected = tuple(chain.states[-1][field] for field in chain.fields)
+        if rows != [expected]:
+            raise ValueError(f"Final source row/identity drift: {chain.table}/{key}")
+
+
+def restore_retained_metadata(conn: sqlite3.Connection, *, bundle: dict[str, Any],
+                              plan: dict[str, Any], manifests: list[dict],
+                              body_witnesses: dict[str, Any], body_sha256: str,
+                              localized_witnesses: dict[str, Any], localized_sha256: str,
+                              bindings: dict[str, str]) -> dict[str, int]:
+    """Guarded metadata adoption inside a caller transaction, never publication.
+
+    Fixed five-table recovery only. Verify all inventory/history, final guarded
+    source cells and accepted English/localized witnesses before a savepoint.
+    Exact retained rowids/raw payloads survive; only reviewed source deltas may
+    differ. Unexpected candidate keys or contradictory records fail closed.
+    """
+    if not conn.in_transaction:
+        raise ValueError("Metadata adoption requires a caller-owned transaction")
+    validate_retained_bundle(bundle, plan=plan)
+    verify_source_rows(conn, manifests)
+    validate_body_witnesses(conn, bundle=bundle, plan=plan, witnesses=body_witnesses,
+                            expected_sha256=body_sha256)
+    validate_localized_witnesses(conn, bundle=bundle, plan=plan, witnesses=localized_witnesses,
+        expected_sha256=localized_sha256, bindings=bindings)
+    expected = planned_source_rows(bundle, manifests)
+    for table in list(TABLE_COLUMNS)[3:]:
+        expected[table] = _rows(bundle["tables"][table], table)
+    images = {t: _image(conn, t) for t in TABLE_COLUMNS}
+    # Validate candidate source/coverage histories as entire families, before
+    # equality or merging. Missing unmentioned retained rows can be recovered;
+    # candidate contradictions or new unconfigured records cannot.
+    parsed = {t: _rows(i, t) for t, i in images.items()}
+    _sources(parsed)
+    _coverage(parsed)
+    for table, image in images.items():
+        wanted = {tuple(r[i + 1] for i, p in enumerate(_PRIMARY_KEYS[table]) if p): r
+                  for r in expected[table]}
+        for key, row in _keyed(image, table).items():
+            target = wanted.get(key)
+            if target is None or (row[1:] != target[1:] and
+                    (table == "official_rule_revisions" or _json(row[-1]) != _json(target[-1]))):
+                raise ValueError("Unexpected candidate metadata/history: " + table)
+    changed = {}
+    _query(conn, "SAVEPOINT retained_adoption")
+    try:
+        for table, rows in expected.items():
+            image = images[table]
+            if image is None and bundle["tables"][table] is None and not rows:
+                continue
+            if image is None:
+                _query(conn, _RECOVERY_DDL[table])
+            if image is not None and image["rows"] == rows:
+                continue
+            _query(conn, f"DELETE FROM {table}")
+            for row in rows:
+                _query(conn, f"INSERT INTO {table}(rowid,{','.join(TABLE_COLUMNS[table])}) "
+                       f"VALUES ({','.join('?' for _ in row)})", tuple(row))
+            changed[table] = len(rows)
+        final = {t: _image(conn, t) for t in TABLE_COLUMNS}
+        for table in TABLE_COLUMNS:
+            if _rows(final[table], table) != expected[table]:
+                raise ValueError("Recovered raw metadata/order mismatch")
+        _sources({t: _rows(i, t) for t, i in final.items()})
+        _coverage({t: _rows(i, t) for t, i in final.items()})
+        _query(conn, "RELEASE retained_adoption")
+    except BaseException:
+        try:
+            _query(conn, "ROLLBACK TO retained_adoption")
+            _query(conn, "RELEASE retained_adoption")
+        except BaseException:
+            pass
+        raise
+    return changed
