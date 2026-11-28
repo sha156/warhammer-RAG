@@ -43,6 +43,33 @@ def _client(outputs, **kw):
     return OpenAICompatLLMClient(client=FakeOpenAIClient(outputs), **kw)
 
 
+def test_flash_uses_non_thinking_mode_for_small_classification_budget():
+    llm = _client(["查"])
+    assert llm.classify_intent("Points?") == "查"
+    call = llm.client.calls[0]
+    assert call["model"] == "deepseek-flash"
+    assert call["extra_body"] == {"thinking": {"type": "disabled"}}
+    assert call["max_tokens"] == 8
+
+
+def test_other_provider_does_not_receive_deepseek_thinking_parameter():
+    llm = _client(["查"], provider="ZhipuAI (GLM-4)")
+    llm.classify_intent("Points?")
+    assert "extra_body" not in llm.client.calls[0]
+
+
+def test_web_layout_also_uses_flash_without_thinking():
+    from web_api.structurer import OpenAIStructuringLLM
+    fake = FakeOpenAIClient(['{"verdict":{"lede":"Verified points"}}'])
+    layout = OpenAIStructuringLLM(client=fake)
+    assert layout.structure("Points?", "Verified points", "", [])["verdict"]["lede"]
+    assert fake.calls[0]["model"] == "deepseek-flash"
+    assert fake.calls[0]["extra_body"] == {"thinking": {"type": "disabled"}}
+    system = fake.calls[0]["messages"][0]["content"]
+    assert "缺少字段不是否定性证据" in system
+    assert "不得引入" in system
+
+
 # ── _extract_json_object 纯函数 ────────────────────────────────────
 
 class TestExtractJsonObject:
@@ -126,6 +153,10 @@ def test_next_step_system_prompt_bans_negative_assertions_on_lookup_miss():
     assert "绝不允许" in system
     # 一次问多个单位时要一次性全查、逐个作答（#109 的另一半：漏项）
     assert "unit_list" in system
+    assert "未返回 historical_points" in system
+    assert "未出现的" in system
+    assert "historical_record.identity_scope" in system
+    assert "不得反称缓存没有区分" in system
 
 
 # ── classify_intent ───────────────────────────────────────────────
@@ -313,3 +344,109 @@ def test_multiturn_recall_keeps_assistant_history_in_json_protocol():
     prior = next(m for m in sent if m["role"] == "assistant")
     assert json.loads(prior["content"])["content"] == original
     assert session.history[1]["content"] == original
+
+
+# R7 provider captures, copied verbatim from native-first-step.json.
+_DSML_CAPTURES = ['\n\n                \n                                      \n                                               {"name_or_id": "Helbrute"}</｜｜DSML｜｜ parameter>\n<｜｜DSML｜｜ parameter name="tool" string="true">get_datasheet</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>', '\n\n                \n                                      \n                                               {"name_or_id": "Helbrute"}</｜｜DSML｜｜ parameter>\n<｜｜DSML｜｜ parameter name="tool" string="true">get_datasheet</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>', '\n\n                \n                                      \n{"name_or_id": "Intercessor Squad"}\n</｜｜DSML｜｜ invoke>\n<｜｜DSML｜｜ invoke name="calc_points">\n{"unit_list": ["Intercessor Squad"]}\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>', '\n\n                \n                                               {"name_or_id": "Intercessor Squad"}}</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>']
+
+_DSML_TOOLS = [{"name": name, "description": name} for name in (
+    "get_datasheet", "calc_points", "search_wiki",
+)]
+
+
+@pytest.mark.parametrize("index", range(4))
+def test_dsml_captured_first_steps(index):
+    raw = _DSML_CAPTURES[index]
+    llm = _client([raw, raw])
+    if index == 3:
+        # This truncated retry has no tool identity; arguments cannot identify it.
+        from agent.public_errors import public_failure
+        with pytest.raises(ValueError) as caught:
+            llm.next_step([], _DSML_TOOLS)
+        assert public_failure(caught.value).category == "invalid_response"
+        assert len(llm.client.calls) == 2
+    else:
+        expected = ({"type": "tool_call", "tool": "get_datasheet",
+                     "args": {"name_or_id": "Helbrute"}} if index < 2 else
+                    {"type": "tool_call", "tool": "calc_points",
+                     "args": {"unit_list": ["Intercessor Squad"]}})
+        assert llm.next_step([], _DSML_TOOLS) == expected
+        assert len(llm.client.calls) == 1
+
+
+@pytest.mark.parametrize("body, expected", [
+    ('{"query": "a } quoted brace"}', {"query": "a } quoted brace"}),
+    ('<｜｜DSML｜｜ parameter name="query" string="true">123</｜｜DSML｜｜ parameter>'
+     '<｜｜DSML｜｜ parameter name="limit">5</｜｜DSML｜｜ parameter>'
+     '<｜｜DSML｜｜ parameter name="flags">[true, null]</｜｜DSML｜｜ parameter>',
+     {"query": "123", "limit": 5, "flags": [True, None]}),
+])
+def test_dsml_registered_invoke_decodes_arguments(body, expected):
+    raw = '<｜｜DSML｜｜ invoke name="search_wiki">' + body + '</｜｜DSML｜｜ invoke>'
+    assert _client([raw]).next_step([], _DSML_TOOLS) == {
+        "type": "tool_call", "tool": "search_wiki", "args": expected,
+    }
+
+
+def test_dsml_explicit_tool_and_json_args_parameters():
+    raw = ('<｜｜DSML｜｜ invoke name="tool_call">'
+           '<｜｜DSML｜｜ parameter name="tool">"get_datasheet"</｜｜DSML｜｜ parameter>'
+           '<｜｜DSML｜｜ parameter name="args">{"name_or_id":"Helbrute"}</｜｜DSML｜｜ parameter>'
+           '</｜｜DSML｜｜ invoke>')
+    assert _client([raw]).next_step([], _DSML_TOOLS) == {
+        "type": "tool_call", "tool": "get_datasheet", "args": {"name_or_id": "Helbrute"},
+    }
+
+
+@pytest.mark.parametrize("raw", [
+    '<｜｜DSML｜｜ invoke name="unknown">{"name_or_id":"Helbrute"}</｜｜DSML｜｜ invoke>',
+    '<｜｜DSML｜｜ invoke>{"name_or_id":"Helbrute"}</｜｜DSML｜｜ invoke>',
+    '<｜｜DSML｜｜ invoke name="get_datasheet">'
+    '<｜｜DSML｜｜ parameter name="tool" string="true">calc_points</｜｜DSML｜｜ parameter>'
+    '<｜｜DSML｜｜ parameter name="args">{}</｜｜DSML｜｜ parameter></｜｜DSML｜｜ invoke>',
+    '<｜｜DSML｜｜ invoke name="get_datasheet">{"name_or_id":</｜｜DSML｜｜ invoke>',
+    '<｜｜DSML｜｜ invoke name="get_datasheet">[]</｜｜DSML｜｜ invoke>',
+    '<｜｜DSML｜｜ invoke name="search_wiki">'
+    '<｜｜DSML｜｜ parameter name="query">not JSON</｜｜DSML｜｜ parameter></｜｜DSML｜｜ invoke>',
+    '<｜｜DSML｜｜ invoke name="search_wiki">'
+    '<｜｜DSML｜｜ parameter name="query" string="true">a</｜｜DSML｜｜ parameter>'
+    '<｜｜DSML｜｜ parameter name="query" string="true">b</｜｜DSML｜｜ parameter></｜｜DSML｜｜ invoke>',
+])
+def test_dsml_unrecoverable_is_invalid_response(raw):
+    from agent.public_errors import public_failure
+    llm = _client([raw, raw])
+    with pytest.raises(ValueError) as caught:
+        llm.next_step([], _DSML_TOOLS)
+    failure = public_failure(caught.value)
+    assert failure.category == "invalid_response"
+    assert failure.retryable is False
+
+
+def test_dsml_multiple_invokes_use_first_recoverable_step_only():
+    raw = ('<｜｜DSML｜｜ invoke name="get_datasheet">{"name_or_id":"Helbrute"}</｜｜DSML｜｜ invoke>'
+           '<｜｜DSML｜｜ invoke name="calc_points">{"unit_list":["Intercessor Squad"]}</｜｜DSML｜｜ invoke>')
+    assert _client([raw]).next_step([], _DSML_TOOLS) == {
+        "type": "tool_call", "tool": "get_datasheet", "args": {"name_or_id": "Helbrute"},
+    }
+
+
+@pytest.mark.parametrize("step", [
+    {"type": "tool_call", "tool": "get_datasheet", "args": {"name_or_id": "Helbrute"}},
+    {"type": "final", "content": "No markup conversion", "sources": [{"book": "test", "page": 1}]},
+])
+def test_dsml_change_preserves_normal_json_steps(step):
+    assert _client([json.dumps(step)]).next_step([], _DSML_TOOLS) == step
+
+
+def test_unrecoverable_dsml_retry_is_corrective_and_does_not_mutate_history():
+    raw = _DSML_CAPTURES[3]
+    expected = {"type": "tool_call", "tool": "get_datasheet", "args": {"name_or_id": "Intercessor Squad"}}
+    llm = _client([raw, json.dumps(expected)])
+    history = [{"role": "user", "content": "Intercessor Squad?"}]
+    assert llm.next_step(history, _DSML_TOOLS) == expected
+    first, retry = llm.client.calls
+    assert retry["messages"][:-1] == first["messages"]
+    assert retry["messages"][-1] == {
+        "role": "user", "content": "请只输出一个 JSON 步骤对象，不要输出工具调用标记。",
+    }
+    assert history == [{"role": "user", "content": "Intercessor Squad?"}]

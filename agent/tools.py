@@ -11,12 +11,14 @@ import inspect
 import logging
 import threading
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Optional
 
 from db_compile.calc_points import calc_points as _calc_points_impl
 from db_compile.entity_resolver import EntityResolver, load_unit_aliases
 from wiki_engine.models import WikiPage, slugify
-from wiki_engine.operations.query_op import find_entity, find_entity_by_id, load_index
+from wiki_engine.operations.query_op import (
+    find_entity, find_entity_by_id, find_title_substring_entries, load_entry_page, load_index)
 
 _log = logging.getLogger(__name__)
 
@@ -117,6 +119,125 @@ _RESOLVER_MISS_NOTE = (
 )
 
 
+def _archived_record(name: str, resolver: Optional[EntityResolver] = None,
+                     db_path: Optional[Path] = None) -> Optional[Dict[str, Any]]:
+    """Historical source identity precedes fuzzy guesses, never an exact current identity."""
+    from db_compile.source_archive import find_archived_unit
+
+    path = db_path if db_path is not None else (
+        getattr(resolver, "db_path", None) if resolver is not None else DB_PATH)
+    if path is None:
+        return None  # An injected resolver must not read an unrelated runtime DB.
+    record = find_archived_unit(path, name)
+    if record is None:
+        return None
+    r = resolver or EntityResolver(db_path=Path(path))
+    current = r.resolve(name)
+    if current.canonical_id and current.confidence == "exact":
+        return None
+    return record
+
+
+def _historical_result(record: Dict[str, Any]) -> Dict[str, Any]:
+    result = {"found": True, "historical_record": record,
+              "source_scope": record["source_scope"], "note": record["source_scope"]}
+    if record.get("related_variants"):
+        result["related_variants"] = record["related_variants"]
+        result["model_note"] = (
+            "related_variants 是库内已查证的独立版本，请用其中 unit_id 重查比较；"
+            "不得把未查询过的版本说成不存在或未收录。")
+    return result
+
+
+def _source_price_result(name: str, db_path: Optional[Path],
+                         resolver: Optional[EntityResolver]) -> Optional[Dict[str, Any]]:
+    """Exact ledger evidence without borrowing a canonical or archived body."""
+    from contextlib import closing
+    import sqlite3
+    from db_compile.coverage_notes import coverage_note
+    from web_api.official_points import (
+        PriceSelectorError, _canonical_identity_matches, exact_unit,
+    )
+
+    if db_path is None or not Path(db_path).exists():
+        return None
+    reserved = name.strip().startswith(("@mfm:", "@literal:"))
+    archived = None
+    if not reserved and name.strip().endswith((")", "）")):
+        local = resolver or EntityResolver(db_path=Path(db_path))
+        resolve_qualified = getattr(local, "resolve_faction_qualified", lambda name: None)
+        qualified = resolve_qualified(name)
+        if qualified is not None and qualified.confidence == "exact":
+            # (AoI)/(AS) identify canonical cards, not MFM source slugs.
+            return None
+    try:
+        price = exact_unit(db_path, name)
+        if price is None and not reserved:
+            archived = _archived_record(name, resolver=resolver, db_path=db_path)
+            if archived and archived.get("name_en"):
+                # Only the verified archived alias may supply a different name.
+                price = exact_unit(db_path, archived["name_en"])
+    except PriceSelectorError as exc:
+        return {"found": False, "page": None, "datasheet": None,
+                "reason": "price_selector", "note": str(exc)}
+    except ValueError:  # Older databases can lack the complete ledger.
+        if reserved:
+            return {"found": False, "page": None, "datasheet": None,
+                    "reason": "price_selector",
+                    "note": "Exact price selector requires matching local source evidence"}
+        return None
+    if price is None:
+        return None
+    if not reserved:
+        archived = archived or _archived_record(name, resolver=resolver, db_path=db_path)
+        if archived:
+            from db_compile.source_archive import archive_price_identity_matches
+            if not archive_price_identity_matches(archived, price):
+                return None
+    if price["ambiguous"] and not reserved:
+        # SM codex units are reprinted on every chapter MFM page. A plain name
+        # whose exact canonical identity matches exactly one candidate keeps the
+        # canonical body path, the same rule as for unambiguous prices below --
+        # but only when every other candidate is a reprint in the same canonical
+        # faction. A price in another faction is another identity, even if equal.
+        from db_compile.mfm import MFM_SLUG_TO_FACTION
+        local = resolver or EntityResolver(db_path=Path(db_path))
+        resolved = local.resolve(name)
+        if resolved.canonical_id and resolved.confidence == "exact":
+            matching = [c for c in price["candidates"] if _canonical_identity_matches(
+                db_path, resolved.canonical_id,
+                {**c, "ambiguous": False})]
+            factions = {MFM_SLUG_TO_FACTION.get(c["faction_slug"]) for c in price["candidates"]}
+            if len(matching) == 1 and len(factions) == 1 and None not in factions:
+                return None
+    if price["ambiguous"]:
+        return {**price, "found": False, "page": None, "datasheet": None,
+                "reason": "ambiguous", "resolved_via": {"confidence": "ambiguous"}}
+    # Explicit source selectors intentionally select price evidence only. Plain
+    # canonical names/IDs keep the existing body path when full identity agrees.
+    if not reserved:
+        local = resolver or EntityResolver(db_path=Path(db_path))
+        resolved = local.resolve(name)
+        if (resolved.canonical_id and resolved.confidence == "exact"
+                and _canonical_identity_matches(db_path, resolved.canonical_id, price)):
+            return None
+        archived = archived or _archived_record(name, resolver=local, db_path=db_path)
+    with closing(sqlite3.connect(
+            f"file:{Path(db_path).resolve().as_posix()}?mode=ro", uri=True)) as conn:
+        qualifier = coverage_note(conn, name_en=price["name_en"],
+                                  faction_slug=price["faction_slug"])
+    # The strict declaration is validated outside the legacy-ledger catch.
+    # Invalid explicit coverage must stay visible as CoverageError.
+    note = price["note"] + (" " + qualifier if qualifier else "")
+    result = {**price, "found": True, "page": None, "datasheet": None,
+              "source_note": note, "note": note,
+              "source_scope": price["source_scope"] + (" " + qualifier if qualifier else ""),
+              "official_sources": price["price_sources"]}
+    if archived:
+        result["historical_record"] = archived
+    return result
+
+
 def entity_resolver(name: str, resolver: Optional[EntityResolver] = None) -> Dict[str, Any]:
     """中文名/英文名/社区俗名 → canonical id（db_compile.entity_resolver）。
 
@@ -124,6 +245,11 @@ def entity_resolver(name: str, resolver: Optional[EntityResolver] = None) -> Dic
     """
     r = resolver or _get_default_resolver()
     result = r.resolve(name)
+    archived = _archived_record(name, resolver=r)
+    if archived:
+        return {**_historical_result(archived), "canonical_id": None,
+                "name_en": archived["name_en"], "confidence": "historical",
+                "candidates": [], "suggestions": []}
     out: Dict[str, Any] = {
         "canonical_id": result.canonical_id,
         "name_en": result.name_en,
@@ -143,16 +269,28 @@ def entity_resolver(name: str, resolver: Optional[EntityResolver] = None) -> Dic
     return out
 
 
-def _entity_page_result(page: WikiPage, resolved_via: Any) -> Dict[str, Any]:
+def _entity_page_result(page: WikiPage, resolved_via: Any,
+                        db_path: Optional[Path] = None) -> Dict[str, Any]:
     out = {"found": True, "page": page, "resolved_via": resolved_via}
     if (page.fm.version or {}).get("source") == "official-db":
         # A merged card can cite a patch that only changes one keyword. Its
         # page-level source list is not provenance for every stat/ability.
         out["source_scope"] = (
-            "这张 wiki 兵牌由多个数据层合并；sources 是关联参考，不是逐字段出处。"
-            "其中的补丁页可能只改一个关键词，不能给整张兵牌的技能/属性背书。"
+            "这张兵牌由多个数据层合并，关联参考不是逐字段出处；补丁可能仅修改关键词，"
+            "不能为整张兵牌的属性或技能背书。未定位规则原文的字段仅据结构库兵牌。")
+        out["model_note"] = (
             "引用具体技能时，优先用 rag_search 实际取回的规则正文及页码；"
             "未定位原文的字段标注「结构库兵牌」，不要套用关联补丁的页码。")
+    if page.fm.type == "unit" and db_path is not None and Path(db_path).exists():
+        from contextlib import closing
+        import sqlite3
+        from db_compile.coverage_notes import coverage_note
+
+        with closing(sqlite3.connect(str(db_path))) as conn:
+            note = coverage_note(conn, unit_id=page.fm.id)
+        if note:
+            out["source_note"] = note
+            out["note"] = note
     return out
 
 
@@ -170,22 +308,29 @@ def get_entity(
     """
     wiki_root = wiki_root or WIKI_ROOT
     app_path = app_path or APP_PATH
+    path = getattr(resolver, "db_path", None) if resolver is not None else DB_PATH
+    price = _source_price_result(name_or_id, path, resolver)
+    if price is not None:
+        return price
+    archived = _archived_record(name_or_id, resolver=resolver)
+    if archived:
+        return {**_historical_result(archived), "page": None, "resolved_via": None}
     index = load_index(wiki_root)
-    page = find_entity(name_or_id, index, wiki_root)
+    page = find_entity(name_or_id, index, wiki_root, exact=True)
     if page is not None:
-        return _entity_page_result(page, None)
+        return _entity_page_result(page, None, path)
 
     if name_or_id.strip().isdigit():
         page = find_entity_by_id(name_or_id.strip(), index, wiki_root)
         if page is not None:
             return _entity_page_result(
-                page, {"canonical_id": name_or_id.strip(), "confidence": "exact"})
+                page, {"canonical_id": name_or_id.strip(), "confidence": "exact"}, path)
 
     alias_target = load_unit_aliases(app_path).get(name_or_id)
     if alias_target:
-        page = find_entity(alias_target, index, wiki_root)
+        page = find_entity(alias_target, index, wiki_root, exact=True)
         if page is not None:
-            return _entity_page_result(page, {"alias_target": alias_target})
+            return _entity_page_result(page, {"alias_target": alias_target}, path)
 
     resolved = entity_resolver(name_or_id, resolver=resolver)
     if resolved["name_en"]:
@@ -196,17 +341,18 @@ def get_entity(
         if page is None and same_name["confidence"] != "ambiguous":
             # Older hand-authored pages use slug IDs. Keep their unique-name
             # lookup, but never replace a numeric canonical ID with another.
-            legacy = find_entity(resolved["name_en"], index, wiki_root)
+            legacy = find_entity(resolved["name_en"], index, wiki_root, exact=True)
             if (legacy is not None and not str(legacy.fm.id).isdigit()
                     and (legacy.fm.name_en or "").casefold() == resolved["name_en"].casefold()):
                 page = legacy
         if page is not None:
-            out = _entity_page_result(page, resolved)
+            out = _entity_page_result(page, resolved, path)
             if same_name["confidence"] == "ambiguous":
                 out["same_name_candidates"] = same_name["candidates"]
-                out["note"] = ("本页阵营：" + page.fm.faction + "。同名单位还存在于其他阵营："
-                               + "、".join(same_name["candidates"])
-                               + "。按问题语境用含阵营的候选串重查，不要把本页当作所有阵营的规则。")
+                out["note"] = out.get("note", "") + (
+                    "本页阵营：" + page.fm.faction + "。同名单位的阵营候选："
+                    + "、".join(same_name["candidates"]) + "。这张兵牌的规则仅适用于所列阵营。")
+                out["model_note"] = "请按问题语境用含阵营的候选串重查。"
             # 模糊命中拿回来的实体页看上去与精确命中**完全一样**（found=True + 完整页），
             # 模型不声明，用户就看不出系统答的可能不是他问的那个单位。
             if resolved["confidence"] == "fuzzy":
@@ -215,6 +361,26 @@ def get_entity(
             return out
 
     note = "未找到实体页（可能未编译或译名未收录）"
+    title_hits = []
+    if not resolved.get("name_en") and resolved["confidence"] != "ambiguous" \
+            and len(name_or_id.strip()) >= 2:
+        # Partial titles (stratagems, enhancements, detachments, rule pages and
+        # suffix-qualified units) have no other get_entity route. Accept one
+        # only when it is the sole containing title, and declare the guess;
+        # several containing titles are reported, never picked from.
+        title_hits = find_title_substring_entries(name_or_id, index)
+        if len(title_hits) == 1:
+            page = load_entry_page(title_hits[0], wiki_root)
+            if page is not None:
+                out = _entity_page_result(
+                    page, {"match": "unique_title_substring", "query": name_or_id}, path)
+                out["note"] = out.get("note", "") + _FUZZY_DECLARE_NOTE + "（本页实际是「{}」）".format(
+                    title_hits[0].title_zh or title_hits[0].title_en)
+                return out
+    if len(title_hits) > 1:
+        titles = [e.title_zh or e.title_en for e in title_hits[:8]]
+        note += "。标题包含该名称的页面有 {} 个（如：{}），请用完整名称重查。".format(
+            len(title_hits), "、".join(titles))
     if resolved.get("suggestions") and not resolved["candidates"]:
         # 名字压根没解析到、只有几个「长得像」的——这条路径此前会被 _EMPTY_CHECKS 判空
         # 后直接降级经典链，模型看不到任何「库里没有这个名字」的信号，只能对着检索片段
@@ -390,6 +556,9 @@ def calc_points(
     也让中文名这条最常见的入参形态真的能查到。
     """
     from db_compile.calc_points import UNKNOWN_UNIT_NOTE
+    from web_api.official_points import (
+        PriceSelectorError, _canonical_identity_matches, _selector_preflight, exact_unit,
+    )
 
     # 参数防护（评审 M#4）：LLM 可能把 unit_list 传成单个字符串——字符串是可迭代的，
     # 会被逐字符拆成"单位名"胡乱查询。字符串包成单元素列表；其余非列表类型明确报错。
@@ -407,19 +576,90 @@ def calc_points(
     db_path = db_path or DB_PATH
     if not Path(db_path).exists():
         return {"found": False, "units": [], "note": "wh40k.sqlite 不存在，需先跑 db_compile"}
-
     results = _calc_points_impl(db_path, list(unit_list))
     units: List[Dict[str, Any]] = []
     unresolved: List[str] = []
     ambiguous_queries: List[str] = []
     for query, r in zip(unit_list, results):
+        canonical_qualified = None
+        if (isinstance(query, str) and query.strip().endswith((")", "）"))
+                and not query.strip().startswith(("@mfm:", "@literal:"))):
+            local = resolver or EntityResolver(db_path=Path(db_path))
+            resolve_qualified = getattr(local, "resolve_faction_qualified", lambda name: None)
+            canonical_qualified = resolve_qualified(query)
+        if _selector_preflight(query) and not (
+                canonical_qualified and canonical_qualified.confidence == "exact"):
+            try:
+                selected = exact_unit(db_path, query)
+            except PriceSelectorError as exc:
+                units.append({"unit_id": None, "name_en": None, "points": None,
+                              "query": str(query), "unresolved": True, "note": str(exc)})
+                unresolved.append(str(query))
+                continue
+            except ValueError:  # A reserved selector on an older DB stays unresolved.
+                selected = None
+            if str(query).strip().startswith(("@mfm:", "@literal:")):
+                if selected:
+                    units.append(selected)
+                else:
+                    units.append({"unit_id": None, "name_en": None, "points": None,
+                                  "query": str(query), "unresolved": True,
+                                  "note": "Exact price selector requires matching local source evidence"})
+                    unresolved.append(str(query))
+                continue
         if r.note != UNKNOWN_UNIT_NOTE:
             units.append({"unit_id": r.unit_id, "name_en": r.name_en,
                           "points": r.points, "note": r.note})
             continue
 
+        if resolver is None and Path(db_path) != Path(DB_PATH):
+            # Existing IDs need only units; construct the copied-DB resolver
+            # lazily for name resolution, never falling back to production.
+            resolver = EntityResolver(db_path=Path(db_path))
+
+        archived = _archived_record(str(query), resolver=resolver, db_path=db_path)
+        if archived:
+            # Never put a retired source price in the current points field or
+            # hand a source ID to roster/current-unit calculations.
+            summary = {key: value for key, value in archived.items() if key != "raw"}
+            # The official ledger can acquire a current price before a canonical
+            # card exists. Use the archive's verified English identity for aliases;
+            # never substitute a fuzzy variant or resolve ambiguous prices to old ones.
+            try:
+                official = exact_unit(db_path, archived["name_en"]) if archived["name_en"] else None
+            except ValueError:  # Older databases may not have the complete ledger.
+                official = None
+            from db_compile.source_archive import archive_price_identity_matches
+            if official and not archive_price_identity_matches(archived, official):
+                official = None
+            current = official or {"unit_id": None, "name_en": archived["name_en"],
+                                   "points": None, "note": archived["source_scope"]}
+            identity_note = (
+                " 历史记录的已验证单位编成与版本边界见 "
+                "historical_record.identity_scope；不得反称缓存未区分这些版本。"
+                if archived.get("identity_scope") else ""
+            )
+            units.append({**current, "historical_points": archived["historical_points"],
+                          "query": str(query), "historical_record": summary,
+                          "note": current["note"] + (
+                              " 历史缓存另列于 historical_record；historical_points 不是现行点数。"
+                              if official else "") + identity_note})
+            continue
+
+        try:
+            official = (None if canonical_qualified and canonical_qualified.confidence == "exact"
+                        else exact_unit(db_path, str(query)))
+        except ValueError:  # Databases built before the full ledger remain supported.
+            official = None
         resolved = _resolve_for_points(str(query), resolver)
         canonical_id = (resolved or {}).get("canonical_id")
+        # Exact price identity beats a fuzzy sibling or a partial canonical name
+        # index. Equal prices across factions remain ambiguous. An unambiguous
+        # exact canonical match keeps its existing valid ID/current-tier path.
+        if official and (not canonical_id or resolved.get("confidence") != "exact"
+                         or not _canonical_identity_matches(db_path, canonical_id, official)):
+            units.append(official)
+            continue
         if canonical_id:
             retry = _calc_points_impl(db_path, [canonical_id])[0]
             if retry.note != UNKNOWN_UNIT_NOTE:
@@ -458,11 +698,6 @@ def calc_points(
             ambiguous_queries.append(str(query))
             continue
 
-        from web_api.official_points import exact_unit
-        try:
-            official = exact_unit(db_path, str(query))
-        except ValueError:  # Databases built before the full ledger remain supported.
-            official = None
         if official:
             units.append(official)
             continue
@@ -532,15 +767,23 @@ def get_datasheet(
     分层评测证明数值/属性题在 PDF 里检索会被译名/拍扁坑；此工具直接查 L3 结构库拿干净真值，
     是数值类问题的首选路径。英文为权威真值，中文名可缺。查不到诚实报缺，绝不编造。
     """
+    import sqlite3
+    from contextlib import closing
     from dataclasses import asdict
 
-    from db_compile.datasheet import AmbiguousUnitName, find_datasheet
+    from db_compile.ability_localization import localized_ability_name, matched_ability_entries
+    from db_compile.datasheet import AmbiguousUnitName, find_datasheet, load_abilities
 
     db_path = db_path or DB_PATH
     if not Path(db_path).exists():
         return {"found": False, "datasheet": None,
                 "note": "wh40k.sqlite 不存在，需先跑 db_compile build"}
 
+    price = _source_price_result(name_or_id, db_path, resolver)
+    if price is not None:
+        return price
+    if resolver is None and Path(db_path) != Path(DB_PATH):
+        resolver = EntityResolver(db_path=Path(db_path))
     try:
         ds = find_datasheet(db_path, name_or_id,
                             resolver=resolver or _get_default_resolver())
@@ -564,24 +807,42 @@ def get_datasheet(
                         "逐一列出各候选数值作答，绝不要只挑一个当作唯一答案："
                         + "、".join(exc.candidates)}
     if ds is None:
+        archived = _archived_record(name_or_id, resolver=resolver, db_path=db_path)
+        if archived:
+            return {**_historical_result(archived), "datasheet": None}
         # 名字没解析到、但库里有几个「长得像」的 ⇒ 大概率用户报了个不存在的名字。
         # 这条分支**不能**只回「库中未找到该单位」就交给 _EMPTY_CHECKS 降级：经典链拿到的
         # 是一堆按相似词检索出来的片段，模型很容易顺着写成「这个单位是……」。
         # 其余查空情形（俗名/集合名，一个近似名都没有）维持原样降级——那是 loop.py
         # `_EMPTY_CHECKS["get_datasheet"]` 注释里点名的「回归 7 题」防线，不要动。
-        near = (_resolve_for_points(name_or_id, resolver) or {}).get("suggestions")
+        resolved = _resolve_for_points(name_or_id, resolver) or {}
+        if resolved.get("confidence") == "ambiguous" and resolved.get("candidates"):
+            # A name-resolution ambiguity is recoverable evidence, not an
+            # absent datasheet. Keep the candidates without accepting fuzzy
+            # guesses as authoritative numeric data.
+            return {"found": False, "datasheet": None, "reason": "ambiguous",
+                    "candidates": resolved["candidates"],
+                    "note": _RESOLVER_AMBIGUOUS_NOTE}
+        near = resolved.get("suggestions")
         if near:
             return {"found": False, "datasheet": None, "reason": "near_miss_only",
                     "suggestions": list(near), "note": _RESOLVER_NEAR_MISS_NOTE}
-        return {"found": False, "datasheet": None, "note": "库中未找到该单位"}
+        return {"found": False, "datasheet": None,
+                "candidates": resolved.get("candidates", []),
+                "note": "库中未找到该名称与阵营的唯一匹配；未命中不等于单位不存在。"
+                        "若有 candidates，请把候选串原样回填重查；也可改用未加限定的名字查候选。"}
 
-    out: Dict[str, Any] = {"found": True, "datasheet": asdict(ds)}
+    ability_index: List[dict] = []
+    # Keep the compact names at the wire head and the full official rows at the
+    # tail. Long weapon and translation tables can occupy the middle.
+    out: Dict[str, Any] = {"found": True, "ability_index": ability_index, "datasheet": asdict(ds)}
     sources = _official_point_sources(db_path, [ds.unit_id])
     if sources:
         out["official_sources"] = sources
         out["source_scope"] = (
             "MFM 溯源只证明点数同步。兵牌属性和技能来自既有结构库，"
-            "尚未逐字段复核全部最新补丁；问当前规则效果时请同时检索最新 Faction Pack。")
+            "尚未逐字段复核全部最新补丁，不能据此认证全部现行规则。")
+        out["model_note"] = "问当前规则效果时请同时检索最新 Faction Pack。"
     # 上面的 AmbiguousUnitName 分支只覆盖**英文名**直查多命中；中文名走 entity_resolver，
     # 而中文索引是「中文名 → 单个 cid」的扁平表，四选一同样报 exact、悄悄落到其中一张
     # （基准 #118 的地狱兽）。这里按拿到的 unit_id 反查兄弟行，把漏掉的那半边歧义补报。
@@ -621,6 +882,17 @@ def get_datasheet(
             out["note"] = (out.get("note", "")
                            + "黑图书馆中文层与官方源在部分属性上不一致，"
                              "数值以官方英文属性块(datasheet)为准。")
+    with closing(sqlite3.connect(str(db_path))) as conn:
+        abilities = load_abilities(conn, ds.unit_id)
+    localized = matched_ability_entries((zh or {}).get("能力"), abilities)
+    for ability in abilities:
+        name = ability["name_en"]
+        identity = {"name_en": name}
+        translation = ability.get("name_zh") or localized_ability_name(localized.get(name, {}))
+        if translation and translation.casefold() != name.casefold():
+            identity["name_zh"] = translation
+        ability_index.append(identity)
+    out["abilities"] = abilities
     return out
 
 
@@ -859,6 +1131,38 @@ def simulate_combat_resolved(
         return {"ok": False, "modeled": True, "tool": "simulate_combat",
                 "note": "wh40k.sqlite 不存在，需先跑 db_compile build"}
 
+    # Both forward and reverse bodies must be qualified before stale SQL rows
+    # enter assembly. The price ledger never certifies these body fields.
+    import sqlite3
+    from contextlib import closing
+    from db_compile.coverage_notes import CoverageError, body_support
+    coverage_warnings = []
+    reverse_body = bool(options.get("reverse") or options.get("defender_loadout"))
+    try:
+        with closing(sqlite3.connect(str(db_path))) as conn:
+            decisions = []
+            for side, subject in (("attacker", a), ("defender", d)):
+                fields = {"models", "keywords", "composition", "abilities"}
+                if side == "attacker" or reverse_body:
+                    fields.update(("weapons", "equipment"))
+                decisions.append((side, body_support(
+                    conn, unit_id=subject["canonical_id"], required_fields=fields)))
+            for side, decision in decisions:
+                if decision.note:
+                    coverage_warnings.append(f"{side}: {decision.note}")
+            if any(not decision.supported for _, decision in decisions):
+                note = " ".join(coverage_warnings)
+                return {"ok": False, "modeled": False, "tool": "simulate_combat",
+                        "reason": "body_unverified", "note": note, "warning": note}
+    except CoverageError as exc:
+        return {"ok": False, "modeled": False, "tool": "simulate_combat",
+                "reason": "coverage_invalid", "note": str(exc)}
+
+    def _failure_note(note: str) -> str:
+        # Failure clients render note, while warning is a success-only surface.
+        # Keep the collected whole qualifiers with any exposed body choices.
+        return note + " " + " ".join(coverage_warnings) if coverage_warnings else note
+
     try:
         from dataclasses import replace as _replace
 
@@ -899,17 +1203,17 @@ def simulate_combat_resolved(
                                 loadout=loadout, phase=phase)
         if asm is None:
             return {"ok": False, "modeled": True, "tool": "simulate_combat",
-                    "reason": "not_found", "note": f"单位 {a['name_en']} 无法装载"}
+                    "reason": "not_found", "note": _failure_note(f"单位 {a['name_en']} 无法装载")}
         # 该阶段压根没有可开火武器 → 不是"该装配"而是"该换阶段"：要求 loadout 无解
         # （只有近战武器的单位在射击阶段填任何件数都是 0 攻击）
         if asm.no_phase_weapon:
             return {"ok": False, "modeled": True, "tool": "simulate_combat",
-                    "reason": "no_weapon_for_phase", "note": asm.note,
+                    "reason": "no_weapon_for_phase", "note": _failure_note(asm.note),
                     "weapon_pool": [w.name_en for w in asm.full_pool],
                     "model_tiers": asm.tiers, "errors": asm.errors}
         if asm.ambiguous or asm.attacker is None:
             return {"ok": False, "modeled": True, "tool": "simulate_combat",
-                    "reason": "loadout_required", "note": asm.note,
+                    "reason": "loadout_required", "note": _failure_note(asm.note),
                     "weapon_pool": [w.name_en for w in asm.weapon_pool],
                     "model_tiers": asm.tiers, "errors": asm.errors}
         # 显式 loadout 与阶段不匹配（如手填纯近战武器打射击阶段）→ 序列层会滤成 0 攻击，
@@ -920,7 +1224,7 @@ def simulate_combat_resolved(
             return {
                 "ok": False, "modeled": True, "tool": "simulate_combat",
                 "reason": "no_weapon_for_phase",
-                "note": (f"loadout 里没有{_here}阶段能开火的武器"
+                "note": _failure_note(f"loadout 里没有{_here}阶段能开火的武器"
                          f"（{'、'.join(w.name_en for w in asm.attacker.loadout[:6])}"
                          f" 全是{_other}武器），期望伤害必为 0。请改装配或切到{_other}阶段。"),
                 "weapon_pool": [w.name_en for w in asm.weapon_pool],
@@ -930,7 +1234,7 @@ def simulate_combat_resolved(
                              models=options.get("defender_models"))
         if target is None:
             return {"ok": False, "modeled": True, "tool": "simulate_combat",
-                    "reason": "not_found", "note": f"守方 {d['name_en']} 无法装载"}
+                    "reason": "not_found", "note": _failure_note(f"守方 {d['name_en']} 无法装载")}
 
         # P7：攻方阵营 DSL 条目——先过选择层（分队匹配 + 战略/增强点名，PR3/PR4），
         # 再按开关注入（stance 同源 options 点亮，条件 tag 放行），注记随后挂进 report
@@ -1021,6 +1325,7 @@ def simulate_combat_resolved(
         auto_warn = f"攻方自动装配：{asm.note}" if asm.auto_assembled else None
         warn_parts: List[Optional[str]] = [a.get("warning"), d.get("warning"),
                                            gtg_warn, auto_warn]
+        warn_parts.extend(coverage_warnings)
         if cover_on and not stance.target_in_cover:
             stance = _replace(stance, target_in_cover=True)
         if def_effects:
@@ -1051,18 +1356,18 @@ def simulate_combat_resolved(
             if d_asm is None or a_as_target is None:
                 return {"ok": False, "modeled": True, "tool": "simulate_combat",
                         "reason": "not_found",
-                        "note": f"守方 {d['name_en']} 反打装载失败"}
+                        "note": _failure_note(f"守方 {d['name_en']} 反打装载失败")}
             # 守方在反打阶段无可开火武器 → 装配也救不了，显式失败并指路（不静默退回单向）
             if d_asm.no_phase_weapon:
                 return {"ok": False, "modeled": True, "tool": "simulate_combat",
                         "reason": "defender_no_weapon_for_phase",
-                        "note": f"守方反打：{d_asm.note}（或关掉「守方反打」只看单向）",
+                        "note": _failure_note(f"守方反打：{d_asm.note}（或关掉「守方反打」只看单向）"),
                         "weapon_pool": [w.name_en for w in d_asm.full_pool],
                         "model_tiers": d_asm.tiers, "errors": d_asm.errors}
             # 守方多武器且未指明 → 显式要求装配（禁止静默退回单向：违反诚实降级纪律）
             if d_asm.ambiguous or d_asm.attacker is None:
                 return {"ok": False, "modeled": True, "tool": "simulate_combat",
-                        "reason": "defender_loadout_required", "note": d_asm.note,
+                        "reason": "defender_loadout_required", "note": _failure_note(d_asm.note),
                         "weapon_pool": [w.name_en for w in d_asm.weapon_pool],
                         "model_tiers": d_asm.tiers, "errors": d_asm.errors}
             # 显式守方 loadout 与反打阶段不匹配 → 同攻方，显式失败不发全 0 反打
@@ -1070,7 +1375,7 @@ def simulate_combat_resolved(
                 return {
                     "ok": False, "modeled": True, "tool": "simulate_combat",
                     "reason": "defender_no_weapon_for_phase",
-                    "note": (f"守方反打：defender_loadout 里没有"
+                    "note": _failure_note(f"守方反打：defender_loadout 里没有"
                              f"{'近战' if rev_phase == 'melee' else '射击'}阶段能开火的武器"
                              f"（{'、'.join(w.name_en for w in d_asm.attacker.loadout[:6])}），"
                              f"反打期望伤害必为 0"),
@@ -1107,7 +1412,7 @@ def simulate_combat_resolved(
     except Exception as exc:   # noqa: BLE001 — 显式暴露，不静默吞
         import traceback
         return {"ok": False, "modeled": True, "tool": "simulate_combat",
-                "note": f"模拟执行异常: {exc}", "trace": traceback.format_exc()[-800:]}
+                "note": _failure_note(f"模拟执行异常: {exc}"), "trace": traceback.format_exc()[-800:]}
 
 
 def validate_roster(roster_text: str) -> Dict[str, Any]:
@@ -1143,6 +1448,27 @@ def archive_answer(title: str, content: str) -> Dict[str, Any]:
 
 # ── 工具注册表（供 agent/loop.py 的 function-calling 循环调用）──────
 
+# Model dispatch capabilities, reviewed against llm_client._TOOL_ARG_HINTS.
+# Direct Python callers retain injection helpers (db_path, resolver, etc.).
+# Never derive this contract from signatures: accepting **kwargs or adding a
+# test helper must not grant the model a new capability. ctx/options are public
+# domain payloads consumed by their existing engines, not injection parameters.
+PUBLIC_TOOL_ARGUMENTS = MappingProxyType({
+    "list_faction_units": frozenset({"faction", "offset", "limit"}),
+    "search_wiki": frozenset({"query"}),
+    "get_entity": frozenset({"name_or_id"}),
+    "get_keyword_definition": frozenset({"keyword"}),
+    "judge_fight_order": frozenset({"ctx"}),
+    "simulate_combat": frozenset({"attacker", "defender", "options"}),
+    "validate_roster": frozenset({"roster_text"}),
+    "critique_roster": frozenset({"roster_text"}),
+    "calc_points": frozenset({"unit_list"}),
+    "get_datasheet": frozenset({"name_or_id"}),
+    "archive_answer": frozenset({"title", "content"}),
+    "rag_search": frozenset({"query"}),
+    "entity_resolver": frozenset({"name"}),
+})
+
 TOOL_SPECS: List[Dict[str, str]] = [
     {"name": "list_faction_units", "description": "阵营完整单位清单/兵牌数量：当前结构库总数、分页单位列表及官方 MFM 每页单位数；点数条目不等于已收录兵牌"},
     {"name": "search_wiki", "description": "LLM Wiki Query：先查 index.md 定位，再全文检索"},
@@ -1153,7 +1479,7 @@ TOOL_SPECS: List[Dict[str, str]] = [
     {"name": "validate_roster", "description": "解析文本军表并用引擎验表；未识别行必须显式修正"},
     {"name": "critique_roster", "description": "解析文本军表、验表并模拟点评；需明确模型数和武器装配，未识别行须先修正"},
     {"name": "calc_points", "description": "精确算分"},
-    {"name": "get_datasheet", "description": "英文属性块查表：M/T/Sv/W + 武器 A/S/AP/D（数值题首选）"},
+    {"name": "get_datasheet", "description": "权威兵牌：能力名见 ability_index，效果见 abilities；也提供属性、武器及点数"},
     {"name": "archive_answer", "description": "把判定/结论存为 wiki 页（本迭代未接线）"},
     {"name": "rag_search", "description": "现有混合检索（兜底）"},
     {"name": "entity_resolver", "description": "中文名/英文名/社区俗名 → canonical id"},
@@ -1176,3 +1502,4 @@ TOOLS: Dict[str, Callable[..., Dict[str, Any]]] = {
 }
 
 assert set(TOOLS) == {spec["name"] for spec in TOOL_SPECS}
+assert set(TOOLS) == set(PUBLIC_TOOL_ARGUMENTS)

@@ -1,7 +1,7 @@
 """agent/llm_client.py — 真实 LLMClient 实现（接线 app.py 前的最后一块）。
 
 实现 agent.loop.LLMClient Protocol（classify_intent + next_step），后端走
-deepseek-chat / glm-4-flash 的 OpenAI 兼容接口（openai SDK，非流式）。
+deepseek-flash / glm-4-flash 的 OpenAI 兼容接口（openai SDK，非流式）。
 
 协议采用「prompt 约束 JSON」而非各家原生 function-calling：
 - 供应商可移植（deepseek / glm 同一套代码，只换 base_url/model）
@@ -18,18 +18,11 @@ import re
 from typing import Any, Dict, List, Optional
 
 from agent.loop import DEFAULT_INTENT, INTENTS
-
-# openai SDK 的 400 参数错误——供应商不支持 response_format 时的典型表现。
-# SDK 未安装（纯单测环境）时退化为占位类，isinstance 恒 False。
-try:
-    from openai import BadRequestError as _BadRequestError
-except Exception:  # pragma: no cover
-    class _BadRequestError(Exception):
-        pass
+from agent.openai_policy import create_openai_client, rejects_response_format
 
 # provider 展示名 → (base_url, model)。与 app.get_llm 保持一致。
 _PROVIDERS: Dict[str, Any] = {
-    "DeepSeek": ("https://api.deepseek.com", "deepseek-chat"),
+    "DeepSeek": ("https://api.deepseek.com", "deepseek-flash"),
     "ZhipuAI (GLM-4)": ("https://open.bigmodel.cn/api/paas/v4/", "glm-4-flash"),
 }
 
@@ -48,6 +41,8 @@ _TOOL_ARG_HINTS: Dict[str, str] = {
                       '若返回 ambiguous，再按阵营用候选串重查（如 \\"Helbrute (WE)\\"）"}'),
     "entity_resolver": '{"name": "中文/英文/俗名"}',
     "calc_points": ('{"unit_list": ["单位名", ...]}：中文名/英文名/canonical id 都可以，'
+                    '请保留普通/装备版本等完整限定名。historical_points是已删除资料的旧点数，'
+                    '必须标注历史，不能当当前点数或替换成另一个同名版本；'
                     '一次问多个单位就把它们全部放进同一个 unit_list（返回值逐个对应，'
                     '答题时四个问了几个就要给几个）'),
     "rag_search": '{"query": "自然语言问题"}',
@@ -84,7 +79,7 @@ _INTENT_SYSTEM = (
     "只输出上述一个分类，不要任何解释、标点或引号。"
 )
 
-_NEXT_STEP_CONTRACT = """你是「铁幕」，战锤40K规则参谋（现行第11版：11版核心规则/Faction Pack 补丁 + 官方仍合法的十版 codex 兵牌基底），正在一个工具调用循环中工作。
+_NEXT_STEP_CONTRACT = """你是「铁幕」，战锤40K规则参谋（现行第11版：11版核心规则/Faction Pack 补丁；十版 codex 兵牌基底作为 Faction Pack 补丁的底稿），正在一个工具调用循环中工作。
 每一步你必须**只输出一个 JSON 对象**（不要 markdown 代码块外的任何多余文字），二选一：
 
 1) 调用工具（需要查证时）：
@@ -115,6 +110,14 @@ _NEXT_STEP_CONTRACT = """你是「铁幕」，战锤40K规则参谋（现行第1
   用户的俗称不必等于正式技能名；若卡片有相关能力，先查其规则正文，不能只因标题不同就
   断言没有该能力或宣布档案缺失。引用必须对应实际取回的正文，不要把改关键词的补丁页当整张兵牌出处。
 - 问 USR / 核心概念定义时用 get_keyword_definition。
+- **问「相比以前/更新了什么/改了哪些」是版本比较，不能只查现行文本就结束。**
+  已知规则名时先用 get_keyword_definition 或 search_wiki 定位规则及已记录的版本边界，再查证需要的原文。
+  先找出现行规则与至少一份有出处的旧版/修订说明；必要时分开用 rag_search 检索当前版本和旧版本。
+  明确比较基准（书名、日期/版号，以取回的资料为准），但不要把所有版本信息堆在开头。用户未指定「以前」时，可用库内能验证的
+  最近旧基准并明说，不必先反问；没有旧原文则给出已查证的现行规则，明确无法确认哪些是新增。
+  分清「确实改动」「保持不变」「本次证据不能确认」；“Change to”表示替换文本，不证明每句话都是新加。
+  旧版与新版事实分别标来源，不能拿同一张现行页为想象的旧规则背书。
+  排除名单少了某阵营，不等于该阵营一定获得能力：还要核对其 codex/Faction Pack 是否替换该军队规则。
 - **judge_fight_order / simulate_combat**：用户描述里能提取出的场景要素——冲锋/是否先攻后攻
   （Fights First/Fights Last）/半程/掩体/静止/武器配置(loadout)/双方人数/无痛(fnp)等——
   **必须传入对应字段，不得省略**；省略等于按默认场景判定/模拟，结果会答非所问。
@@ -140,9 +143,34 @@ _NEXT_STEP_CONTRACT = """你是「铁幕」，战锤40K规则参谋（现行第1
   **明确标注为猜测**。绝不允许把一个长得像的单位当成用户问的那个来介绍数值/技能/点数——
   用户看不出这张兵牌是换来的，这比直接说「查不到」危险得多。
 - 若档案中确无相关信息，直接回复「档案缺失，建议查阅原始规则书」，绝不编造。
+- 答案依据十版 codex 兵牌基底或其他带日期的旧资料时，写明该资料的书名（及工具/档案给出的日期），
+  并说明本次未核对完整的现行 Codex；不得断言它在 11 版官方有效或是现行完整规则。
+  只依据 11 版核心规则或 Faction Pack 的答案不要加这条说明。
 - 属性/攻击数据尽量用表格或粗体呈现。
 - 先直接回答所问效果；不主动扩写无关型号、点数或分队特例。候选名仅表示名称近似或歧义，
   未核实的候选不能被描述为用户所问的单位类别。
+
+回答深度与组织：
+- 写给正在玩游戏的人，不写成资料审计报告。开头一两句直接说答案，先让用户明白到底变了什么。
+- 简单点数/单个数值问题通常一两句加来源即可：不追加未被问到的整套属性，不换个标题再重复点数。
+- 开放问题在一次回复里讲清用户需要的内容；完整不等于冗长。通常按两到四个相关主题组织，
+  同一事实只解释一次。不要同时输出「版本比较」「逐项拆解」「重要限制」来重复同一批内容。
+  主题数不是硬上限：用户问完整列表时，实际条目、效果、条件必须齐全；不要为了短而省略关键规则。
+- 版本比较优先写「改了什么」「没变什么」「对你有什么影响」，每组只写与问题有关的信息。
+  用户问改动时，别先整段抄现行规则再逐项重复；把当前效果和适用条件放进对应的变化/不变说明。
+  多个比较基准要明确区分：最近一次没改与相对更早版本有改动可以同时成立，不能混成自相矛盾的结论。
+  书名/版本/日期可以合并为末尾一句比较说明，详细页码交给引用。不要反复解释检索过程、证据边界或
+  “Change to”的编辑含义，除非用户问的就是这些，或它直接改变答案。
+- 首次出现陌生缩写时用日常语言解释，例如点数表中的阵营分类，而不是只写「MFM 分节排除口径」。
+  不要使用「口径」「判定：确实改动」「证据边界」等审计套话。先说谁能获得什么效果，再给出处。
+  必要的适用条件随相关结论一起说明；不把同一警告复制到开头、正文、结尾各一次。
+  不用「想了解的话再问我」把本该回答的主体内容推给追问，也不扩写无关的禁用单位长名单。
+- 事实必须来自本轮工具证据；解释或战术推论需标明推论，不能为了凑长答案补造细节。
+- 工具没有返回某字段，只能说「本次未检索到」，不能据此断言该资料不存在。尤其不得把某单位
+  未返回 historical_points 改写成「无历史缓存点数」。不要引入用户问题和本轮工具证据中都未出现的
+  单位、装备版本或变体名称，也不要用这些未查证名称生成追问。
+- 工具返回 historical_record.identity_scope 时，它是从保留原文验证出的历史兵牌身份、编成与版本边界；
+  回答必须采用该边界，不得反称缓存没有区分其中明确排除的版本。字段缺失时仍只说明本次未检索到。
 """
 
 
@@ -227,27 +255,72 @@ def _extract_json_object(text: str) -> Dict[str, Any]:
     try:
         obj = json.loads(stripped)
     except json.JSONDecodeError:
-        # 退一步：抓第一个平衡的 {...}
+        # Decode from the first object delimiter. The JSON decoder respects
+        # quoted braces and escaped quotes; manual brace counting does not.
         start = stripped.find("{")
         if start == -1:
             raise ValueError(f"未找到 JSON 对象：{stripped[:120]}")
-        depth = 0
-        end = -1
-        for i in range(start, len(stripped)):
-            c = stripped[i]
-            if c == "{":
-                depth += 1
-            elif c == "}":
-                depth -= 1
-                if depth == 0:
-                    end = i + 1
-                    break
-        if end == -1:
-            raise ValueError(f"JSON 对象不完整：{stripped[:120]}")
-        obj = json.loads(stripped[start:end])
+        obj, _ = json.JSONDecoder().raw_decode(stripped, start)
     if not isinstance(obj, dict) or "type" not in obj:
         raise ValueError(f"JSON 缺少 type 字段：{str(obj)[:120]}")
     return obj
+
+
+def _extract_step(text: str, tool_specs: List[Dict[str, str]]) -> Dict[str, Any]:
+    """Keep JSON steps intact; recover only explicitly named, registered DSML tools.
+
+    DeepSeek can leak native markup even in JSON mode, sometimes without the
+    opening invoke/parameter tags. Never identify a tool from argument names.
+    Like the loop protocol, return one step; later calls must be planned again
+    after the model sees this tool's result.
+    """
+    try:
+        return _extract_json_object(text)
+    except ValueError:
+        if not text or "｜｜DSML｜｜" not in text:
+            raise
+    registered = {spec["name"] for spec in tool_specs}
+    for block in text.split("</｜｜DSML｜｜ invoke>")[:-1]:
+        invoke = re.search(r'<｜｜DSML｜｜ invoke\b([^>]*)>', block)
+        attributes = dict(re.findall(r'(\w+)="([^"]*)"', invoke[1])) if invoke else {}
+        body = block[invoke.end():] if invoke else block
+        params: Dict[str, Any] = {}
+        try:
+            for parameter in re.finditer(
+                r'<｜｜DSML｜｜ parameter\b([^>]*)>(.*?)</｜｜DSML｜｜ parameter>',
+                body, re.DOTALL,
+            ):
+                attrs = dict(re.findall(r'(\w+)="([^"]*)"', parameter[1]))
+                name = attrs.get("name")
+                if not name or name in params:
+                    raise ValueError("DSML 参数名缺失或重复")
+                params[name] = (parameter[2] if attrs.get("string") == "true"
+                                else json.loads(parameter[2]))
+            named_tool = attributes.get("name")
+            explicit_tool = params.pop("tool", None)
+            tool = named_tool if named_tool in registered else explicit_tool
+            if not isinstance(tool, str) or tool not in registered:
+                continue
+            if explicit_tool is not None and explicit_tool != tool:
+                continue
+            # Remove complete parameters and dangling wrapper tags from a
+            # truncated prefix, retaining its JSON argument object verbatim.
+            remainder = re.sub(
+                r'<｜｜DSML｜｜ parameter\b[^>]*>.*?</｜｜DSML｜｜ parameter>',
+                '', body, flags=re.DOTALL,
+            )
+            remainder = re.sub(r'</?｜｜DSML｜｜ (?:calls|parameter)\b[^>]*>', '', remainder).strip()
+            if remainder:
+                if params:
+                    continue  # Two argument sources would be ambiguous.
+                args = json.loads(remainder)
+            else:
+                args = params["args"] if set(params) == {"args"} else params
+            if isinstance(args, dict):
+                return {"type": "tool_call", "tool": tool, "args": args}
+        except ValueError:
+            continue
+    raise ValueError("DSML 未包含可恢复的已注册工具步骤")
 
 
 class OpenAICompatLLMClient:
@@ -277,9 +350,7 @@ class OpenAICompatLLMClient:
         if client is not None:
             self.client = client
         else:
-            from openai import OpenAI
-
-            self.client = OpenAI(api_key=api_key, base_url=self.base_url)
+            self.client = create_openai_client(api_key, self.base_url)
 
     # ── LLMClient Protocol ────────────────────────────────────────
     def classify_intent(self, user_input: str) -> str:
@@ -314,23 +385,25 @@ class OpenAICompatLLMClient:
 
         text = self._chat(
             chat_messages,
-            max_tokens=1600,
+            max_tokens=3200,
             temperature=self.temperature,
             want_json=True,
         )
         try:
-            return _extract_json_object(text)
+            return _extract_step(text, tool_specs)
         except ValueError:
-            # 只对「响应内容 JSON 解析失败」重试一次（模型偶发输出噪声/供应商静默
-            # 忽略 response_format）；API/网络异常不在此重试（直接抛给 loop 降级），
-            # 避免批量并发场景放大瞬时故障调用量（评审 L 项）。
+            # 只对响应内容解析失败重试一次，不重试 API/网络异常。
+            retry_messages = chat_messages + [{
+                "role": "user",
+                "content": "请只输出一个 JSON 步骤对象，不要输出工具调用标记。",
+            }]
             text = self._chat(
-                chat_messages,
-                max_tokens=1600,
+                retry_messages,
+                max_tokens=3200,
                 temperature=self.temperature,
                 want_json=True,
             )
-            return _extract_json_object(text)
+            return _extract_step(text, tool_specs)
 
     # ── 底层调用 ──────────────────────────────────────────────────
     def _chat(
@@ -348,16 +421,20 @@ class OpenAICompatLLMClient:
             max_tokens=max_tokens,
             stream=False,
         )
+        if self.model == "deepseek-flash":
+            # V4 defaults to thinking. Preserve the old chat mode: classification
+            # has an eight-token budget, too small for hidden reasoning first.
+            kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
         if want_json:
             try:
                 resp = self.client.chat.completions.create(
                     response_format={"type": "json_object"}, **kwargs
                 )
-            except (TypeError, _BadRequestError):
-                # 仅当 response_format **参数本身被拒**（SDK 签名不认 → TypeError，
-                # 服务端 400 参数错误 → BadRequestError）时退回普通模式重试一次；
-                # 网络/限流等其他异常直接抛给上层，不再无差别重打（评审 L 项：
-                # 盲重试会在批量并发场景把瞬时故障的调用量放大一倍）。
+            except Exception as error:
+                if not rejects_response_format(error):
+                    raise
+                # Only a verified JSON-mode capability rejection permits the
+                # second request. Model/auth/rate/timeout failures propagate.
                 resp = self.client.chat.completions.create(**kwargs)
         else:
             resp = self.client.chat.completions.create(**kwargs)

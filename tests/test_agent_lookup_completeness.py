@@ -163,3 +163,51 @@ def test_canonical_lookup_rejects_symlink_escape(tmp_path):
     (root / "index.md").write_text(
         "| unit | [Linked](link) | | - |\n", encoding="utf-8")
     assert find_entity_by_id("202", load_index(root), root) is None
+
+
+def test_exact_resolver_hit_precedes_a_distinct_wiki_title_substring(tmp_path):
+    (tmp_path / 'index.md').write_text(
+        '| unit | [Commander Veteran](veteran.md) | | - |\n'
+        '| unit | [指挥官](commander.md) | | - |\n', encoding='utf-8')
+    for filename, uid, title in [('veteran.md', '101', 'Commander Veteran'),
+                                 ('commander.md', '202', 'Commander')]:
+        (tmp_path / filename).write_text(
+            f"---\nid: '{uid}'\nname_en: {title}\ntype: unit\n---\n\nAbilities.",
+            encoding='utf-8')
+    terms = tmp_path / 'terms.json'
+    terms.write_text(json.dumps({'pairs': [{'en': 'Commander', 'zh': '指挥官',
+                                            'canonical_id': '202', 'faction_id': 'A'}]}),
+                     encoding='utf-8')
+    resolver = EntityResolver(terms_path=terms, app_path=tmp_path / 'absent.py')
+    result = tools.get_entity('Commander', wiki_root=tmp_path, resolver=resolver)
+    assert result['page'].fm.id == '202'
+
+
+def _title_fixture(tmp_path, rows):
+    lines = []
+    for filename, uid, title, kind in rows:
+        lines.append(f'| {kind} | [{title}]({filename}) | | - |')
+        (tmp_path / filename).write_text(
+            f"---\nid: '{uid}'\ntype: {kind}\n---\n\nBody.", encoding='utf-8')
+    (tmp_path / 'index.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    terms = tmp_path / 'terms.json'
+    terms.write_text(json.dumps({'pairs': []}), encoding='utf-8')
+    return EntityResolver(terms_path=terms, app_path=tmp_path / 'absent.py')
+
+
+def test_unique_title_substring_is_found_and_declared(tmp_path):
+    resolver = _title_fixture(tmp_path, [('s.md', 'strat-1', '沸血术', 'stratagem'),
+                                         ('o.md', 'strat-2', '铁壁', 'stratagem')])
+    result = tools.get_entity('沸血', wiki_root=tmp_path, resolver=resolver)
+    assert result['found'] is True
+    assert result['page'].fm.id == 'strat-1'
+    assert result['resolved_via']['match'] == 'unique_title_substring'
+    assert tools._FUZZY_DECLARE_NOTE in result['note']
+
+
+def test_several_containing_titles_are_reported_not_picked(tmp_path):
+    resolver = _title_fixture(tmp_path, [('a.md', 'u1', 'Captain Tycho', 'unit'),
+                                         ('b.md', 'u2', 'Captain Sicarius', 'unit')])
+    result = tools.get_entity('Captain', wiki_root=tmp_path, resolver=resolver)
+    assert result['found'] is False and result['page'] is None
+    assert 'Captain Tycho' in result['note'] and 'Captain Sicarius' in result['note']
