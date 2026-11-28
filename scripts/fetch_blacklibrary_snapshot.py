@@ -11,7 +11,6 @@ import argparse
 import hashlib
 import json
 import math
-import os
 import re
 import sys
 import time
@@ -25,6 +24,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from db_compile.blacklibrary_scope import reviewed_empty_listing
+from db_compile.file_publish import replace_with_retry
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE_URL = "https://blackforum.czmakj.com/app/"
@@ -38,7 +38,6 @@ CATALOGS = {
     "aos-factions-observed-only": "https://fanjiang.czmakj.com/community-mp-imgs/yellow/阵营.json",
 }
 PAGE_SIZE = 50
-REPLACE_RETRY_DELAYS = (0.05, 0.15)
 PRIVATE_KEYS = {
     "userid", "userhead", "users", "manageruserid", "nickname", "authorization",
     "accesstoken", "refreshtoken", "token", "password", "cookie", "setcookie",
@@ -105,16 +104,7 @@ def write_json(path, value, *, on_filesystem_error=None):
     # fixed temp. Earlier failures must not delete a pre-existing temp.
     try:
         with filesystem_operation("replace", on_filesystem_error):
-            for attempt in range(len(REPLACE_RETRY_DELAYS) + 1):
-                try:
-                    temp.replace(path)
-                    break
-                except PermissionError as exc:
-                    if (os.name != "nt" or type(exc.errno) is not int or exc.errno != 13
-                            or type(getattr(exc, "winerror", None)) is not int
-                            or exc.winerror != 5 or attempt == len(REPLACE_RETRY_DELAYS)):
-                        raise
-                    time.sleep(REPLACE_RETRY_DELAYS[attempt])
+            replace_with_retry(temp, path)
     except BaseException:
         try:
             temp.unlink()

@@ -21,6 +21,13 @@ BODY_STATUSES = {
 }
 BODY_FIELDS = {"models", "weapons", "abilities", "equipment", "composition", "keywords"}
 _TABLE = "source_coverage_registry"
+METADATA_DDL = {
+    _TABLE: "CREATE TABLE IF NOT EXISTS source_coverage_registry "
+        "(identity_key TEXT PRIMARY KEY,record_json TEXT NOT NULL)",
+    "source_coverage_history": "CREATE TABLE IF NOT EXISTS source_coverage_history "
+        "(identity_key TEXT NOT NULL,record_sha256 TEXT NOT NULL,record_json TEXT NOT NULL,"
+        "PRIMARY KEY(identity_key,record_sha256))",
+}
 
 
 def _object(value, keys, label):
@@ -429,11 +436,8 @@ def apply_coverage(conn: sqlite3.Connection, manifest, *, expected_records):
         if not replacements:
             conn.execute("RELEASE SAVEPOINT source_coverage_apply")
             return {"records": len(records), "schema_version": 1}
-        conn.execute("CREATE TABLE IF NOT EXISTS source_coverage_registry "
-                     "(identity_key TEXT PRIMARY KEY,record_json TEXT NOT NULL)")
-        conn.execute("CREATE TABLE IF NOT EXISTS source_coverage_history "
-                     "(identity_key TEXT NOT NULL,record_sha256 TEXT NOT NULL,record_json TEXT NOT NULL,"
-                     "PRIMARY KEY(identity_key,record_sha256))")
+        for ddl in METADATA_DDL.values():
+            conn.execute(ddl)
         for record, previous_payload in replacements:
             key = _key(record["identity"])
             if previous_payload is not None:

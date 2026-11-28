@@ -212,3 +212,28 @@ def test_wrong_source_receipt_is_unmatched_not_generic_fallback(actual_copy):
     result = mfm.apply_points(path, factions, fetched_at=snapshot["fetched_at"])
     assert records(path)[BT_IDS[1]] == before
     assert BT_IDS[1] in {r["id"] for r in result["context_unmatched"]}
+
+
+@pytest.mark.parametrize("drift", ["receipt", "identity"])
+def test_authority_verification_rejects_chapter_context_drift(actual_copy, drift):
+    from types import SimpleNamespace
+
+    from db_compile.authority_rebuild import _verify_final
+    from db_compile.mfm_source import write_ledger
+
+    path, factions, snapshot = actual_copy
+    snapshot["pages"] = {slug: {
+        **page, "rows": [row for row in page["rows"]
+                         if row["unit"].casefold() in {name.casefold() for name in NAMES}],
+    } for slug, page in snapshot["pages"].items() if slug in factions}
+    mfm.apply_points(path, factions, fetched_at=snapshot["fetched_at"])
+    with closing(sqlite3.connect(path)) as conn:
+        write_ledger(conn, snapshot)
+        if drift == "receipt":
+            data = json.loads(records(path)[BT_IDS[0]])
+            data["mfm"]["source_sha256"] = "0" * 64
+            conn.execute("UPDATE units SET points_json=? WHERE id=?", (json.dumps(data), BT_IDS[0]))
+        else:
+            conn.execute("UPDATE units SET keywords_json='{}' WHERE id=?", (BT_IDS[0],))
+        with pytest.raises(ValueError, match="MFM projection did not converge"):
+            _verify_final(conn, SimpleNamespace(db=path), snapshot, [], None, None)

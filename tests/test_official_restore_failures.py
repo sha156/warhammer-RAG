@@ -133,53 +133,74 @@ def test_legacy_success_and_optional_warning_continue(tmp_path, monkeypatch, ent
         assert conn.execute("SELECT text_zh FROM abilities ORDER BY id").fetchall() == [("new",), ("new",)]
 
 
-# Run the actual CLI dispatch in another process so return codes cannot be
-# mistaken for a printout or a main() return value. Only unrelated asset stages
-# are substituted; CSV building, source reconciliation and restore are real.
-_CLI_BOOTSTRAP = """
-import sys
-from pathlib import Path
-from db_compile import __main__ as cli, source_reconcile, update
-source_reconcile.MANIFEST = Path(sys.argv[2])
-pipeline = []
-for title, original, critical in update._PIPELINE:
-    if original is update.stage_source_reconcile:
-        fn = original
+def test_plain_build_cli_restores_legacy_mfm_cache(tmp_path, monkeypatch):
+    from db_compile.__main__ import main
+    from tests.test_authority_rebuild import minimal_authority
+
+    cfg, _ = minimal_authority(tmp_path)
+    cache = tmp_path / update.UpdateConfig().mfm_json
+    cache.parent.mkdir(parents=True)
+    cache.write_text(json.dumps({
+        "fetched_at": "2026-09-14",
+        "factions": {"orks": [["GORKANAUT", "YOUR UNIT COSTS", "1 model", 325]]},
+    }), encoding="utf-8")
+    details = tmp_path / update.UpdateConfig().blacklibrary_details
+    details.parent.mkdir(parents=True)
+    details.write_bytes(cfg.blacklibrary_details.read_bytes())
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(source_reconcile, "MANIFEST", cfg.source_reconcile_manifest)
+    monkeypatch.setattr(sys, "argv", ["db_compile", "build", "--db", str(cfg.db),
+                                     "--csv-dir", str(cfg.csv_dir), "--terms", str(cfg.terms)])
+
+    main()
+    with closing(sqlite3.connect(cfg.db)) as conn:
+        price = json.loads(conn.execute("SELECT points_json FROM units WHERE id='one'").fetchone()[0])
+        assert price["points"] == 325
+        assert price["mfm"]["fetched_at"] == "2026-09-14"
+
+
+# Invoke the actual CLI against a complete local miniature source fixture.
+def _run_build_cli(tmp_path, manifest, csv_overrides, *, no_restore=False):
+    from db_compile import authority_rebuild, retained_metadata
+    from db_compile.build import build_database
+    from tests.test_authority_rebuild import minimal_authority, prior_plan
+
+    cfg, raw = minimal_authority(tmp_path, manifest, csv_overrides=csv_overrides)
+    build_database(cfg.csv_dir, cfg.db, cfg.terms, historical_mfm_snapshot=cfg.historical_mfm_snapshot)
+    before = cfg.db.read_bytes()
+    if no_restore:
+        options = ["--no-restore", "--db", str(cfg.db), "--csv-dir", str(cfg.csv_dir), "--terms", str(cfg.terms)]
     else:
-        def fn(cfg, original=original):
-            return update.StageResult(original.__name__, True, 'CLI asset stage spy')
-        fn.writes_db = getattr(original, 'writes_db', False)
-    pipeline.append((title, fn, critical))
-update._PIPELINE = pipeline
-update._RESTORE_STAGES = [(title, fn) for title, fn, _ in pipeline if getattr(fn, 'writes_db', False)]
-sys.argv = ['db_compile', 'build', '--db', sys.argv[1], '--csv-dir', str(Path(sys.argv[1]).parent),
-            '--terms', str(Path(sys.argv[1]).with_suffix('.terms.json'))] + sys.argv[3:]
-cli.main()
-"""
+        plan = authority_rebuild.make_plan(cfg, retention=prior_plan(cfg.db), current_snapshot=raw)
+        plan_path = tmp_path / "plan.json"
+        plan_path.write_bytes(retained_metadata.bundle_bytes(plan))
+        options = ["--authority-plan", str(plan_path)]
+    result = subprocess.run(
+        [sys.executable, "-X", "utf8", "-m", "db_compile", "build", *options],
+        cwd=str(Path(__file__).resolve().parents[1]), capture_output=True,
+        encoding="utf-8", timeout=60)
+    return cfg.db, before, result
 
 
 @pytest.mark.parametrize("bad,no_restore,expected", [(True, False, 1), (False, False, 0), (True, True, 0)])
 def test_build_cli_process_status(tmp_path, bad, no_restore, expected):
-    db, manifest = _fixture(tmp_path, bad=bad)
-    (tmp_path / "Abilities.csv").write_text(
-        "id|name|description|\none|Synthetic one|old|\ntwo|Synthetic two|"
-        + ("drift" if bad else "old") + "|\n", encoding="utf-8")
-    result = subprocess.run(
-        [sys.executable, "-X", "utf8", "-c", _CLI_BOOTSTRAP, str(db), str(manifest)]
-        + (["--no-restore"] if no_restore else []),
-        cwd=str(Path(__file__).resolve().parents[1]), capture_output=True,
-        encoding="utf-8", timeout=30)
+    _, manifest_path = _fixture(tmp_path, bad=bad)
+    manifest = json.loads(manifest_path.read_bytes())
+    db, before, result = _run_build_cli(tmp_path, manifest, {
+        "Abilities.csv": "id|name|description|\none|Synthetic one|old|\ntwo|Synthetic two|"
+                         + ("drift" if bad else "old") + "|\n",
+    }, no_restore=no_restore)
     assert "'abilities': 2" in result.stdout
     assert result.returncode == expected, result.stdout + result.stderr
     if bad and not no_restore:
         assert "prior-value mismatch" in result.stdout
         assert "Required restoration failed" in result.stdout
-        assert "CLI asset stage spy" not in result.stdout.split("prior-value mismatch", 1)[1]
-    with sqlite3.connect(db) as conn:
+        assert "[4/11]" not in result.stdout
+        assert db.read_bytes() == before
+    with closing(sqlite3.connect(db)) as conn:
         rows = conn.execute("SELECT id, text_zh FROM abilities ORDER BY id").fetchall()
         assert rows == ([("one", "old"), ("two", "drift")] if bad
                         else [("one", "new"), ("two", "new")])
-        # Proves the real CSV builder replaced the minimal pre-existing DB.
         assert conn.execute("SELECT name_en FROM abilities WHERE id='one'").fetchone() == ("Synthetic one",)
 
 
@@ -201,10 +222,8 @@ def test_dated_reversal_checkpoint_conflict_aborts_real_pipeline(tmp_path, monke
 
 
 def test_dated_reversal_fresh_csv_cli_fails_without_manufacturing_history(tmp_path):
-    from tests.test_official_dated_reversals import database, revisions
+    from tests.test_official_dated_reversals import revisions
 
-    db = database(tmp_path)
-    manifest = tmp_path / "synthetic-reversal.json"
     declared = revisions()
     for item in declared:
         patch = item["patches"][0]
@@ -213,21 +232,13 @@ def test_dated_reversal_fresh_csv_cli_fails_without_manufacturing_history(tmp_pa
                                                  "faction_keywords": []})
             if "version" in values:
                 values["version"] = None
-    manifest.write_text(json.dumps({"revisions": declared}), encoding="utf-8")
-    # The real builder replaces the previous B/checkpoint DB with unanchored CSV
-    # A. Restoration must report failure rather than inventing a date for A.
-    (tmp_path / "Datasheets.csv").write_text(
-        "id|name|faction_id|\none|Synthetic unit|synthetic|\n",
-        encoding="utf-8")
-    (tmp_path / "Datasheets_keywords.csv").write_text(
-        "datasheet_id|keyword|is_faction_keyword|\none|A|false|\n", encoding="utf-8")
-    result = subprocess.run(
-        [sys.executable, "-X", "utf8", "-c", _CLI_BOOTSTRAP, str(db), str(manifest)],
-        cwd=str(Path(__file__).resolve().parents[1]), capture_output=True,
-        encoding="utf-8", timeout=30)
+    db, before, result = _run_build_cli(tmp_path, {"revisions": declared}, {
+        "Datasheets_keywords.csv": "datasheet_id|keyword|is_faction_keyword|\none|A|false|\n",
+    })
     assert result.returncode == 1, result.stdout + result.stderr
     assert "Required restoration failed" in result.stdout
     assert "requires preexisting source history" in result.stdout
+    assert db.read_bytes() == before
     with closing(sqlite3.connect(db)) as conn:
         assert not conn.execute("SELECT name FROM sqlite_master WHERE name LIKE 'official_%'").fetchall()
         assert conn.execute("SELECT keywords_json,version FROM units WHERE id='one'").fetchone() == (
@@ -255,24 +266,17 @@ def test_empty_model_duplicate_aborts_real_pipeline(tmp_path, monkeypatch, entry
 
 @pytest.mark.parametrize("duplicate,expected", [(False, 0), (True, 1)])
 def test_actual_csv_empty_model_cli_restoration_status(tmp_path, duplicate, expected):
-    from tests.test_official_empty_model_keys import database, patch
+    from tests.test_official_empty_model_keys import patch
 
-    db = database(tmp_path)
-    manifest = tmp_path / "empty-model.json"
-    manifest.write_text(json.dumps({"patches": [patch()]}), encoding="utf-8")
-    (tmp_path / "Datasheets.csv").write_text(
-        "id|name|faction_id|\none|Synthetic owner|synthetic|\n", encoding="utf-8")
-    (tmp_path / "Datasheets_models.csv").write_text(
-        "datasheet_id|name|T|\n" + "one||4|\n" * (2 if duplicate else 1), encoding="utf-8")
-    result = subprocess.run(
-        [sys.executable, "-X", "utf8", "-c", _CLI_BOOTSTRAP, str(db), str(manifest)],
-        cwd=str(Path(__file__).resolve().parents[1]), capture_output=True,
-        encoding="utf-8", timeout=30)
+    db, before, result = _run_build_cli(tmp_path, {"patches": [patch()]}, {
+        "Datasheets_models.csv": "datasheet_id|name|T|\n" + "one||4|\n" * (2 if duplicate else 1),
+    })
     assert result.returncode == expected, result.stdout + result.stderr
     if duplicate:
         assert "Required restoration failed" in result.stdout
         assert "Ambiguous exact empty model target" in result.stdout
-        assert "CLI asset stage spy" not in result.stdout.split("Ambiguous exact empty model target", 1)[1]
+        assert "[4/11]" not in result.stdout
+        assert db.read_bytes() == before
     with closing(sqlite3.connect(db)) as conn:
         assert conn.execute("SELECT unit_id,name,t FROM models").fetchall() == (
             [("one", "", "4"), ("one", "", "4")] if duplicate else [("one", "", "5")])
