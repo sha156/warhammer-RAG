@@ -133,7 +133,12 @@ _NEXT_STEP_CONTRACT = """你是「铁幕」，战锤40K规则参谋（现行第1
   上下文也无法确定阵营时，逐一列出各阵营候选的数值并说明差异。
 - 工具返回 "modeled": false 或提示「未建模」时，如实告诉用户该能力尚未实现，
   绝不编造模拟/判定/算分结果。
-- content 里每条关键信息后标注 [《书名》第X页]。
+- content 里每条关键信息后标注 [《书名》第X页]；来源未记录页码时，按工具所给的名称和日期引用，不补造页码。
+- get_datasheet / calc_points 的 body_sources、points_sources 和 historical_record.provenance 分别对应
+  兵牌、点数和第三方历史记录。把用到的来源名称及 date 写进最终正文，并按 date_kind 说明日期类型。
+  MFM 抓取日仅用于所引点数，不是生效日，也不能给兵牌正文定年。记录修订日、预览发布日期和本地缓存
+  修改日各有其范围；只有 mfm_checked_at 时，那是未匹配检查的日期。date 为空时明说来源没有记录日期。
+  recorded_body_overlay 只证明相关补录或修订的出处，不能作为整张底稿的出处。
 - **工具查不到 ≠ 该事物不存在**。工具返回 "found": false / "unresolved" / 「未找到」时，
   只说明这条查询路径没命中，必须换工具或换名字再查一次（get_datasheet / entity_resolver /
   rag_search 兜底）。**绝不允许**据此凭记忆输出「这个单位/阵营不存在」「不属于战锤40K」
@@ -204,6 +209,26 @@ def _json_default(o: Any) -> Any:
     return str(o)
 
 
+def _detach_datasheet_citations(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Move citations off a copy of the card so they consume none of its text budget."""
+    citations = {key: payload.pop(key) for key in ("body_sources", "points_sources") if key in payload}
+    siblings = payload.get("same_name_other_factions")
+    if siblings:
+        payload["same_name_other_factions"] = [row.copy() for row in siblings]
+        sibling_sources = []
+        for row in payload["same_name_other_factions"]:
+            if "points_sources" in row:
+                sibling_sources.append({"candidate": row["candidate"], "unit_id": row["unit_id"],
+                                        "points_sources": row.pop("points_sources")})
+        if sibling_sources:
+            citations["same_name_other_factions"] = sibling_sources
+    historical = payload.get("historical_record")
+    if isinstance(historical, dict) and "provenance" in historical:
+        historical = payload["historical_record"] = historical.copy()
+        citations["historical_record"] = {"provenance": historical.pop("provenance")}
+    return citations
+
+
 def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
     """把 loop 内部 message 转成 OpenAI chat message。
 
@@ -232,21 +257,28 @@ def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
         # Splitting its JSON would lose rows while still claiming returned=N.
         if len(content) > 4000 and name != "list_faction_units":
             ability_evidence = {}
+            citations = {}
             if name == "get_datasheet" and isinstance(payload, dict):
-                # Large weapon tables can be shortened without losing rule bodies.
                 payload = payload.copy()
-                for key in ("abilities", "blacklibrary_faction_labels"):
-                    if key in payload:
-                        ability_evidence[key] = payload.pop(key)
-                zh = payload.get("datasheet_zh")
-                if isinstance(zh, dict) and "能力" in zh:
-                    zh = payload["datasheet_zh"] = zh.copy()
-                    ability_evidence["datasheet_zh"] = {"能力": zh.pop("能力")}
-                content = json.dumps(payload, ensure_ascii=False, default=_json_default)
+                citations = _detach_datasheet_citations(payload)
+                if citations:
+                    content = json.dumps(payload, ensure_ascii=False, default=_json_default)
+                if len(content) > 4000:
+                    # Large weapon tables can be shortened without losing rule bodies.
+                    for key in ("abilities", "blacklibrary_faction_labels"):
+                        if key in payload:
+                            ability_evidence[key] = payload.pop(key)
+                    zh = payload.get("datasheet_zh")
+                    if isinstance(zh, dict) and "能力" in zh:
+                        zh = payload["datasheet_zh"] = zh.copy()
+                        ability_evidence["datasheet_zh"] = {"能力": zh.pop("能力")}
+                    content = json.dumps(payload, ensure_ascii=False, default=_json_default)
             if len(content) > 4000:
                 head, tail = content[:2600], content[-1200:]
                 content = (f"{head}\n…（中间省略 {len(content) - 3800} 字；"
                            f"如需被省略的部分，请缩小查询范围后重查）…\n{tail}")
+            if citations:
+                content += "\n[兵牌来源证据]\n" + json.dumps(citations, ensure_ascii=False)
             if ability_evidence:
                 content += "\n[兵牌技能证据]\n" + json.dumps(ability_evidence, ensure_ascii=False)
         return {"role": "user", "content": f"[工具 {name} 返回]\n{content}"}
