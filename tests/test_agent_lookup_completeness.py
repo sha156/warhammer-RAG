@@ -211,3 +211,78 @@ def test_several_containing_titles_are_reported_not_picked(tmp_path):
     result = tools.get_entity('Captain', wiki_root=tmp_path, resolver=resolver)
     assert result['found'] is False and result['page'] is None
     assert 'Captain Tycho' in result['note'] and 'Captain Sicarius' in result['note']
+
+
+@pytest.mark.parametrize(('query', 'title'), [
+    ('Blast', 'Kustom Boosta-blasta'),
+    ('Pulse', 'Repulse'),
+    ('TL-4', 'TL-4Ø9'),
+    ('增援', '撤退并增援'),
+])
+def test_unique_title_requires_word_boundaries_and_coverage(tmp_path, query, title):
+    resolver = _title_fixture(tmp_path, [('s.md', 'strat-1', title, 'stratagem')])
+    result = tools.get_entity(query, wiki_root=tmp_path, resolver=resolver)
+    assert result['found'] is False and result['page'] is None
+
+
+@pytest.mark.parametrize(('query', 'title', 'kind'), [
+    ('Bosses', 'Brute Bosses', 'detachment'),
+    ('水虎鱼', '(TX4)水虎鱼', 'unit'),
+])
+def test_useful_unique_title_substrings_still_resolve(tmp_path, query, title, kind):
+    resolver = _title_fixture(tmp_path, [('page.md', 'target', title, kind)])
+    result = tools.get_entity(query, wiki_root=tmp_path, resolver=resolver)
+    assert result['page'].fm.id == 'target'
+    assert result['resolved_via']['match'] == 'unique_title_substring'
+
+
+@pytest.mark.parametrize(('query', 'title'), [
+    (' close-quarters ', 'Close-Quarters Barrage'),
+    ('近距离', '近距离轰击'),
+])
+def test_weapon_keyword_names_do_not_select_containing_titles(tmp_path, query, title):
+    resolver = _title_fixture(tmp_path, [('s.md', 'strat-1', title, 'stratagem')])
+    (tmp_path / 'indexes').mkdir()
+    (tmp_path / 'indexes' / 'keywords.json').write_text(json.dumps({'items': [
+        {'base': 'CLOSE-QUARTERS', 'nameZh': '近距离', 'params': []},
+    ]}), encoding='utf-8')
+    result = tools.get_entity(query, wiki_root=tmp_path, resolver=resolver)
+    assert result['found'] is False and result['page'] is None
+    assert tools.get_entity(title, wiki_root=tmp_path, resolver=resolver)['found'] is True
+
+
+def test_core_rule_alias_does_not_select_containing_title(tmp_path):
+    resolver = _title_fixture(tmp_path, [('s.md', 'strat-1', '支援炮击', 'stratagem')])
+    (tmp_path / 'core-rules').mkdir()
+    (tmp_path / 'core-rules' / 'support.md').write_text(
+        '---\nid: support\nname_zh: 辅助\nname_en: Support\naliases: [支援]\n'
+        'type: core-rule\n---\n\nRule text.', encoding='utf-8')
+    result = tools.get_entity('支援', wiki_root=tmp_path, resolver=resolver)
+    assert result['found'] is False and result['page'] is None
+
+
+def test_translated_page_with_exact_english_name_blocks_fragment(tmp_path):
+    resolver = _title_fixture(tmp_path, [
+        ('blind-grenades.md', 'strat-1', '致盲手雷', 'stratagem'),
+        ('rigged-blind-grenades.md', 'enh-1', 'Rigged Blind Grenades', 'enhancement'),
+    ])
+    (tmp_path / 'blind-grenades.md').write_text(
+        '---\nid: strat-1\nname_en: Blind Grenades\nname_zh: 致盲手雷\n'
+        'type: stratagem\n---\n\nRule text.', encoding='utf-8')
+    result = tools.get_entity('Blind Grenades', wiki_root=tmp_path, resolver=resolver)
+    assert result['found'] is False and result['page'] is None
+
+
+def test_multiple_title_hint_survives_resolver_near_miss(tmp_path):
+    _title_fixture(tmp_path, [('a.md', 'strat-1', 'Green Tide', 'stratagem'),
+                              ('b.md', 'strat-2', 'Rising Tide', 'stratagem')])
+    terms = tmp_path / 'terms.json'
+    terms.write_text(json.dumps({'pairs': [
+        {'en': 'Raider', 'zh': '劫掠者', 'canonical_id': '202', 'faction_id': 'A'},
+    ]}), encoding='utf-8')
+    resolver = EntityResolver(terms_path=terms, app_path=tmp_path / 'absent.py')
+    result = tools.get_entity('Tide', wiki_root=tmp_path, resolver=resolver)
+    assert result['found'] is False and result['page'] is None
+    assert result['suggestions'] == ['RAIDER']
+    assert tools._RESOLVER_NEAR_MISS_NOTE in result['note']
+    assert 'Green Tide' in result['note'] and 'Rising Tide' in result['note']
