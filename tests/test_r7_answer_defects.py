@@ -15,10 +15,15 @@ from web_api.trace import TraceRecorder
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "db_sources/release-check-20260930/host/finish/R7"
+DB = ROOT / "db/wh40k.sqlite"
+# Both are local assets (gitignored); the DB-less CI job must skip, not fail.
+needs_evidence = pytest.mark.skipif(not EVIDENCE.exists(), reason="需要本地 R7 证据目录")
 
 
 @pytest.fixture(scope="module")
 def retained_db(tmp_path_factory):
+    if not DB.exists():
+        pytest.skip("需要 db/wh40k.sqlite")
     db = tmp_path_factory.mktemp("r7-captured-db") / "copy.sqlite"
     shutil.copyfile(ROOT / "db/wh40k.sqlite", db)
     return db
@@ -138,6 +143,7 @@ def visible(answer):
                        if answer.sensitivity else ""])
 
 
+@needs_evidence
 @pytest.mark.parametrize("capture", ["01-calgar", "02-guilliman", "06-captain"])
 def test_captured_correct_layout_keeps_structure_and_public_qualifications(capture, retained_db):
     saved = json.loads((EVIDENCE / f"worker/chat/{capture}.json").read_text(encoding="utf-8"))
@@ -205,6 +211,7 @@ def test_genuine_layout_failure_remains_visible():
     assert "已查证的原文" in visible(answer)
 
 
+@needs_evidence
 def test_saved_python_identity_dict_is_rendered_as_evidence_not_code():
     from agent.answer_notes import clean_answer
     proof = json.loads((EVIDENCE / "diagnosis/final-proofs.json").read_text(encoding="utf-8"))
