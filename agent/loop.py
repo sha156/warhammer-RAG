@@ -181,6 +181,11 @@ def _has_usable_evidence(tool_name: str, result: Any) -> bool:
     """
     if not isinstance(result, dict):
         return False
+    if tool_name == "rag_search":
+        return bool(result.get("found") and any(
+            isinstance(passage, dict) and bool(passage.get("text"))
+            for passage in result.get("passages") or []
+        ))
     if (tool_name in ("get_entity", "get_datasheet") and result.get("points_only")
             and result.get("found") and not result.get("ambiguous")):
         return bool(result.get("official_prices"))
@@ -384,6 +389,15 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
             excerpt = " ".join(str(summary or "").split())[:500]
             if excerpt:
                 facts.append(f"{title or 'Wiki 检索结果'}：{excerpt}")
+    elif tool_name == "rag_search":
+        for passage in result.get("passages") or []:
+            if not isinstance(passage, dict):
+                continue
+            excerpt = " ".join(str(passage.get("text") or "").split())[:500]
+            if excerpt:
+                citation = "《{}》第{}页".format(
+                    passage.get("book", "未知"), passage.get("page", "?"))
+                facts.append(f"{citation}：{excerpt}")
     qualify(0, result)
     resolved = result.get("resolved_via")
     if isinstance(resolved, dict) and resolved.get("confidence") == "fuzzy":
@@ -450,6 +464,8 @@ def _evidence_sources(result: Dict[str, Any]) -> List[Dict[str, Any]]:
 
     add(result.get("official_sources"))
     add(result.get("sources"))
+    if result.get("passages"):
+        add(result.get("passages"))
     page = result.get("page")
     fm = page.get("fm") if isinstance(page, dict) else getattr(page, "fm", None)
     add(fm.get("sources") if isinstance(fm, dict) else getattr(fm, "sources", None))

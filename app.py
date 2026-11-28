@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import time
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -380,6 +381,116 @@ def _complete_fetch_k(vectorstore, minimum):
     return max(minimum, count, len(docs))
 
 
+def _core_rules_target_intent(query: str) -> bool:
+    """Recognize the reviewed target-declaration rule question shape."""
+    return (
+        "核心规则" in query
+        and ("射击" in query or "攻击" in query)
+        and "目标" in query
+        and any(term in query for term in ("同时", "声明", "掷骰前", "剩余攻击", "转移", "转给"))
+    )
+
+
+_EXCERPT_GAP = "\n\n[…]\n\n"
+
+
+def _reviewed_range(text: str, start: str, end: str | None = None) -> str | None:
+    """Whole lines from the line containing ``start`` up to the line containing ``end``.
+
+    Without ``end`` the range stops at the next blank line (one paragraph).
+    Returns None when a marker is absent, so callers fail closed.
+    """
+    lines = text.splitlines()
+    first = next((i for i, line in enumerate(lines) if start in line), None)
+    if first is None:
+        return None
+    if end is None:
+        last = next((i for i in range(first + 1, len(lines)) if not lines[i].strip()), len(lines))
+    else:
+        last = next((i for i in range(first + 1, len(lines)) if end in lines[i]), None)
+        if last is None:
+            return None
+    excerpt = "\n".join(lines[first:last]).strip()
+    return excerpt or None
+
+
+def _reviewed_excerpt(source: Document, marker: str, ranges) -> Document | None:
+    parts = [_reviewed_range(source.page_content, *bounds) for bounds in ranges]
+    if any(part is None for part in parts):
+        return None
+    return Document(page_content=_EXCERPT_GAP.join(parts),
+                    metadata={**source.metadata, "reviewed_excerpt": marker})
+
+
+def _core_rules_section_passages(query: str, vectorstore, eligible) -> list[tuple[Document, Document]]:
+    """Return reviewed excerpts of the official sections target-declaration questions need.
+
+    Each item is ``(excerpt, source_chunk)``. The excerpts are whole-line ranges of
+    the official Core Rules chunks, chosen by reviewed section headings, so they fit
+    ahead of other evidence in the model-facing message budget. The lane does not
+    encode document IDs or printed/indexed page numbers, so a chunk reindex remains
+    safe. Missing or duplicate headings disable the lane and preserve ordinary RRF.
+    """
+    if not _core_rules_target_intent(query):
+        return []
+
+    documents = getattr(getattr(vectorstore, "docstore", None), "_dict", {}).values()
+    candidates = []
+    for document in documents:
+        metadata = document.metadata
+        if not eligible(metadata):
+            continue
+        tags = resolve_book_metadata(metadata, _CORPUS_MANIFEST)
+        if (metadata.get("book") != "Core Rules - New 40K Core Rules"
+                or tags.get("edition") != "11"
+                or tags.get("layer") != "rules"
+                or tags.get("status") == "historical"):
+            continue
+        candidates.append(document)
+
+    def has_heading(document, heading: str) -> bool:
+        return re.search(heading, document.page_content, flags=re.MULTILINE) is not None
+
+    making_attacks = [
+        document for document in candidates
+        if has_heading(document, r"^##\s*04\s*$")
+        and "### MAKING ATTACKS" in document.page_content
+        and "**2. SELECT TARGETS**" in document.page_content
+    ]
+    resolve_attacks = [
+        document for document in candidates
+        if has_heading(document, r"^##\s*3\.\s*RESOLVE ATTACKS 04\.03")
+        and "**Select Enemy Unit**" in document.page_content
+    ]
+    inflict_damage = [
+        document for document in candidates
+        if "### 4. INFLICT DAMAGE 05.04" in document.page_content
+    ]
+    if len(making_attacks) != 1 or len(resolve_attacks) != 1 or len(inflict_damage) != 1:
+        return []
+
+    plan = [
+        (making_attacks[0], "04 SELECTING TARGETS / 04.02 SELECT TARGETS", [
+            ("**SELECTING TARGETS**",),
+            ("### MAKING ATTACKS", "**1. SELECT WEAPONS**"),
+            ("**2. SELECT TARGETS**", "> ++"),
+        ]),
+        (resolve_attacks[0], "04.03 RESOLVE ATTACKS", [
+            ("## 3. RESOLVE ATTACKS 04.03", "**SEE ALSO**"),
+        ]),
+        (inflict_damage[0], "05.04 INFLICT DAMAGE", [
+            ("### 4. INFLICT DAMAGE 05.04",),
+        ]),
+    ]
+    pairs = []
+    for source, marker, ranges in plan:
+        excerpt = _reviewed_excerpt(source, marker, ranges)
+        if excerpt is None:
+            return []
+        pairs.append((excerpt, source))
+    return pairs
+
+
 # ══════════════════════════════════════════════
 #  混合检索核心函数
 # ══════════════════════════════════════════════
@@ -478,6 +589,8 @@ def hybrid_retrieve(
         except Exception as e:
             _record_retrieval_failure(errors, "规则层保底检索", e)
 
+    section_docs = _core_rules_section_passages(query, vectorstore, eligible) if not filter_books else []
+
     # ── RRF 融合 ──
     merged = reciprocal_rank_fusion(faiss_docs, bm25_docs)
 
@@ -488,7 +601,7 @@ def hybrid_retrieve(
         # 「降级把前面成功的工具结果一并作废」是同一个形状。
         # 现实里两者共用同一个 vectorstore、很难只空一边（故审查里列为疑似），
         # 但 FAISS / BM25 任一侧抛异常时 merged 就是空的，那时保底还活着。
-        if not rules_docs:
+        if not rules_docs and not section_docs:
             return []
         merged = list(rules_docs)
 
@@ -516,24 +629,47 @@ def hybrid_retrieve(
 
     # The rules floor covers its own best candidates, not just the presence of
     # the layer. An overview can rank well without covering the asked rule.
-    if rules_docs:
+    if rules_docs or section_docs:
         def passage_key(meta, text):
             return (str(meta.get("source", "")), meta.get("page"), text)
 
+        def is_rules(passage):
+            return resolve_book_metadata(passage.get("meta") or {}, _CORPUS_MANIFEST)["layer"] == "rules"
+
         top_passages = list(top_passages)
+        capacity = RERANK_TOP_N
+        section_entries = []
+        if section_docs:
+            # Reviewed excerpts go first so they land inside the model-facing message
+            # budget. Their whole source chunks are superseded, and the ranked list
+            # shrinks to make room: lowest-ranked non-rules first, then rules.
+            superseded = {passage_key(source.metadata, source.page_content)
+                          for _, source in section_docs}
+            section_entries = [{"id": f"rules_section_{i}", "text": excerpt.page_content,
+                                "meta": excerpt.metadata}
+                               for i, (excerpt, _) in enumerate(section_docs)]
+            top_passages = [p for p in top_passages
+                            if passage_key(p.get("meta") or {}, p["text"]) not in superseded]
+            capacity = max(RERANK_TOP_N - len(section_entries), 0)
+            while len(top_passages) > capacity:
+                non_rules = [i for i, p in enumerate(top_passages) if not is_rules(p)]
+                top_passages.pop(non_rules[-1] if non_rules else -1)
+
         seen_keys = {passage_key(p.get("meta") or {}, p["text"]) for p in top_passages}
-        replaceable = [i for i, p in enumerate(top_passages)
-                       if resolve_book_metadata(p.get("meta") or {}, _CORPUS_MANIFEST)["layer"] != "rules"]
+        if section_docs:
+            seen_keys |= superseded
+        replaceable = [i for i, p in enumerate(top_passages) if not is_rules(p)]
         for i, doc in enumerate(rules_docs):
             key = passage_key(doc.metadata, doc.page_content)
             if key in seen_keys:
                 continue
-            if len(top_passages) == RERANK_TOP_N:
+            if len(top_passages) >= capacity:
                 if not replaceable:
                     break
                 top_passages.pop(replaceable.pop())
             top_passages.append({"id": f"rules_floor_{i}", "text": doc.page_content, "meta": doc.metadata})
             seen_keys.add(key)
+        top_passages = section_entries + top_passages
 
     # ── 组装返回结果 ──
     results = []
@@ -549,6 +685,9 @@ def hybrid_retrieve(
             "page":    meta.get("page", "?"),
             **tags,
         })
+        if meta.get("reviewed_excerpt"):
+            # Tell the reader this passage is a reviewed excerpt of the cited page.
+            results[-1]["reviewed_excerpt"] = meta["reviewed_excerpt"]
         if tags.get("status") == "historical":
             # Put the limitation in text as well as metadata so bounded tool
             # excerpts cannot silently present archived rules as current.

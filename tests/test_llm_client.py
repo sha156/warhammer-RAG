@@ -12,6 +12,7 @@ from agent.llm_client import (
     OpenAICompatLLMClient,
     _extract_json_object,
     _render_catalog,
+    _render_loop_message,
 )
 from agent.loop import AgentLoop, DEFAULT_INTENT
 
@@ -226,6 +227,19 @@ class TestNextStep:
         llm.next_step(messages, [])  # 不抛异常即通过
         sent = fake.calls[0]["messages"]
         assert any("影阳指挥官" in m["content"] for m in sent)
+
+    def test_packs_retrieved_passages_as_complete_records(self):
+        passages = [
+            {"book": "Core Rules", "page": index, "text": letter * 1400}
+            for index, letter in enumerate(("A", "B", "C"), 1)
+        ]
+        wire = _render_loop_message({
+            "role": "tool", "name": "rag_search",
+            "content": {"found": True, "passages": passages},
+        })["content"]
+        for passage in passages[:2]:
+            assert json.dumps(passage, ensure_ascii=False) in wire
+        assert json.dumps(passages[2], ensure_ascii=False) not in wire
 
     def test_unparseable_output_raises_after_one_retry(self):
         # L 项新语义：内容解析失败先重试一次，连续两次不可解析才抛 ValueError

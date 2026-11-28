@@ -229,11 +229,118 @@ def _detach_datasheet_citations(payload: Dict[str, Any]) -> Dict[str, Any]:
     return citations
 
 
+_TOOL_MESSAGE_LIMIT = 4000
+
+
+def _serialized(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, default=_json_default)
+
+
+def _pack_passage_payload(payload: Dict[str, Any]) -> str:
+    """Keep complete retrieved passages within the model-facing message budget."""
+    passages = payload.get("passages")
+    if not isinstance(passages, list):
+        return _serialized(payload)
+    envelope = {key: value for key, value in payload.items() if key != "passages"}
+    selected = []
+    def candidate(rows):
+        packed = {**envelope, "passages": rows}
+        omitted = len(passages) - len(rows)
+        if omitted:
+            packed["_omitted_passages"] = omitted
+        return packed
+
+    for passage in passages:
+        candidate_payload = candidate([*selected, passage])
+        if len(_serialized(candidate_payload)) <= _TOOL_MESSAGE_LIMIT:
+            selected.append(passage)
+        elif not selected:
+            # A single oversized passage remains whole. Cutting it would destroy
+            # its source boundary and could combine unrelated rule fragments.
+            selected.append(passage)
+            break
+        else:
+            break
+    return _serialized(candidate(selected))
+
+
+def _pack_datasheet_payload(payload: Dict[str, Any]) -> str:
+    """Pack a card as whole fields and weapon rows, retaining caveats."""
+    datasheet = payload.get("datasheet")
+    if not isinstance(datasheet, dict):
+        return _serialized(payload)
+
+    base = {key: value for key, value in payload.items()
+            if key not in ("datasheet", "datasheet_zh", "blacklibrary_faction_labels")}
+    fixed = {key: value for key, value in datasheet.items() if key != "weapons"}
+    weapons = datasheet.get("weapons")
+    if not isinstance(weapons, list):
+        return _serialized(payload)
+
+    def build(rows):
+        packed = {**base, "datasheet": {**fixed, "weapons": rows}}
+        omitted = len(weapons) - len(rows)
+        if omitted:
+            packed["_omitted_weapon_rows"] = omitted
+        return packed
+
+    candidate = build([])
+    optional_root = [key for key in base if key not in {
+        "found", "source_scope", "note", "reason", "resolved_via", "ambiguous",
+    }]
+    for key in optional_root:
+        if len(_serialized(candidate)) <= _TOOL_MESSAGE_LIMIT:
+            break
+        base.pop(key, None)
+        candidate = build([])
+
+    optional_card = [key for key in fixed if key not in {
+        "unit_id", "name_en", "name_zh", "faction", "models", "source_note",
+    }]
+    for key in optional_card:
+        if len(_serialized(candidate)) <= _TOOL_MESSAGE_LIMIT:
+            break
+        fixed.pop(key, None)
+        candidate = build([])
+
+    selected = []
+    for weapon in weapons:
+        next_candidate = build([*selected, weapon])
+        if len(_serialized(next_candidate)) <= _TOOL_MESSAGE_LIMIT:
+            selected.append(weapon)
+        else:
+            break
+    packed = build(selected)
+    for key in ("datasheet_zh", "blacklibrary_faction_labels"):
+        if key in payload:
+            optional = {**packed, key: payload[key]}
+            if len(_serialized(optional)) <= _TOOL_MESSAGE_LIMIT:
+                packed = optional
+    return _serialized(packed)
+
+
+def _pack_mapping_payload(payload: Dict[str, Any]) -> str:
+    """Keep complete top-level values when an unrecognised tool result is large."""
+    packed = {}
+    omitted = []
+    for key, value in payload.items():
+        candidate = {**packed, key: value}
+        if len(_serialized(candidate)) <= _TOOL_MESSAGE_LIMIT:
+            packed[key] = value
+        else:
+            omitted.append(key)
+    if omitted:
+        candidate = {**packed, "_omitted_fields": omitted}
+        if len(_serialized(candidate)) <= _TOOL_MESSAGE_LIMIT:
+            packed = candidate
+    return _serialized(packed)
+
+
 def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
     """把 loop 内部 message 转成 OpenAI chat message。
 
     tool 结果是 dict（可能内嵌 WikiPage 等对象），用 _json_default 安全序列化成
-    JSON 文本塞进 user 轮（本协议不用原生 tool 角色）。过长返回（如整页 wiki）截断。
+    JSON 文本塞进 user 轮（本协议不用原生 tool 角色）。过长返回按完整字段、段落或武器行打包。
     """
     role = msg.get("role")
     content = msg.get("content")
@@ -252,18 +359,21 @@ def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
         name = msg.get("name", "?")
         payload = content
         if not isinstance(content, str):
-            content = json.dumps(content, ensure_ascii=False, default=_json_default)
+            if isinstance(payload, dict) and isinstance(payload.get("passages"), list):
+                content = _pack_passage_payload(payload)
+            else:
+                content = _serialized(content)
         # Inventory is explicitly paginated (<=50 units, <=10 names/page).
         # Splitting its JSON would lose rows while still claiming returned=N.
-        if len(content) > 4000 and name != "list_faction_units":
+        if len(content) > _TOOL_MESSAGE_LIMIT and name != "list_faction_units":
             ability_evidence = {}
             citations = {}
             if name == "get_datasheet" and isinstance(payload, dict):
                 payload = payload.copy()
                 citations = _detach_datasheet_citations(payload)
                 if citations:
-                    content = json.dumps(payload, ensure_ascii=False, default=_json_default)
-                if len(content) > 4000:
+                    content = _serialized(payload)
+                if len(content) > _TOOL_MESSAGE_LIMIT:
                     # Large weapon tables can be shortened without losing rule bodies.
                     for key in ("abilities", "blacklibrary_faction_labels"):
                         if key in payload:
@@ -272,15 +382,15 @@ def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
                     if isinstance(zh, dict) and "能力" in zh:
                         zh = payload["datasheet_zh"] = zh.copy()
                         ability_evidence["datasheet_zh"] = {"能力": zh.pop("能力")}
-                    content = json.dumps(payload, ensure_ascii=False, default=_json_default)
-            if len(content) > 4000:
-                head, tail = content[:2600], content[-1200:]
-                content = (f"{head}\n…（中间省略 {len(content) - 3800} 字；"
-                           f"如需被省略的部分，请缩小查询范围后重查）…\n{tail}")
+                    content = _serialized(payload)
+                if len(content) > _TOOL_MESSAGE_LIMIT:
+                    content = _pack_datasheet_payload(payload)
+            elif isinstance(payload, dict) and not isinstance(payload.get("passages"), list):
+                content = _pack_mapping_payload(payload)
             if citations:
-                content += "\n[兵牌来源证据]\n" + json.dumps(citations, ensure_ascii=False)
+                content += "\n[兵牌来源证据]\n" + _serialized(citations)
             if ability_evidence:
-                content += "\n[兵牌技能证据]\n" + json.dumps(ability_evidence, ensure_ascii=False)
+                content += "\n[兵牌技能证据]\n" + _serialized(ability_evidence)
         return {"role": "user", "content": f"[工具 {name} 返回]\n{content}"}
     return None
 

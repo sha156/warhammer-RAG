@@ -112,7 +112,7 @@ def test_duplicate_canonical_ids_fail_closed(tmp_path):
     assert find_entity_by_id("202", load_index(tmp_path), tmp_path) is None
 
 
-def test_merged_card_source_scope_survives_wire_truncation(tmp_path):
+def test_merged_card_source_scope_survives_wire_packing(tmp_path):
     from agent.llm_client import _render_loop_message
 
     (tmp_path / "index.md").write_text(
@@ -125,8 +125,9 @@ def test_merged_card_source_scope_survives_wire_truncation(tmp_path):
     result = tools.get_entity("Commander", wiki_root=tmp_path)
     assert result["page"].fm.sources[0]["pages"] == [23]
     wire = _render_loop_message({"role": "tool", "name": "get_entity", "content": result})
-    assert "中间省略" in wire["content"]
+    assert "中间省略" not in wire["content"]
     assert result["source_scope"] in wire["content"]
+    assert '"_omitted_fields": ["page"]' in wire["content"]
     assert "不是逐字段出处" in result["source_scope"]
 
 
