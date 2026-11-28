@@ -1,0 +1,313 @@
+"""Real CLI dispatch and fake-HTTP private captures on miniature SQLite."""
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import time
+from contextlib import closing
+
+import pytest
+
+from db_compile.staged_update import run_staged_update
+from tests.test_staged_authority_pipeline import inputs, write
+from tests.test_staged_build_trial import source, inventory, verify_outputs, assert_outside_stage_unchanged
+
+
+CODE = Path(__file__).resolve().parents[1]
+
+
+def arguments(inputs, stage, offline=True):
+    root, cfg, raw, catalogue = inputs
+    args = ["--project-root", str(root), "--stage-dir", str(stage)]
+    for name in ("db", "csv_dir", "terms", "bsdata", "refined", "mfm_json", "fp_errata",
+                 "fp_rules", "source_reconcile_manifest", "official_zh_map", "dsl_payloads",
+                 "blacklibrary_cache", "blacklibrary_details", "manifest"):
+        args.extend(["--" + name.replace("_", "-"), str(getattr(cfg, name))])
+    if offline:
+        args.extend(["--offline", "--mfm-raw", str(raw), "--downloads-catalogue", str(catalogue)])
+    return args
+
+
+def cli(root, args):
+    env = dict(os.environ, PYTHONPATH=str(CODE), PYTHONDONTWRITEBYTECODE="1")
+    return subprocess.run([sys.executable, "-B", "-X", "utf8", "-m", "db_compile", "update", *args],
+                          cwd=root, env=env, capture_output=True, text=True, encoding="utf-8", timeout=90)
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_actual_offline_cli_exit_and_copied_trial(inputs, failed):
+    root, cfg, raw, catalogue = inputs
+    if failed:
+        write(catalogue, {"documents": []})
+    before = inventory(root)
+    stage = root / "db_sources/staged-update-owned/cli"
+    result = cli(root, ["--stage-only", *arguments(inputs, stage)])
+    assert result.returncode == int(failed), result.stdout + result.stderr
+    assert_outside_stage_unchanged(root, stage, before)
+    status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
+    assert status["status"] == ("failed_incomplete" if failed else "complete_pending_review")
+    assert status["original_inputs_preserved"] and not status["publication"]
+    verify_outputs(stage)
+
+
+def test_stage_warnings_are_persisted_and_printed(inputs):
+    root, *_ = inputs
+    stage = root / "db_sources/staged-update-owned/warning"
+    result = cli(root, ["--stage-only", *arguments(inputs, stage)])
+    assert result.returncode == 0, result.stdout + result.stderr
+    status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
+    warnings = status["warnings"]
+    assert any(row["stage"] == "mfm_check" and "可比条数异常低" in row["warning"]
+               for row in warnings)
+    assert "可比条数异常低" in result.stdout
+
+
+@pytest.mark.parametrize("args", [
+    ["--stage-dir", "ignored"], ["--stage-only", "--offline"],
+    ["--stage-only", "--mfm-raw", "ignored"], ["--stage-only", "--no-fetch-mfm"],
+    ["--stage-only", "--no-check-downloads"],
+])
+def test_invalid_stage_options_cannot_fall_through_to_live(inputs, args):
+    root, *_ = inputs
+    before = inventory(root)
+    result = cli(root, args)
+    assert result.returncode == 2
+    assert inventory(root) == before
+
+
+def test_direct_cli_still_dispatches_existing_update_offline(inputs):
+    root, cfg, _, _ = inputs
+    before = cfg.db.read_bytes()
+    update_args = arguments(inputs, root / "unused", offline=False)[4:]
+    # Exercise the original update path on disposable inputs, with no network.
+    result = cli(root, ["--offline", *update_args])
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert cfg.db.read_bytes() != before
+    with closing(sqlite3.connect(cfg.db)) as conn:
+        assert conn.execute("SELECT id FROM units").fetchall() == [("new",)]
+
+
+def fake_capture(inputs, monkeypatch, failure=None, escape=None):
+    """Substitute HTTP responses, keeping the real child/parsers/pipeline.
+
+    Unexpected URLs/methods fail; this fixture has no network fallback. The
+    copied capture worker's native path audit still surrounds these calls.
+    """
+    from db_compile import staged_update as module
+    root, cfg, raw, catalogue = inputs
+    html = (raw / "space-marines.html").read_text(encoding="utf-8")
+    html = html.replace("190 pts", "195 pts")
+    catalogue_html = '<a href="https://assets.warhammer-community.com/new.pdf">Core rules</a>'
+    if failure == "mfm-parse":
+        html = html.replace("190 pts", "bad pts").replace("195 pts", "bad pts")
+    if failure == "downloads-parse":
+        catalogue_html = "<html>No PDF links; a JS shell cannot certify freshness</html>"
+    payload = {
+        "mfm": html, "downloads": catalogue_html, "failure": failure,
+        "unit": {"id": 1, "gameId": 2, "topName": "Space Marines",
+                 "unitName": "新镜像单位", "unitEnglishName": "New mirror unit",
+                 "userId": "must-be-sanitized", "token": "must-be-sanitized"},
+    }
+    bootstrap = f'''
+import urllib.request, requests
+fixture = json.loads({json.dumps(json.dumps(payload, ensure_ascii=False))})
+class HTTP:
+    status = 200
+    def __init__(self, url, data): self.url, self.data = url, data
+    def __enter__(self): return self
+    def __exit__(self, *args): pass
+    def read(self): return self.data.encode('utf-8')
+    def geturl(self): return self.url
+def urlopen(request, timeout):
+    url = request.full_url
+    failure = fixture['failure']
+    if url == 'https://mfm.warhammer-community.com/en':
+        return HTTP(url, '<a href="/en/space-marines">Space Marines</a>')
+    if url == 'https://mfm.warhammer-community.com/en/space-marines':
+        if failure == 'mfm-fetch': raise ValueError('private-http-error')
+        return HTTP(url, fixture['mfm'])
+    if url == 'https://www.warhammer-community.com/en-gb/downloads/warhammer-40000/':
+        if failure == 'downloads-fetch': raise ValueError('private-http-error')
+        return HTTP(url, fixture['downloads'])
+    raise AssertionError('Unexpected HTTP request')
+class Response:
+    def raise_for_status(self): pass
+    def json(self):
+        return {{'code': '200', 'data': [fixture['unit']], 'totalCount': 1,
+                 'currentPageNo': 1, 'pageLength': 1, 'authorization': 'must-be-sanitized'}}
+class Session:
+    calls = 0
+    def __enter__(self): return self
+    def __exit__(self, *args): pass
+    def post(self, url, json, timeout):
+        Session.calls += 1
+        assert Session.calls == 1
+        assert url == 'https://blackforum.czmakj.com/app/manager/forum/unit/list'
+        assert json['pageNum'] == 1 and json['pageSize'] == 50
+        (stage / 'fixture-list-call.txt').write_text('one list request', encoding='utf-8')
+        if fixture['failure'] == 'interrupt': raise KeyboardInterrupt()
+        if fixture['failure'] == 'list-fetch': raise requests.ConnectionError('private-http-error')
+        response = Response()
+        if fixture['failure'] == 'list-parse': response.json = lambda: {{'code': '500'}}
+        return response
+urllib.request.urlopen = urlopen
+requests.Session = Session
+'''
+    operation = ""
+    if escape:
+        operation = (f"    Path({str(cfg.db)!r})." +
+                     ("read_bytes()" if escape == "read" else "write_bytes(b'bad')") + "\n")
+    # Bootstrap is after the audit hook; malicious fixture paths remain denied.
+    worker = module._CAPTURE_WORKER.replace("code = 1\ntry:", bootstrap + "\ncode = 1\ntry:")
+    worker = worker.replace("    _capture_sources(stage)", operation + "    _capture_sources(stage)")
+    monkeypatch.setattr(module, "_CAPTURE_WORKER", worker)
+
+
+def test_fresh_cli_runs_real_private_capture_then_full_offline_pipeline(inputs, monkeypatch):
+    from db_compile.__main__ import main
+    root, cfg, raw, catalogue = inputs
+    stage = root / "db_sources/staged-update-owned/fresh-cli"
+    before = inventory(root)
+    fake_capture(inputs, monkeypatch)
+    monkeypatch.setattr(sys, "argv", ["db_compile", "update", "--stage-only",
+                                     *arguments(inputs, stage, offline=False)])
+    with pytest.raises(SystemExit) as result:
+        main()
+    assert result.value.code == 0
+    assert_outside_stage_unchanged(root, stage, before)
+    with closing(sqlite3.connect(stage / "trial/db/wh40k.sqlite")) as conn:
+        points = json.loads(conn.execute("SELECT points_json FROM units").fetchone()[0])
+        assert points["points"] == 195
+        assert conn.execute("SELECT count(*) FROM official_mfm_points").fetchone()[0] == 3
+        assert conn.execute("SELECT count(*) FROM unit_zh_detail").fetchone()[0] == 1
+    captured = json.loads((stage / "capture-result.json").read_text(encoding="utf-8"))
+    assert captured["new_capture"] and not captured["fallback_used"]
+    assert not captured["details_refetched"] and not captured["bsdata_pulled"]
+    assert (stage / "fixture-list-call.txt").read_text() == "one list request"
+    cache = (stage / "trial/db_sources/blacklibrary/units.json").read_text(encoding="utf-8")
+    assert "must-be-sanitized" not in cache
+    trace = json.loads((stage / "capture-access-trace.json").read_text(encoding="utf-8"))
+    assert all(stage in Path(p).parents for p in trace["reads"] + trace["writes"])
+    assert not trace["denied_paths"]
+    assert all(stage / "trial" in Path(p).parents for p in trace["project_modules"].values())
+    freshness = json.loads((stage / "freshness-review.json").read_text(encoding="utf-8"))
+    assert freshness["new_capture"] and not freshness["body_certification"]
+    assert freshness["diff"]["changed"] == [["Core rules", "old.pdf", "new.pdf"]]
+    assert json.loads((stage / "mfm-binding.json").read_text())["new_capture"]
+    verify_outputs(stage)
+
+
+@pytest.mark.parametrize("failure", ["mfm-fetch", "mfm-parse", "list-fetch", "list-parse",
+                                     "downloads-fetch", "downloads-parse", "interrupt"])
+def test_required_fresh_capture_failure_never_reuses_cache_as_success(inputs, monkeypatch, failure):
+    root, cfg, raw, catalogue = inputs
+    cfg.offline = False
+    before = inventory(root)
+    fake_capture(inputs, monkeypatch, failure=failure)
+    stage = root / "db_sources/staged-update-owned/fresh-failed"
+    with pytest.raises(RuntimeError, match="Private source capture failed"):
+        run_staged_update(cfg, project_root=root, stage_dir=stage)
+    assert_outside_stage_unchanged(root, stage, before)
+    status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
+    assert status["status"] == "failed_incomplete" and status["original_inputs_preserved"]
+    assert not status["pipeline_run"] and not status["publication"]
+    assert not (stage / "pipeline-result.json").exists()
+    assert (stage / "trial/db/wh40k.sqlite").read_bytes() == cfg.db.read_bytes()
+    verify_outputs(stage)
+
+
+@pytest.mark.parametrize("escape", ["read", "write"])
+def test_capture_child_rejects_active_input_access(inputs, monkeypatch, escape):
+    root, cfg, *_ = inputs
+    cfg.offline = False
+    before = inventory(root)
+    fake_capture(inputs, monkeypatch, escape=escape)
+    stage = root / "db_sources/staged-update-owned/capture-escape"
+    with pytest.raises(RuntimeError, match="Private source capture failed"):
+        run_staged_update(cfg, project_root=root, stage_dir=stage)
+    assert_outside_stage_unchanged(root, stage, before)
+    verify_outputs(stage)
+
+
+@pytest.mark.parametrize("interruption", [False, True])
+def test_fresh_finalization_or_parent_interruption_preserves_and_reaps(inputs, monkeypatch, interruption):
+    from db_compile import staged_update as module
+    root, cfg, *_ = inputs
+    cfg.offline = False
+    before = inventory(root)
+    fake_capture(inputs, monkeypatch)
+    processes = []
+    if interruption:
+        wait = module.subprocess.Popen.wait
+        def interrupt(process, *args, **kwargs):
+            if not processes:
+                processes.append(process)
+                raise KeyboardInterrupt()
+            return wait(process, *args, **kwargs)
+        monkeypatch.setattr(module.subprocess.Popen, "wait", interrupt)
+    else:
+        original = module._write_json
+        def reject(path, payload):
+            if payload.get("status") == "complete_pending_review":
+                raise OSError("report failed")
+            return original(path, payload)
+        monkeypatch.setattr(module, "_write_json", reject)
+    stage = root / "db_sources/staged-update-owned/fresh-lifecycle"
+    with pytest.raises(KeyboardInterrupt if interruption else OSError):
+        run_staged_update(cfg, project_root=root, stage_dir=stage)
+    assert not processes or processes[0].poll() is not None
+    assert_outside_stage_unchanged(root, stage, before)
+    assert json.loads((stage / "run-status.json").read_text(encoding="utf-8"))["status"] == "failed_incomplete"
+    verify_outputs(stage)
+
+
+def test_native_parent_kill_remains_failed_incomplete_without_finally(inputs):
+    root, cfg, *_ = inputs
+    before = inventory(root)
+    stage = root / "db_sources/staged-update-owned/killed-cli"
+    # Pause after actual input pinning, before starting any worker. The real
+    # native process kill cannot be caught by the parent and runs no finally.
+    bootstrap = '''
+import sys, time
+from pathlib import Path
+from db_compile import staged_update as module
+from db_compile.__main__ import main
+original = module._write_json
+def pause(path, payload):
+    original(path, payload)
+    if payload.get('phase') == 'running_offline_authority_trial':
+        (path.parent / 'parent-paused.txt').write_text('before worker')
+        time.sleep(90)
+module._write_json = pause
+sys.argv = ['db_compile', 'update', '--stage-only', *sys.argv[1:]]
+main()
+'''
+    env = dict(os.environ, PYTHONPATH=str(CODE), PYTHONDONTWRITEBYTECODE="1")
+    process = subprocess.Popen([sys.executable, "-B", "-X", "utf8", "-c", bootstrap,
+                                *arguments(inputs, stage)], cwd=root, env=env,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 60
+        while not (stage / "parent-paused.txt").exists() and time.monotonic() < deadline:
+            assert process.poll() is None
+            time.sleep(0.05)
+        assert (stage / "parent-paused.txt").exists()
+        process.kill()
+        process.wait(timeout=20)
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=20)
+    assert process.returncode != 0
+    assert_outside_stage_unchanged(root, stage, before)
+    status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
+    assert status["status"] == "failed_incomplete" and not status["output_manifest_complete"]
+    assert not (stage / "authority-worker.py").exists()
+    inputs = json.loads((stage / "input-manifest.json").read_text(encoding="utf-8"))
+    expected = {r["path"] for r in inputs["files"]}
+    assert {p.relative_to(stage / "baseline").as_posix()
+            for p in (stage / "baseline").rglob("*") if p.is_file()} == expected
+    for row in inputs["files"]:
+        assert (stage / "baseline" / row["path"]).read_bytes() == Path(row["source"]).read_bytes()
