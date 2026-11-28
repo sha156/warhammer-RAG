@@ -26,7 +26,10 @@ and will overwrite the database again.
 | R7e | Diagnose Core-Rules retrieval miss (07b); fix before R8 if branch-caused | R7 | R7b–R7d | default (strongest decides) | M | branch-caused part fixed 2026-11-28 (`7e36c54e2`, rules floor checks its own top hits); remainder → F10 |
 | R7f | Rebuild API image, re-run the 11 chats + Playwright + error checks, re-judge | R7a–R7e | — | strongest judges | M | done; judged in `R7/R7f/VERDICTS-R7f.md` → R7g |
 | R7g | Card abilities, caveat dedup, bilingual tables, Captain identity / partial titles (R7f defects) | R7f | — | strongest judges | M | done 2026-11-28 (`0617c291b`, full native 5,705/0/0/0); live replay 10/11, 07b still FAIL (retrieval, not branch-caused) → F10. Public server redeployed at `0617c291b` (`server-redeploy-0617c291b/`) |
-| R8 | 115-question benchmark | R6 | R7 | default (strongest triages) | M | todo |
+| R8 | 115-question benchmark | R6 | R7 | default (strongest triages) | M | run 2026-11-28 on v3.7: 83 ✅ / 16 ⚠️ / 16 ❌ = 72.2; every ❌ triaged (`R8/triage/REPORT.md`: 17 contract caps, 10 name/retirement, 3 DB, 2 variance) → R8a–R8c |
+| R8a | Drop 「官方仍合法的」 from `_NEXT_STEP_CONTRACT`; answers from codex-base/dated sources name the dated source and say the full current Codex wasn't checked (#11–20, #75–80, #113) | R8 | R8b | strongest reviews | S | todo |
+| R8b | Resolver indexes normalised `units.name_zh` as exact (conflicts → None); prefer the active row among same-name duplicates (#107, #108; #24/#33 → honest ambiguity). Code only, DB stays `f6f90165` | R8 | R8a | strongest reviews | S | todo (audit vs R7g 17,370-query set: 0 wrong exact ids) |
+| R8c | Paid v3.7 re-run after R8a/R8b, per-question comparison with the 2026-11-28 run | R8a, R8b | — | strongest triages | S | todo |
 | R9 | Release: PR text, merge, handoff notes | R7, R8 | — | default | M | todo |
 | F1 | Finish the authority rebuild | R9 | F5-prep, F6, F7 | strongest | XL | todo |
 | F2 | Staged update + safe weekly job | R9 (F2.1–F2.3); F1 (rest) | F1 (F2.1–F2.3 only) | strongest | L | todo |
@@ -39,6 +42,10 @@ and will overwrite the database again.
 | F9 | Card/chat abilities keep English rows; stop counting the faction heading (Captain, R7 chat 06) | R9 | F1–F7 | default | M | todo (scope: `R7/F9-scope/REPORT.md`) |
 | F10 | 07b Core-Rules coverage: section-aware retrieval (§05.04 with p.16–17), passage-aware packing instead of the 2,600/1,200 character cut, keep retrieved evidence when the step budget ends instead of `_fallback` replacing it | R9 | F1–F9 | strongest | M | todo (diagnosis: `R7/R7g/07b-diagnosis/REPORT.md`) |
 | F11 | Tighten the `get_entity` unique-title-substring fallback: 49 newly surfaced wrong pages (e.g. `Blast` → Kustom Boosta-blasta, `增援` → 撤退并增援); try Latin word boundaries, query/title length ratio ≈0.5, skip keyword names; keep the multiple-title hint through the near-miss return | R9 | F1–F10 | default | S | todo (evidence: `R7/R7g/blast-radius/rerun-unique-substring/`) |
+| F12 | Restore identity-only aliases for retired spellings that still name live units (XV107, 冷星战斗服指挥官, 幻影泰坦, 警戒者小队, 坦克指挥官 → ambiguous), clean `name_zh` suffixes such as （疑似删除）, re-pin the DB (R8 #4, #44, #52, #63, #111) | R9 | F1 | strongest | M | todo (`R8/triage/REPORT.md`) |
+| F13 | DB corrections: Berzerkers T5 (World Eaters FP v1.3), #114/#115 point values vs the Sep 14 MFM | F3 | — | strongest | S | todo (known v3.7 README divergences) |
+| F14 | Weapon-name lookup from DB weapon rows (R8 #3, 高能融合炮) | R9 | F12 | default | M | todo |
+| F15 | Keep earlier tool findings when the loop falls back to PDF search (R8 #119) | R9 | F10 | strongest | S | todo |
 
 Model tiers: **strongest** = Opus-class (or Codex's top tier) for design, review and
 judgement; **default** = Sonnet-class for mechanical work. Sizes: S < 1 h,
