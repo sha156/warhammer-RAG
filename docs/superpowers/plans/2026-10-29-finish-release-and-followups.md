@@ -31,7 +31,7 @@ and will overwrite the database again.
 | R8b | Resolver indexes normalised `units.name_zh` as exact (conflicts → None); prefer the active row among same-name duplicates (#107, #108; #24/#33 → honest ambiguity). Code only, DB stays `f6f90165` | R8 | R8a | strongest reviews | S | done `8e01e3d08` (audit vs R7bcd 8,392 + R7g 17,370 sets: 0 wrong exact ids, only change = Hellflayer 000004101 → 000001144; full native 5,723 / 0 / 0 / 0, `R8/R8ab/full.xml`) |
 | R8c | Paid v3.7 re-run after R8a/R8b, per-question comparison with the 2026-11-28 run | R8a, R8b | — | strongest triages | S | done 2026-11-28 at `7de9fcc05`: 89 ✅ / 15 ⚠️ / 11 ❌ = 77.4 (from 72.2), degraded 32 → 32; up 8 (#14–17, #80, #107, #108, #119), down 2 (#10 judge variance on the same answer, #41 volatile), 0 regressions from R8a/R8b; coverage 6 qualified / 15 missing / 0 rejected (corrected 2026-11-28, see `R8/R8c/coverage-reconciliation.txt`) → F16 (`R8/R8c/REPORT.md`) |
 | R9 | Release: PR text, merge, handoff notes | R7, R8 | — | default | M | done 2026-11-28: CI skip fix `820951454` (hosted 5,101 passed / 586 skipped), release notes as PR body, PR #75 merged as a merge commit; CLAUDE.md status, devlog, error-notes, learn-notes and memory updated |
-| F1 | Finish the authority rebuild | R9 | F5-prep, F6, F7 | strongest | XL | todo |
+| F1 | Finish the authority rebuild | R9 | F5-prep, F6, F7 | strongest | XL | implemented; copied acceptance passed; full native gate not met (5,941 passed / 3 failed before follow-up fixes); coordinator rerun and review pending |
 | F2 | Staged update + safe weekly job | R9 (F2.1–F2.3); F1 (rest) | F1 (F2.1–F2.3 only) | strongest | L | F2.1–F2.3 implemented on `feat/f2-staged-update`; F2.4–F2.6 wait for F1 |
 | F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | todo |
 | F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | todo |
@@ -744,50 +744,49 @@ or an accepted, documented limit. Commit the result files.
 - **Location:** worktree `release-native-build-recovery/RAG`, branch
   `codex/release-authority-rebuild`.
 
-**Context**
+**Implementation and acceptance**
 
-- **Committed** (3 commits): body witnesses and retained metadata freeze (83 tests).
-- **Uncommitted, untested and unwired** (about 570 lines):
-  - `db_compile/authority_rebuild.py`, the outer private build → restore → verify →
-    adopt → `os.replace` boundary;
-  - in `db_compile/retained_metadata.py`: `capture_localized_witnesses`,
-    `planned_source_rows`, `verify_source_rows`, `restore_retained_metadata`;
-  - `UpdateConfig.source_reconcile_bootstrap_manifest` in `db_compile/update.py`.
-- The worker's remaining list is at the end of
-  `docs/superpowers/reports/2026-10-05-atomic-authority-rebuild-acceptance.md` on that
-  branch.
+1. `9a146078a` preserves the three Oct 5 edits byte for byte against
+   `db_sources/release-check-20260930/host/stop-20261005/authority-rebuild/`.
+2. `ac2cc9861` and `8fd72b29a` merge `origin/main` through `a9836e4b3`, including
+   the staged-update release.
+3. `298b9e6b2` uses chapter-aware MFM verification, checks localization bindings
+   once per capture even with an empty registry, shares all five schema definitions,
+   and uses the same bounded Windows replace retry as the Black Library snapshot.
+   The existing reviewed `Invader ATV` context gap is reported and stays non-current.
+4. `6091fa8b7` adds the atomic restored `build` path, including
+   `python -m db_compile build --authority-plan <plan.json>`. It checks ledger,
+   source, capture, markers, historical receipts and localization, restores raw
+   metadata in the caller's transaction, and applies reviewed coverage deltas.
+   The pinned September 14 bootstrap establishes the checkpoint for the ordered
+   September 30 envelope. Four identical DSL-derived edits use their verified
+   canonical detachment guards. Three stale DSL effect projections clear when the
+   reviewed detachment text changes.
+5. Copied actual-asset evidence is under `D:/Project/f-scratch/f1/evidence/`.
+   `chronology-proof.json` confirms Sentinel Powerlifter starts without FRAME or
+   history, gains FRAME at September 14, then loses FRAME with both checkpoints
+   intact. `final-B/proof.json`, `pinned-A/proof.json` and
+   `final-source-only/proof.json` show exact frozen retained metadata and 3,635 equal
+   ledger rows each. `retained-B-to-A/proof.json` also matches the exact frozen A
+   metadata when the retained prior is B. `pinned-A-cli.log` records the explicit
+   CLI run with all 38 source artifacts pinned. `delta-exact-proof.json` confirms
+   the two declarations reproduce the same metadata from an absent registry.
+   `controls/proof.json`
+   records unchanged destination bytes after late verification, cancellation after
+   history insertion, close failure and a real Win32 replace denial.
+6. `focused.xml` records 343 passed with zero failures, errors or skips. The one
+   full native attempt, `full.xml` at `6091fa8b7`, records 5,941 passed, 3 failed,
+   0 errors and 0 skips. `9c31843c5` fixes the remaining legacy test-helper import;
+   the staged capture fix pins the shared `file_publish.py` dependency in its
+   private input closure. All three failed nodes pass in
+   `full-failed-rechecks.xml` (3 passed, 0 failures/errors/skips); this is not a
+   new full run. The full native gate, independent review and PR publication are
+   pending with the coordinator.
 
-**Tasks**
-
-1. Preserve the work first. Compare the uncommitted files with the recovery copies in
-   `stop-20261005/`, then commit them as-is (`wip: preserve Oct 5 authority-rebuild edits`).
-2. Bring the branch up to date:
-   - Decision D = merge: `git merge main`;
-   - squash: `git rebase --onto main $(git merge-base HEAD codex/review-answer-provenance)`.
-3. Fix the Oct 29 review findings:
-   - `_verify_final` (`authority_rebuild.py:216`) must reuse `mfm._canonical_rows` and
-     fail on `db_context_diffs` and `context_unmatched`; today it uses the old name
-     matcher and checks only diffs, missing, extra and unparsed;
-   - `capture_localized_witnesses` (`retained_metadata.py:484`) must validate bindings
-     once, including when zero records are declared, and stop re-hashing five files
-     per record;
-   - `_RECOVERY_DDL` (`retained_metadata.py:528`) should import the five schemas from
-     `source_reconcile.py` and `source_coverage.py` instead of copying them;
-   - publication (`authority_rebuild.py:341`) should use a bounded Windows replace
-     retry: extract the helper from `scripts/fetch_blacklibrary_snapshot.py` into a
-     shared module and reuse it in both places.
-4. Finish the remaining contract:
-   - ledger, source, capture, current-marker, historical-receipt and localization
-     witnesses;
-   - caller-owned transactional source/coverage recovery and declaration deltas;
-   - hash-pinned old390 bootstrap and the ordered-envelope integration;
-   - a BUILD-only CLI route, e.g. `python -m db_compile build --authority-plan <plan.json>`.
-5. Write tests for every new function, plus copied actual-asset acceptance:
-   - fresh CSV A → Sept 14 B → anchored A;
-   - B, A and source-only restoration reproduce the frozen retained metadata exactly;
-   - late failure, cancellation, close and replace controls leave the destination
-     byte-identical.
-6. Run the full native suite, get an independent review, and open a PR.
+The live database SHA-256 is
+`f6f901656e4fe70b2b94f965a1ea0e2ad79e8dfad5bd9867971533ffaae4ffe1`.
+The copied coverage evidence certifies source-only prices. Positive evidence for
+canonical full-body declarations remains pending a separately reviewed bundle.
 
 **Exit:** merged to `main` with tests and review evidence.
 
