@@ -7,12 +7,12 @@
 """
 from __future__ import annotations
 
-from agent.answer_notes import clean_answer, distinct_notes, qualify_answer
-
 import json
+import logging
 import re
 from typing import Any, Callable, Dict, List, Optional, Protocol
 
+from agent.answer_notes import clean_answer, distinct_notes, qualify_answer, qualify_sections
 from agent.loop import AgentLoop, AgentResult, _evidence_qualifiers, _evidence_unit_rows
 from web_api.contract import (
     Answer, CalcStep, Cite, Cta, Sensitivity, TraceStep, Verdict,
@@ -20,6 +20,8 @@ from web_api.contract import (
 from web_api.entity_card import build_entity_card
 from web_api.richtext import to_richtext
 from web_api.trace import TraceRecorder
+
+_log = logging.getLogger(__name__)
 
 
 class StructuringLLM(Protocol):
@@ -143,7 +145,7 @@ def _fallback_verdict(prose: str) -> Verdict:
 
 def _build_verdict(structured: Dict[str, Any], prose: str) -> Verdict:
     v = structured.get("verdict") if isinstance(structured, dict) else None
-    if not isinstance(v, dict) or not v.get("lede"):
+    if not isinstance(v, dict):
         return _fallback_verdict(prose)
     return Verdict(
         label=str(v.get("label") or "参谋回复"),
@@ -250,6 +252,11 @@ def _missing_table_labels(prose: str, structured: Dict[str, Any]) -> List[str]:
     for raw_label, label in labels:
         raw_name = re.split(r"[（(]", raw_label, maxsplit=1)[0]
         candidates: List[str] = []
+        # A bilingual label can be laid out using either language. A version,
+        # equipment or composition parenthetical is still part of its identity.
+        bilingual = re.fullmatch(r"(.+?)\s*[（(]([A-Za-z][A-Za-z ’'\-]+)[）)]", raw_label)
+        if bilingual and re.search(r"[㐀-鿿]", bilingual[1]):
+            candidates.extend(normalized(part) for part in bilingual.groups())
         dotted = re.split(r"[·•・]", raw_name)
         if len(dotted) > 1:
             short = normalized(dotted[-1])
@@ -369,29 +376,33 @@ def format_answer(
     prose = qualify_answer(agent_result.answer, qualifications)
     structured: Dict[str, Any] = {}
     if structurer is not None:
+        stage = "evidence"
         try:
             evidence = _evidence_digest(recorder)
+            stage = "provider"
             structured = structurer.structure(
                 question, prose, evidence,
                 [c.model_dump() for c in cites],
             ) or {}
+            stage = "layout"
             _validate_layout(structured)
+            stage = "qualification"
             # Source qualifications are deterministic metadata, not an LLM
             # verbatim-copy exam. Keep valid layout and restore each whole note
             # once in the visible body. Invalid layout/facts still fail below.
-            structured["verdict"]["lede"] = clean_answer(structured["verdict"]["lede"])
-            structured["calc"] = [clean_answer(item) for item in structured.get("calc", [])]
-            structured["followups"] = [clean_answer(item) for item in structured.get("followups", [])
-                                       if clean_answer(item)]
-            if structured.get("sensitivity"):
-                structured["sensitivity"]["text"] = clean_answer(structured["sensitivity"]["text"])
-            body = _structured_body(structured)
-            for note in qualifications:
-                if note not in body:
-                    structured["calc"].append(note)
-                    body += "\n" + note
+            verdict = structured["verdict"]
+            sensitivity = structured.get("sensitivity") or {}
+            fields = [verdict["lede"], *structured.get("calc", []), sensitivity.get("text", "")]
+            visible, missing = qualify_sections([clean_answer(field) for field in fields], qualifications)
+            verdict["lede"] = visible[0]
+            structured["calc"] = [part for part in visible[1:-1] if part] + missing
+            structured["followups"] = [part for item in structured.get("followups", [])
+                                       if (part := clean_answer(item))]
+            structured["sensitivity"] = {**sensitivity, "text": visible[-1]} if visible[-1] else None
+            stage = "table-labels"
             if _missing_table_labels(agent_result.answer, structured):
                 raise ValueError("Answer formatting omitted named table rows")
+            stage = "grounding"
             if _unsupported_grounding_claims(
                     question, agent_result.answer, evidence, _structured_body(structured)):
                 raise ValueError("Answer formatting added unsupported factual claims")
@@ -403,7 +414,8 @@ def format_answer(
                     if not _unsupported_grounding_claims(
                         question, agent_result.answer, evidence, str(item))
                 ]
-        except Exception:
+        except Exception as exc:
+            _log.warning("Answer formatting failed at %s (%s)", stage, type(exc).__name__)
             structured = {}
             degraded = True
             trace_warn = "回答排版失败，以下保留原始回复与已查证来源。"

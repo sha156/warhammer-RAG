@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import re
+import unicodedata
 from typing import Any, Iterable, List
 
 
@@ -54,20 +55,106 @@ def public_note(value: Any) -> str:
     return value.strip()
 
 
+def _note_key(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text).casefold()
+    text = re.sub(r"\[\d+\]|\*\*|[“”‘’「」『』\"'`。!?;:]", "", text)
+    # Decimal, time and interval punctuation can carry meaning in a qualifier.
+    text = re.sub(r"(?<!\d)[.,]|[.,](?!\d)", "", text)
+    return re.sub(r"(?<![a-z0-9])\s+|\s+(?![a-z0-9])", "", text).strip()
+
+
 def distinct_notes(notes: Iterable[str]) -> List[str]:
-    """Keep whole qualifications, once; a longer one subsumes its own suffix."""
-    values = list(dict.fromkeys(n for n in notes if n))
-    return [n for n in values if not any(n != other and n in other for other in values)]
+    """Keep the first spelling of each whole qualification and subsume suffixes."""
+    values: dict[str, str] = {}
+    for note in notes:
+        if note:
+            values.setdefault(_note_key(note), note)
+    return [note for key, note in values.items()
+            if not key or not any(key != other and key in other for other in values)]
 
 
 def clean_answer(text: str) -> str:
-    """Remove exact tool-instruction echoes without interpreting rule prose."""
+    """Remove tool-instruction echoes and duplicate paragraphs."""
     return "\n\n".join(distinct_notes(public_note(part).strip() for part in text.split("\n\n")))
 
 
-def qualify_answer(text: str, notes: Iterable[str]) -> str:
-    text = clean_answer(text)
+_CLAUSE_BREAK = re.compile(r"([。！？；，;]+|(?<!\d),(?!\d)|\.(?=\s|$)|\n+)")
+
+
+def _clause_key(text: str) -> str:
+    key = _note_key(text)
+    key = re.sub(r"^(?:来源边界|来源范围|数据边界|注意|注|但)", "", key)
+    if key in {"是第三方历史资料", "这是第三方历史资料", "属于第三方历史资料"}:
+        return "第三方历史资料"
+    if key in {"点数同步只证明mfm口径", "mfm溯源只证明点数同步"}:
+        return "mfm仅证明点数同步"
+    if re.fullmatch(r"兵牌属性[和与]技能来自(?:既有)?结构库", key):
+        return "兵牌属性和技能来自结构库"
+    if re.fullmatch(r"(?:技能文本)?(?:尚)?未逐字段(?:复核(?:全部)?最新(?:补丁|faction ?pack补丁)|"
+                    r"对照最新faction ?pack复核)", key):
+        return "未逐字段复核最新补丁"
+    return key
+
+
+def _complete_note_span(parts: List[str], key: str) -> range:
+    """Find which clauses form the intact note inside a longer paragraph."""
+    normalized = [_note_key(part) for part in parts[::2]]
+    for start, first in enumerate(normalized):
+        if not first or not key.startswith(first):
+            continue
+        value = ""
+        for end in range(start, len(normalized)):
+            value = _note_key("".join(parts[2 * start:2 * end + 1]))
+            if value == key:
+                return range(start, end + 1)
+            if not key.startswith(value):
+                break
+    # Preserve intact notes embedded in emergency facts with a subject prefix.
+    return range(len(normalized))
+
+
+def qualify_sections(sections: List[str], notes: Iterable[str]) -> tuple[List[str], List[str]]:
+    """Keep a complete note once across visible sections and retain unique clauses."""
+    paragraphs = [section.split("\n\n") for section in sections]
+    slots = {(i, j): _note_key(part) for i, section in enumerate(paragraphs)
+             for j, part in enumerate(section)}
+    protected: dict[tuple[int, int], set[int]] = {}
+    duplicate_keys: set[str] = set()
+    missing = []
     for note in distinct_notes(notes):
-        if note not in text:
-            text += ("\n\n" if text else "") + note
-    return text
+        key = _note_key(note)
+        if not key:
+            continue
+        note_clauses = [_clause_key(part) for part in _CLAUSE_BREAK.split(note)[::2]]
+        duplicate_keys.update(note_clauses)
+        # Structurers sometimes remove punctuation while merging adjacent
+        # qualifications. Treat those merged spans as the same clauses.
+        for width in range(2, min(5, len(note_clauses) + 1)):
+            duplicate_keys.update("".join(note_clauses[i:i + width])
+                                  for i in range(len(note_clauses) - width + 1))
+        keep = next((slot for slot, text in slots.items() if text == key), None)
+        if keep is None:
+            keep = next((slot for slot, text in slots.items() if key in text), None)
+        if keep is None:
+            missing.append(note)
+        else:
+            i, j = keep
+            segments = _CLAUSE_BREAK.split(paragraphs[i][j])
+            protected.setdefault(keep, set()).update(_complete_note_span(segments, key))
+
+    duplicate_keys.discard("")
+    for (i, j) in slots:
+        segments = _CLAUSE_BREAK.split(paragraphs[i][j])
+        keep = protected.get((i, j), set())
+        parts = [segments[k] + (segments[k + 1] if k + 1 < len(segments) else "")
+                 for k in range(0, len(segments), 2)
+                 if k // 2 in keep or _clause_key(segments[k]) not in duplicate_keys]
+        if len(parts) != (len(segments) + 1) // 2:
+            text = "".join(parts).strip()
+            paragraphs[i][j] = re.sub(r"[，；]+$", "。", text)
+    return ["\n\n".join(part for part in section if part) for section in paragraphs], missing
+
+
+def qualify_answer(text: str, notes: Iterable[str]) -> str:
+    sections, missing = qualify_sections([clean_answer(text)], notes)
+    return "\n\n".join(part for part in [*sections, *missing] if part)

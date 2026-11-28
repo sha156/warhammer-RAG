@@ -17,7 +17,8 @@ from typing import Any, Callable, Dict, List, Optional
 from db_compile.calc_points import calc_points as _calc_points_impl
 from db_compile.entity_resolver import EntityResolver, load_unit_aliases
 from wiki_engine.models import WikiPage, slugify
-from wiki_engine.operations.query_op import find_entity, find_entity_by_id, load_index
+from wiki_engine.operations.query_op import (
+    find_entity, find_entity_by_id, find_title_substring_entries, load_entry_page, load_index)
 
 _log = logging.getLogger(__name__)
 
@@ -315,7 +316,7 @@ def get_entity(
     if archived:
         return {**_historical_result(archived), "page": None, "resolved_via": None}
     index = load_index(wiki_root)
-    page = find_entity(name_or_id, index, wiki_root)
+    page = find_entity(name_or_id, index, wiki_root, exact=True)
     if page is not None:
         return _entity_page_result(page, None, path)
 
@@ -327,7 +328,7 @@ def get_entity(
 
     alias_target = load_unit_aliases(app_path).get(name_or_id)
     if alias_target:
-        page = find_entity(alias_target, index, wiki_root)
+        page = find_entity(alias_target, index, wiki_root, exact=True)
         if page is not None:
             return _entity_page_result(page, {"alias_target": alias_target}, path)
 
@@ -340,7 +341,7 @@ def get_entity(
         if page is None and same_name["confidence"] != "ambiguous":
             # Older hand-authored pages use slug IDs. Keep their unique-name
             # lookup, but never replace a numeric canonical ID with another.
-            legacy = find_entity(resolved["name_en"], index, wiki_root)
+            legacy = find_entity(resolved["name_en"], index, wiki_root, exact=True)
             if (legacy is not None and not str(legacy.fm.id).isdigit()
                     and (legacy.fm.name_en or "").casefold() == resolved["name_en"].casefold()):
                 page = legacy
@@ -360,6 +361,26 @@ def get_entity(
             return out
 
     note = "未找到实体页（可能未编译或译名未收录）"
+    title_hits = []
+    if not resolved.get("name_en") and resolved["confidence"] != "ambiguous" \
+            and len(name_or_id.strip()) >= 2:
+        # Partial titles (stratagems, enhancements, detachments, rule pages and
+        # suffix-qualified units) have no other get_entity route. Accept one
+        # only when it is the sole containing title, and declare the guess;
+        # several containing titles are reported, never picked from.
+        title_hits = find_title_substring_entries(name_or_id, index)
+        if len(title_hits) == 1:
+            page = load_entry_page(title_hits[0], wiki_root)
+            if page is not None:
+                out = _entity_page_result(
+                    page, {"match": "unique_title_substring", "query": name_or_id}, path)
+                out["note"] = out.get("note", "") + _FUZZY_DECLARE_NOTE + "（本页实际是「{}」）".format(
+                    title_hits[0].title_zh or title_hits[0].title_en)
+                return out
+    if len(title_hits) > 1:
+        titles = [e.title_zh or e.title_en for e in title_hits[:8]]
+        note += "。标题包含该名称的页面有 {} 个（如：{}），请用完整名称重查。".format(
+            len(title_hits), "、".join(titles))
     if resolved.get("suggestions") and not resolved["candidates"]:
         # 名字压根没解析到、只有几个「长得像」的——这条路径此前会被 _EMPTY_CHECKS 判空
         # 后直接降级经典链，模型看不到任何「库里没有这个名字」的信号，只能对着检索片段
@@ -746,9 +767,12 @@ def get_datasheet(
     分层评测证明数值/属性题在 PDF 里检索会被译名/拍扁坑；此工具直接查 L3 结构库拿干净真值，
     是数值类问题的首选路径。英文为权威真值，中文名可缺。查不到诚实报缺，绝不编造。
     """
+    import sqlite3
+    from contextlib import closing
     from dataclasses import asdict
 
-    from db_compile.datasheet import AmbiguousUnitName, find_datasheet
+    from db_compile.ability_localization import localized_ability_name, matched_ability_entries
+    from db_compile.datasheet import AmbiguousUnitName, find_datasheet, load_abilities
 
     db_path = db_path or DB_PATH
     if not Path(db_path).exists():
@@ -808,7 +832,10 @@ def get_datasheet(
                 "note": "库中未找到该名称与阵营的唯一匹配；未命中不等于单位不存在。"
                         "若有 candidates，请把候选串原样回填重查；也可改用未加限定的名字查候选。"}
 
-    out: Dict[str, Any] = {"found": True, "datasheet": asdict(ds)}
+    ability_index: List[dict] = []
+    # Keep the compact names at the wire head and the full official rows at the
+    # tail. Long weapon and translation tables can occupy the middle.
+    out: Dict[str, Any] = {"found": True, "ability_index": ability_index, "datasheet": asdict(ds)}
     sources = _official_point_sources(db_path, [ds.unit_id])
     if sources:
         out["official_sources"] = sources
@@ -855,6 +882,17 @@ def get_datasheet(
             out["note"] = (out.get("note", "")
                            + "黑图书馆中文层与官方源在部分属性上不一致，"
                              "数值以官方英文属性块(datasheet)为准。")
+    with closing(sqlite3.connect(str(db_path))) as conn:
+        abilities = load_abilities(conn, ds.unit_id)
+    localized = matched_ability_entries((zh or {}).get("能力"), abilities)
+    for ability in abilities:
+        name = ability["name_en"]
+        identity = {"name_en": name}
+        translation = ability.get("name_zh") or localized_ability_name(localized.get(name, {}))
+        if translation and translation.casefold() != name.casefold():
+            identity["name_zh"] = translation
+        ability_index.append(identity)
+    out["abilities"] = abilities
     return out
 
 
@@ -1441,7 +1479,7 @@ TOOL_SPECS: List[Dict[str, str]] = [
     {"name": "validate_roster", "description": "解析文本军表并用引擎验表；未识别行必须显式修正"},
     {"name": "critique_roster", "description": "解析文本军表、验表并模拟点评；需明确模型数和武器装配，未识别行须先修正"},
     {"name": "calc_points", "description": "精确算分"},
-    {"name": "get_datasheet", "description": "英文属性块查表：M/T/Sv/W + 武器 A/S/AP/D（数值题首选）"},
+    {"name": "get_datasheet", "description": "权威兵牌：能力名见 ability_index，效果见 abilities；也提供属性、武器及点数"},
     {"name": "archive_answer", "description": "把判定/结论存为 wiki 页（本迭代未接线）"},
     {"name": "rag_search", "description": "现有混合检索（兜底）"},
     {"name": "entity_resolver", "description": "中文名/英文名/社区俗名 → canonical id"},

@@ -333,3 +333,126 @@ def test_malformed_model_source_shape_keeps_verified_answer(sources):
         answer="Complete verified reply", intent="查", sources=sources), recorder)
     assert any(c.term == "Verified unit" for c in answer.cites)
     assert "Complete verified reply" in "".join(getattr(span, "s", "") for span in answer.verdict.lede)
+
+
+def test_normalized_note_is_displayed_once_across_body_and_sensitivity():
+    note = '本地缓存标注“已删除”。这是第三方历史资料。'
+    recorder = TraceRecorder({})
+    recorder.last_result['get_entity'] = {'source_scope': note}
+
+    class Layout:
+        def structure(self, *args):
+            return {
+                'verdict': {'lede': '这笔价格有独立记录。'},
+                'calc': [note],
+                'sensitivity': {'text': '本地缓存标注「已删除」。这是第三方历史资料。另有独立的版本限制。'},
+            }
+
+    answer = format_answer('价格？', AgentResult(answer='价格已查证。', intent='查'),
+                           recorder, Layout())
+    sensitivity = ''.join(span.s for span in answer.sensitivity.text if hasattr(span, 's'))
+    assert '已删除' not in sensitivity
+    assert '另有独立的版本限制' in sensitivity
+    assert len(answer.calc) == 1
+
+
+def test_mfm_scope_keeps_unique_prose_without_repeating_the_scope():
+    from agent.answer_notes import qualify_answer
+
+    note = ('MFM 溯源只证明点数同步。兵牌属性和技能来自既有结构库，'
+            '尚未逐字段复核全部最新补丁，不能据此认证全部现行规则。')
+    prose = ('100 分。\n\n来源边界：点数同步只证明 MFM 口径；兵牌属性与技能来自既有结构库，'
+             '未逐字段复核全部最新补丁，实战前建议对照最新 Faction Pack [1]。')
+    visible = qualify_answer(prose, [note])
+    assert '100 分' in visible and '建议对照最新 Faction Pack [1]' in visible
+    assert visible.count('既有结构库') == 1
+    assert visible.count('逐字段复核') == 1
+    assert '不能据此认证全部现行规则' in visible
+
+
+def test_normalized_tool_note_dedup_keeps_numeric_distinctions():
+    from agent.answer_notes import distinct_notes, qualify_answer
+
+    first = '缓存标注“已删除”。'
+    alternate = '缓存标注「已删除」！'
+    assert distinct_notes([first, alternate]) == [first]
+    assert qualify_answer(alternate, [first]) == alternate
+    prices = ['旧价 1.5 分。', '旧价 15 分。']
+    assert distinct_notes(prices) == prices
+
+
+def test_formatter_accepts_unique_local_language_table_labels():
+    prose = ('Points by faction:\n| Faction | Points |\n|---|---|\n'
+             '| 炎之军（Army of Flame） | 125 |\n| 冰之军（Army of Ice） | 105 |')
+
+    class Layout:
+        def structure(self, *args):
+            return {'verdict': {'lede': '炎之军 125 分。'}, 'calc': ['冰之军 105 分。']}
+
+    answer = format_answer('How much?', AgentResult(answer=prose, intent='查'),
+                           TraceRecorder({}), Layout())
+    assert not answer.degraded
+
+
+def test_formatter_does_not_use_shared_bilingual_label_to_cover_two_rows():
+    from web_api.formatter import _missing_table_labels
+
+    prose = ('| Faction | Points |\n|---|---|\n'
+             '| 炎之军（Army of Flame） | 125 |\n| 炎之军（Flame Legion） | 105 |')
+    missing = _missing_table_labels(prose, {'verdict': {'lede': '炎之军 125 分。'}})
+    assert len(missing) == 2
+
+
+def test_formatter_logs_failure_stage_without_provider_message(caplog):
+    class BrokenProvider:
+        def structure(self, *args):
+            raise TimeoutError('private provider detail')
+
+    answer = format_answer('Question', AgentResult(answer='Verified facts', intent='查'),
+                           TraceRecorder({}), BrokenProvider())
+    assert answer.degraded
+    assert 'provider' in caplog.text and 'TimeoutError' in caplog.text
+    assert 'private provider detail' not in caplog.text
+
+
+def test_note_dedup_removes_paraphrased_archive_clause_without_a_fragment():
+    from agent.answer_notes import qualify_answer
+
+    note = '本地缓存标注“已删除”。这是第三方历史资料，不是官方现行兵牌。'
+    prose = '查得旧点数。\n\n本地缓存标注「已删除」，属于第三方历史资料，不是官方现行兵牌。'
+    assert qualify_answer(prose, [note]) == '查得旧点数。\n\n' + note
+
+
+def test_note_dedup_removes_punctuationless_structurer_fragment():
+    from agent.answer_notes import qualify_answer
+
+    note = ('黑图书馆本地缓存的历史记录，原始名称明确标注“已删除”。这是第三方历史资料，'
+            '不是官方现行兵牌。')
+    prose = '完整正文。\n\n' + note
+    sensitivity = '黑图书馆本地缓存的历史记录原始名称明确标注「已删除」。'
+    visible = qualify_answer(prose + '\n\n' + sensitivity, [note])
+    assert visible == '完整正文。\n\n' + note
+
+
+def test_note_dedup_recognizes_source_scope_without_removing_distinct_citations():
+    from agent.answer_notes import qualify_answer
+
+    note = ('MFM 溯源只证明点数同步。兵牌属性和技能来自既有结构库，'
+            '尚未逐字段复核全部最新补丁，不能据此认证全部现行规则。')
+    prose = ('注意：兵牌属性与技能来自结构库，点数已与官方 MFM 同步 [1]，'
+             '但技能文本尚未逐字段对照最新 Faction Pack 复核；实战前请核对发布页 [2]。'
+             'MFM 溯源只证明点数同步，兵牌属性和技能来自既有结构库，'
+             '尚未逐字段复核全部最新补丁，不能据此认证全部现行规则。')
+    visible = qualify_answer(prose, [note])
+    assert visible.count('技能来自') == 1
+    assert visible.count('逐字段') == 1
+    assert '点数已与官方 MFM 同步 [1]' in visible
+    assert '实战前请核对发布页 [2]。' in visible
+
+
+def test_note_dedup_never_leaves_a_trailing_comma_after_removing_a_clause():
+    from agent.answer_notes import qualify_answer
+
+    note = '这是第三方历史资料。'
+    prose = '来源日期可核对 [1]，属于第三方历史资料。\n\n' + note
+    assert qualify_answer(prose, [note]) == '来源日期可核对 [1]。\n\n' + note

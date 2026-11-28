@@ -10,6 +10,7 @@ import html
 import re
 from typing import Any, Dict, List, Optional
 
+from db_compile.ability_localization import localized_ability_name, matched_ability_entries
 from web_api.contract import Ability, DamagedProfile, EntityCard, Stat, WeaponRow
 from web_api.keyword_refs import (KW_CLOSE, KW_OPEN, ability_spans, resolve_all,
                                   strip_markers)
@@ -116,28 +117,14 @@ def _split_tag(name: str):
     return None, name.strip()
 
 
-def _zh_abilities(zh: Optional[Dict[str, Any]]) -> List[Ability]:
-    """黑图中文层 abilities_json → Ability 列表（本地化，含阵营技能）。"""
-    if not zh:
-        return []
-    raw = zh.get("能力") or zh.get("abilities")
-    if not isinstance(raw, list):
-        return []
-    out: List[Ability] = []
-    for item in raw:
-        if isinstance(item, str):
-            tag, nm = _split_tag(item)
-            out.append(Ability(tag=tag, name=nm))
-        elif isinstance(item, dict):
-            nm = str(item.get("name") or item.get("标题") or item.get("title") or "")
-            if not nm:
-                continue
-            tag, nm2 = _split_tag(nm)
-            if item.get("source") == "official-db":
-                tag = tag or "官方英文"
-            out.append(_ability(tag, nm2, item.get("contentHtml"),
-                                _flatten_content(item.get("content"))))
-    return out
+def _zh_ability(item: Any) -> Optional[Ability]:
+    if not isinstance(item, dict) or not localized_ability_name(item):
+        return None
+    tag, name = _split_tag(localized_ability_name(item))
+    if item.get("source") == "official-db":
+        tag = tag or "官方英文"
+    ability = _ability(tag, name, item.get("contentHtml"), _flatten_content(item.get("content")))
+    return ability if ability.text else None
 
 
 def _flatten_content(content: Any) -> str:
@@ -171,15 +158,16 @@ def _eng_abilities(raw: Any) -> List[Ability]:
 
 
 def _abilities(zh: Optional[Dict[str, Any]], eng: Any) -> List[Ability]:
-    """能力列表：中文层若不比英文表少则用中文（本地化优先），否则用英文表（完整）。
-
-    英文 abilities 表覆盖 1709/1715 单位，是完整权威源；黑图中文层稀疏但已本地化。
-    以「谁更全」二选一，避免跨语言无法可靠去重造成的重复。"""
-    zh_abils = _zh_abilities(zh)
-    eng_abils = _eng_abilities(eng)
-    if zh_abils and len(zh_abils) >= len(eng_abils):
-        return zh_abils
-    return eng_abils
+    """Keep canonical ability order and use only identity-matched translations."""
+    zh = zh or {}
+    raw = zh.get("能力") or zh.get("abilities") or []
+    official = _eng_abilities(eng)
+    if not official:
+        if not isinstance(raw, list):
+            return []
+        return [ability for item in raw if (ability := _zh_ability(item))]
+    mapped = matched_ability_entries(raw, [item for item in eng if isinstance(item, dict)])
+    return [_zh_ability(mapped.get(ability.name)) or ability for ability in official]
 
 
 _STAT_LABELS = [("m", "M"), ("t", "T"), ("sv", "SV"), ("w", "W"), ("ld", "LD"), ("oc", "OC")]

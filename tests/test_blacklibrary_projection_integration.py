@@ -124,3 +124,46 @@ def test_population_scopes_same_named_factions_before_any_overwrite(tmp_path, re
             uid: faction for _, _, faction, uid, _ in specs[:4]}
         assert c.execute("SELECT COUNT(*) FROM units").fetchone()[0] == 9
     assert records == before
+
+
+def test_damaged_localized_list_cannot_hide_a_canonical_ability():
+    english = [
+        {'name_en': 'Command', 'name_zh': '作战指令', 'text': 'English command.'},
+        {'name_en': 'Shield', 'text': 'The bearer has 6 wounds.'},
+        {'name_en': 'Resolve', 'text': 'Use once per battle.'},
+    ]
+    chinese = {'能力': [
+        {'name': '作战指令', 'contentHtml': '<p>已匹配的中文效果。</p>'},
+        {'name': '护盾', 'canonical_name_en': 'Shield'},
+        {'name': '额外标题', 'contentHtml': '<p>没有对应的权威条目。</p>'},
+    ]}
+    assert [(a.name, a.text) for a in _abilities(chinese, english)] == [
+        ('作战指令', '已匹配的中文效果。'),
+        ('Shield', 'The bearer has 6 wounds.'),
+        ('Resolve', 'Use once per battle.'),
+    ]
+
+
+def test_datasheet_wire_keeps_all_reviewed_ability_identities(guilliman):
+    from agent.llm_client import _render_loop_message
+    from agent.tools import get_datasheet
+
+    db, source = guilliman
+    with sqlite3.connect(db) as c:
+        c.executescript('CREATE TABLE factions(id TEXT, name TEXT);'
+                        'CREATE TABLE datasheets(id TEXT, name TEXT, faction_id TEXT);'
+                        'ALTER TABLE models ADD COLUMN base TEXT;'
+                        'ALTER TABLE weapons ADD COLUMN id TEXT;')
+        c.executemany('INSERT INTO weapons VALUES (?,?,?,?,?,?,?,?,?,?,?)', [
+            (source['unit_id'], 'Profile ' + str(i), None, '24', '3', '2+', '7', '-2', '3', '[]', str(i))
+            for i in range(100)
+        ])
+    result = get_datasheet(source['unit_id'], db_path=db)
+    wire = _render_loop_message({'role': 'tool', 'name': 'get_datasheet', 'content': result})['content']
+    assert '中间省略' in wire
+    head = wire.split('中间省略', 1)[0]
+    assert all(row['name_en'] in head for row in source['english_abilities'])
+    assert '圣典权威' in head and '战争之主' in head
+    assert [row['name_en'] for row in result['abilities']] == [
+        row['name_en'] for row in source['english_abilities']]
+    assert 'Once per battle round' in result['abilities'][-1]['text']

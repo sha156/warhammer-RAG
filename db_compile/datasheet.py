@@ -132,6 +132,21 @@ def _parse_weapon_keywords(keywords_json: Optional[str]) -> List[str]:
     return []
 
 
+def load_abilities(conn: sqlite3.Connection, unit_id: str) -> List[dict]:
+    """Read canonical ability rows in source order with any mapped Chinese names."""
+    try:
+        rows = conn.execute(
+            "SELECT name_en, name_zh, text_zh FROM abilities WHERE owner_id = ? "
+            "ORDER BY rowid", (unit_id,),
+        ).fetchall()
+    except sqlite3.OperationalError as exc:
+        if "no such table: abilities" not in str(exc):
+            raise
+        return []
+    return [{"name_en": en or zh, "text": text or "", **({"name_zh": zh} if en and zh else {})}
+            for en, zh, text in rows if en or zh]
+
+
 def lookup_datasheet(db_path, unit_id: str) -> Optional[Datasheet]:
     """按 canonical unit_id 组装完整属性块；查不到返回 None（诚实报缺，不编造）。"""
     conn = sqlite3.connect(str(db_path))

@@ -57,8 +57,10 @@ def find_entity(
     name: str,
     index: List[WikiIndexEntry],
     wiki_root: Path,
+    *,
+    exact: bool = False,
 ) -> Optional[WikiPage]:
-    """按中文名/英文名/别名查找实体页。先精确匹配，再模糊。
+    """按中文名/英文名/别名查找实体页。可关闭标题子串匹配。
 
     返回 WikiPage 或 None。
     """
@@ -77,6 +79,9 @@ def find_entity(
                 text = page_path.read_text(encoding="utf-8")
                 return WikiPage.from_markdown(text)
 
+    if exact or not name_lower:
+        return None
+
     # 模糊匹配：在 title_zh, title_en 中搜索子串
     for entry in index:
         titles = [t for t in (entry.title_zh, entry.title_en) if t]
@@ -86,6 +91,34 @@ def find_entity(
                 text = page_path.read_text(encoding="utf-8")
                 return WikiPage.from_markdown(text)
 
+    return None
+
+
+def find_title_substring_entries(
+    name: str, index: List[WikiIndexEntry],
+) -> List[WikiIndexEntry]:
+    """Return every indexed page whose title contains ``name``.
+
+    Callers decide what a unique or multiple hit means; the first match is
+    never chosen silently (``Captain`` used to return Captain Tycho).
+    """
+    key = name.strip().casefold()
+    if not key:
+        return []
+    hits: List[WikiIndexEntry] = []
+    seen = set()
+    for entry in index:
+        titles = [t for t in (entry.title_zh, entry.title_en) if t]
+        if entry.path not in seen and any(key in t.casefold() for t in titles):
+            seen.add(entry.path)
+            hits.append(entry)
+    return hits
+
+
+def load_entry_page(entry: WikiIndexEntry, wiki_root: Path) -> Optional[WikiPage]:
+    for page_path in (wiki_root / entry.path, wiki_root / (entry.path + ".md")):
+        if page_path.exists():
+            return WikiPage.from_markdown(page_path.read_text(encoding="utf-8"))
     return None
 
 

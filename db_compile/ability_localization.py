@@ -26,6 +26,33 @@ def _digest(value: Any) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def localized_ability_name(entry: dict) -> str:
+    return str(entry.get("name") or entry.get("标题") or entry.get("title") or "").strip()
+
+
+def matched_ability_entries(chinese: Any, english: List[dict]) -> Dict[str, dict]:
+    """Find one-to-one Chinese entries by canonical identity or a mapped title."""
+    if not isinstance(chinese, list):
+        return {}
+    matches: Dict[str, List[dict]] = {}
+    for entry in chinese:
+        if not isinstance(entry, dict):
+            continue
+        canonical = entry.get("canonical_name_en")
+        key = str(canonical or localized_ability_name(entry)).strip().casefold()
+        if not key:
+            continue
+        names = []
+        for row in english:
+            name = str(row.get("name_en") or row.get("name") or "").strip()
+            alias = str(row.get("name_zh") or "").strip().casefold()
+            if name and (key == name.casefold() or (not canonical and key == alias)):
+                names.append(name)
+        if len(names) == 1:
+            matches.setdefault(names[0], []).append(entry)
+    return {name: entries[0] for name, entries in matches.items() if len(entries) == 1}
+
+
 def _normalise_english(abilities: List[dict]) -> List[Dict[str, str]]:
     """Discard database metadata, retaining the official names and bodies exactly."""
     return [{"name_en": str(item.get("name_en") or item.get("name") or ""),
