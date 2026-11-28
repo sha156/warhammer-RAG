@@ -138,8 +138,14 @@ def _archived_record(name: str, resolver: Optional[EntityResolver] = None,
 
 
 def _historical_result(record: Dict[str, Any]) -> Dict[str, Any]:
-    return {"found": True, "historical_record": record,
-            "source_scope": record["source_scope"], "note": record["source_scope"]}
+    result = {"found": True, "historical_record": record,
+              "source_scope": record["source_scope"], "note": record["source_scope"]}
+    if record.get("related_variants"):
+        result["related_variants"] = record["related_variants"]
+        result["model_note"] = (
+            "related_variants 是库内已查证的独立版本，请用其中 unit_id 重查比较；"
+            "不得把未查询过的版本说成不存在或未收录。")
+    return result
 
 
 def _source_price_result(name: str, db_path: Optional[Path],
@@ -156,6 +162,13 @@ def _source_price_result(name: str, db_path: Optional[Path],
         return None
     reserved = name.strip().startswith(("@mfm:", "@literal:"))
     archived = None
+    if not reserved and name.strip().endswith((")", "）")):
+        local = resolver or EntityResolver(db_path=Path(db_path))
+        resolve_qualified = getattr(local, "resolve_faction_qualified", lambda name: None)
+        qualified = resolve_qualified(name)
+        if qualified is not None and qualified.confidence == "exact":
+            # (AoI)/(AS) identify canonical cards, not MFM source slugs.
+            return None
     try:
         price = exact_unit(db_path, name)
         if price is None and not reserved:
@@ -174,6 +187,12 @@ def _source_price_result(name: str, db_path: Optional[Path],
         return None
     if price is None:
         return None
+    if not reserved:
+        archived = archived or _archived_record(name, resolver=resolver, db_path=db_path)
+        if archived:
+            from db_compile.source_archive import archive_price_identity_matches
+            if not archive_price_identity_matches(archived, price):
+                return None
     if price["ambiguous"] and not reserved:
         # SM codex units are reprinted on every chapter MFM page. A plain name
         # whose exact canonical identity matches exactly one candidate keeps the
@@ -256,8 +275,9 @@ def _entity_page_result(page: WikiPage, resolved_via: Any,
         # A merged card can cite a patch that only changes one keyword. Its
         # page-level source list is not provenance for every stat/ability.
         out["source_scope"] = (
-            "这张 wiki 兵牌由多个数据层合并；sources 是关联参考，不是逐字段出处。"
-            "其中的补丁页可能只改一个关键词，不能给整张兵牌的技能/属性背书。"
+            "这张兵牌由多个数据层合并，关联参考不是逐字段出处；补丁可能仅修改关键词，"
+            "不能为整张兵牌的属性或技能背书。未定位规则原文的字段仅据结构库兵牌。")
+        out["model_note"] = (
             "引用具体技能时，优先用 rag_search 实际取回的规则正文及页码；"
             "未定位原文的字段标注「结构库兵牌」，不要套用关联补丁的页码。")
     if page.fm.type == "unit" and db_path is not None and Path(db_path).exists():
@@ -328,9 +348,10 @@ def get_entity(
             out = _entity_page_result(page, resolved, path)
             if same_name["confidence"] == "ambiguous":
                 out["same_name_candidates"] = same_name["candidates"]
-                out["note"] = out.get("note", "") + ("本页阵营：" + page.fm.faction + "。同名单位还存在于其他阵营："
-                               + "、".join(same_name["candidates"])
-                               + "。按问题语境用含阵营的候选串重查，不要把本页当作所有阵营的规则。")
+                out["note"] = out.get("note", "") + (
+                    "本页阵营：" + page.fm.faction + "。同名单位的阵营候选："
+                    + "、".join(same_name["candidates"]) + "。这张兵牌的规则仅适用于所列阵营。")
+                out["model_note"] = "请按问题语境用含阵营的候选串重查。"
             # 模糊命中拿回来的实体页看上去与精确命中**完全一样**（found=True + 完整页），
             # 模型不声明，用户就看不出系统答的可能不是他问的那个单位。
             if resolved["confidence"] == "fuzzy":
@@ -539,7 +560,14 @@ def calc_points(
     unresolved: List[str] = []
     ambiguous_queries: List[str] = []
     for query, r in zip(unit_list, results):
-        if _selector_preflight(query):
+        canonical_qualified = None
+        if (isinstance(query, str) and query.strip().endswith((")", "）"))
+                and not query.strip().startswith(("@mfm:", "@literal:"))):
+            local = resolver or EntityResolver(db_path=Path(db_path))
+            resolve_qualified = getattr(local, "resolve_faction_qualified", lambda name: None)
+            canonical_qualified = resolve_qualified(query)
+        if _selector_preflight(query) and not (
+                canonical_qualified and canonical_qualified.confidence == "exact"):
             try:
                 selected = exact_unit(db_path, query)
             except PriceSelectorError as exc:
@@ -580,6 +608,9 @@ def calc_points(
                 official = exact_unit(db_path, archived["name_en"]) if archived["name_en"] else None
             except ValueError:  # Older databases may not have the complete ledger.
                 official = None
+            from db_compile.source_archive import archive_price_identity_matches
+            if official and not archive_price_identity_matches(archived, official):
+                official = None
             current = official or {"unit_id": None, "name_en": archived["name_en"],
                                    "points": None, "note": archived["source_scope"]}
             identity_note = (
@@ -595,7 +626,8 @@ def calc_points(
             continue
 
         try:
-            official = exact_unit(db_path, str(query))
+            official = (None if canonical_qualified and canonical_qualified.confidence == "exact"
+                        else exact_unit(db_path, str(query)))
         except ValueError:  # Databases built before the full ledger remain supported.
             official = None
         resolved = _resolve_for_points(str(query), resolver)
@@ -771,7 +803,10 @@ def get_datasheet(
         if near:
             return {"found": False, "datasheet": None, "reason": "near_miss_only",
                     "suggestions": list(near), "note": _RESOLVER_NEAR_MISS_NOTE}
-        return {"found": False, "datasheet": None, "note": "库中未找到该单位"}
+        return {"found": False, "datasheet": None,
+                "candidates": resolved.get("candidates", []),
+                "note": "库中未找到该名称与阵营的唯一匹配；未命中不等于单位不存在。"
+                        "若有 candidates，请把候选串原样回填重查；也可改用未加限定的名字查候选。"}
 
     out: Dict[str, Any] = {"found": True, "datasheet": asdict(ds)}
     sources = _official_point_sources(db_path, [ds.unit_id])
@@ -779,7 +814,8 @@ def get_datasheet(
         out["official_sources"] = sources
         out["source_scope"] = (
             "MFM 溯源只证明点数同步。兵牌属性和技能来自既有结构库，"
-            "尚未逐字段复核全部最新补丁；问当前规则效果时请同时检索最新 Faction Pack。")
+            "尚未逐字段复核全部最新补丁，不能据此认证全部现行规则。")
+        out["model_note"] = "问当前规则效果时请同时检索最新 Faction Pack。"
     # 上面的 AmbiguousUnitName 分支只覆盖**英文名**直查多命中；中文名走 entity_resolver，
     # 而中文索引是「中文名 → 单个 cid」的扁平表，四选一同样报 exact、悄悄落到其中一张
     # （基准 #118 的地狱兽）。这里按拿到的 unit_id 反查兄弟行，把漏掉的那半边歧义补报。

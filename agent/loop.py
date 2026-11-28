@@ -16,6 +16,7 @@ from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Optional, Protocol
 
 from agent.context import SessionContext
+from agent.answer_notes import clean_answer, distinct_notes, public_note, qualify_answer
 from agent.public_errors import (PublicActionError, PublicToolContractError,
                                  public_failure, public_tool_result)
 from agent.tools import PUBLIC_TOOL_ARGUMENTS, TOOL_SPECS, TOOLS
@@ -218,9 +219,9 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
             return
         # Never truncate scope notes: dropping the end can turn a preview or
         # historical fact into an apparently current, verified rule.
-        notes = [str(record[key]) for key in (
+        notes = distinct_notes(public_note(record[key]) for key in (
             "faction", "faction_zh", "source_note", "source_scope", "identity_scope", "note",
-        ) if record.get(key)]
+        ) if record.get(key))
         if notes:
             for i in range(start, len(facts)):
                 facts[i] += "（" + "；".join(notes) + "）"
@@ -399,13 +400,15 @@ def _evidence_qualifiers(result: Any) -> List[str]:
             containers.append((label + "（历史记录）", historical))
     notes = []
     for label, container in containers:
-        for key in ("source_note", "source_scope", "note", "identity_scope"):
-            value = container.get(key)
-            if value:
-                note = (label + "：" if label else "") + str(value)
-                if note not in notes:
-                    notes.append(note)
-    return notes
+        # Compare the actual note before adding its subject label. A repeated
+        # source_scope suffix must not become mandatory twice for this subject.
+        values = distinct_notes(public_note(container.get(key)) for key in (
+            "source_note", "source_scope", "note", "identity_scope"))
+        for rendered in values:
+            note = (label + "：" if label else "") + rendered
+            if note not in notes:
+                notes.append(note)
+    return distinct_notes(notes)
 
 
 def _evidence_sources(result: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -524,14 +527,11 @@ class AgentLoop:
         evidence_sources: List[Dict[str, Any]] = []
         evidence_qualifiers: List[str] = []
 
-        def qualify_answer(answer: str) -> str:
-            missing = [note for note in evidence_qualifiers if note not in answer]
-            if missing:
-                answer += "\n\n" + "\n\n".join(missing)
-            return answer
+        def qualify_prose(answer: str) -> str:
+            return qualify_answer(answer, evidence_qualifiers)
 
         def complete(answer: str, step: Dict[str, Any]) -> AgentResult:
-            answer = qualify_answer(answer)
+            answer = qualify_prose(answer)
             sources = list(evidence_sources)
             for source in step.get("sources", []):
                 if source not in sources:
@@ -544,7 +544,7 @@ class AgentLoop:
             if has_usable_evidence:
                 result = self._emergency_answer(intent, trace, evidence_facts, evidence_sources, reason)
                 # Facts have a readability bound; mandatory qualifications do not.
-                return replace(result, answer=qualify_answer(result.answer))
+                return replace(result, answer=qualify_prose(result.answer))
             return self._fallback(user_input, intent, trace, reason)
 
         for _ in range(self.max_steps):

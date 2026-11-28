@@ -297,6 +297,30 @@ def _calgar_composition_evidence(row: sqlite3.Row, raw: dict) -> Optional[str]:
     return None
 
 
+def archive_price_identity_matches(record: dict, price: dict) -> bool:
+    """Name equality alone cannot join a deleted card to a current price.
+
+    The retained Calgar composition is the only reviewed archive composition
+    projection today. Unknown composition/faction and mixed tiers fail closed.
+    """
+    from db_compile.mfm import is_base_tier
+
+    scope = record.get("identity_scope") or {}
+    if (price.get("ambiguous") or not isinstance(scope, dict)
+            or scope.get("evidence_kind") != "retained_source_unit_composition"
+            or _normalise(record.get("name_en", "")) != _normalise(price.get("name_en", ""))
+            or _normalise(record.get("faction_zh", "")) != "极限战士"
+            or price.get("faction_slug") != "space-marines"):
+        return False
+    counts = scope.get("model_counts") or {}
+    if counts != {"calgar": 1, "guard_models": 2} or not scope.get("composition_evidence"):
+        return False
+    rows = [r for r in price.get("official_prices", []) if is_base_tier(r.get("tier", ""))]
+    return bool(rows) and all(
+        re.fullmatch(r"3\s+models?", r.get("models", ""), re.I)
+        and r.get("section") == "ULTRAMARINES" for r in rows)
+
+
 def find_archived_unit(db_path, query: str) -> Optional[dict]:
     """Return one unambiguous historical source match, without fuzzy/sub-string guessing."""
     path = Path(db_path)
@@ -349,6 +373,16 @@ def find_archived_unit(db_path, query: str) -> Optional[dict]:
                     "的单位编成；它不是把安提洛库斯之铠版本混在一起的模糊缓存命中。"
                 ),
             }
+        unit_columns = {c[1] for c in conn.execute("PRAGMA table_info(units)")}
+        if _verified_calgar(row) and {"id", "name_en", "name_zh", "faction_id"} <= unit_columns:
+            # Exact verified related identity, not a fuzzy substitute for the
+            # requested historical card. No current-price certification implied.
+            result["related_variants"] = [
+                {"unit_id": uid, "name_en": en, "name_zh": zh}
+                for uid, en, zh in conn.execute(
+                    "SELECT id,name_en,name_zh FROM units WHERE faction_id='SM' "
+                    "AND name_en=? COLLATE NOCASE",
+                    ("Marneus Calgar in Armour of Antilochus",))]
         return result
     finally:
         conn.close()

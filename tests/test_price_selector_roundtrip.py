@@ -49,13 +49,13 @@ def db(tmp_path):
                                       "mfm": {"current": current}})))
 
         def row(name, cost, models="1 model", tier="YOUR UNIT COSTS"):
-            return {"kind": "unit", "section": "UNITS", "unit": name,
+            return {"kind": "unit", "section": "ULTRAMARINES" if name == "Marneus Calgar" else "UNITS", "unit": name,
                     "tier": tier, "models": models, "cost": cost}
 
         sm = [row("Shared Hero", 120), row("Shared Hero", 220, "2 models"),
               row("Kaius", 100), row("Kaius", 150, tier="YOUR 2ND UNIT COSTS"),
               row("Kaius", 10, "+ 1 Weapon", "YOUR WARGEAR COSTS"),
-              row("Marneus Calgar", 180), row("Marneus Calgar", 300, "2 models")]
+              row("Marneus Calgar", 180, "3 models"), row("Marneus Calgar", 300, "3 models", "YOUR 2ND UNIT COSTS")]
         for name in SPECIAL_NAMES:
             sm.extend([row(name, 110), row(name, 210, "2 models")])
         pages = {"space-marines": sm, "adeptus-custodes": [

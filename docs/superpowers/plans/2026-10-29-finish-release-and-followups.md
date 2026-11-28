@@ -17,8 +17,14 @@ and will overwrite the database again.
 | R3 | Merge native-regressions + context-points | R1, R2 | — | default | M | done 2026-11-03 |
 | R4 | Chinese-name recovery (Decision C) + ability-count expectation | R3 | — | default | M | done 2026-11-03 (C declined path) |
 | R5 | Publish reviewed Chinese projection + regenerate wiki | R4 | — | default | M | done |
-| R6 | Full verification, push, CI green | R5 | — | default | M | todo |
-| R7 | Docker images, browser suite, live chat checks | R6 | R8 | default (strongest judges answers) | L | todo |
+| R6 | Full verification, push, CI green | R5 | — | default | M | done |
+| R7 | Docker images, browser suite, live chat checks | R6 | R8 | default (strongest judges answers) | L | judged FAIL 2026-11-05 → R7a–R7f |
+| R7a | Recover DeepSeek DSML tool-call markup (chats 04, 05) | R7 | R7b–R7e | strongest reviews | S | done 2026-11-06 (`b662e3bc7`) |
+| R7b | Answer presentation: formatter failure, raw dicts, duplicate/model-facing notes (01, 02, 06) | R7 | R7e | strongest | M | partial in tree, unreviewed (stopped 2026-11-07) |
+| R7c | Archived ordinary Calgar priced by name-only join; Antilochus "not found" (01) | R7 | R7e | strongest | M | partial in tree, unreviewed (stopped 2026-11-07) |
+| R7d | Faction-qualified re-query after ambiguity (Priest, 03) | R7 | R7e | strongest (with R7c) | S | partial in tree, unreviewed (stopped 2026-11-07) |
+| R7e | Diagnose Core-Rules retrieval miss (07b); fix before R8 if branch-caused | R7 | R7b–R7d | default (strongest decides) | M | diagnosed 2026-11-07 (`R7/R7e/REPORT.md`): pre-existing + narrow retirement regression; fix decision pending |
+| R7f | Rebuild API image, re-run the 11 chats + Playwright + error checks, re-judge | R7a–R7e | — | strongest judges | M | todo |
 | R8 | 115-question benchmark | R6 | R7 | default (strongest triages) | M | todo |
 | R9 | Release: PR text, merge, handoff notes | R7, R8 | — | default | M | todo |
 | F1 | Finish the authority rebuild | R9 | F5-prep, F6, F7 | strongest | XL | todo |
@@ -29,6 +35,7 @@ and will overwrite the database again.
 | F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | todo |
 | F7 | Docker restart durability | R7 | anything | default | S | todo |
 | F8 | Repo hygiene + CLAUDE.md trim | R9; F1, F2, F5 for their worktrees | — | default | M | todo |
+| F9 | Card/chat abilities keep English rows; stop counting the faction heading (Captain, R7 chat 06) | R9 | F1–F7 | default | M | todo (scope: `R7/F9-scope/REPORT.md`) |
 
 Model tiers: **strongest** = Opus-class (or Codex's top tier) for design, review and
 judgement; **default** = Sonnet-class for mechanical work. Sizes: S < 1 h,
@@ -960,6 +967,9 @@ Tasks:
 - 2026-11-03 — R0 archive renamed `drift-20261025` → `drift-20261101` and Data facts
   extended — the Nov 1 job ran before R0 and overwrote the Oct 25 DB; R1 also moves
   `fetch-6t362dci` (already copied into the archive) — Claude (Opus 5.5).
+- 2026-11-06 — inserted R7a–R7f and F9 — R7 live acceptance judged FAIL on 2026-11-05
+  (4 pass / 1 format-only / 6 fail, `R7/judge/VERDICTS.md`); the Nov 5 edit that should
+  have added these rows failed. R7a committed as `b662e3bc7` — Claude (Opus 5.5).
 
 ## Review log
 

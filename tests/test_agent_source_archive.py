@@ -117,10 +117,11 @@ def official_archive_db(archive_db):
     with closing(sqlite3.connect(str(db))) as conn, conn:
         conn.execute("""CREATE TABLE official_mfm_points(
             faction_slug TEXT, ordinal INTEGER, kind TEXT, unit_name TEXT,
-            models TEXT, tier TEXT, cost INTEGER, fetched_at TEXT, source_url TEXT)""")
+            models TEXT, tier TEXT, cost INTEGER, fetched_at TEXT, source_url TEXT, section TEXT)""")
         conn.execute("""INSERT INTO official_mfm_points VALUES(
-            'space-marines', 1, 'unit', 'Marneus Calgar', '1 model',
-            'YOUR UNIT COSTS', 250, 'fixture', 'https://example.invalid/current-points')""")
+            'space-marines', 1, 'unit', 'Marneus Calgar', '3 models',
+            'YOUR UNIT COSTS', 250, 'fixture', 'https://example.invalid/current-points',
+            'ULTRAMARINES')""")
     return db, resolver
 
 
@@ -150,8 +151,8 @@ def test_ambiguous_official_prices_are_not_replaced_with_historical_price(offici
     with closing(sqlite3.connect(str(db))) as conn, conn:
         conn.execute("""INSERT INTO official_mfm_points VALUES(
             'other-faction', 1, 'unit', 'Marneus Calgar', '1 model',
-            'YOUR UNIT COSTS', 260, 'fixture', 'https://example.invalid/other-points')""")
+            'YOUR UNIT COSTS', 260, 'fixture', 'https://example.invalid/other-points', 'UNITS')""")
     unit = tools.calc_points(["普通卡尔加"], db_path=db, resolver=resolver)["units"][0]
-    assert unit["points"] is None and unit["points_only"]
-    assert {r["cost"] for r in unit["official_prices"]} == {250, 260}
+    assert unit["points"] is None and not unit.get("points_only")
+    assert not unit.get("official_prices")  # No unique current identity was proven.
     assert unit["historical_points"] == 200

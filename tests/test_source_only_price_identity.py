@@ -11,7 +11,7 @@ from agent import tools
 from db_compile.build import build_database
 from db_compile.entity_resolver import EntityResolver
 from db_compile.mfm_source import write_ledger
-from db_compile.source_archive import project_deleted_details
+from db_compile.source_archive import archive_price_identity_matches, find_archived_unit, project_deleted_details
 from web_api import official_points
 from web_api.formatter import _evidence_digest
 from web_api.trace import TraceRecorder
@@ -62,12 +62,12 @@ def price_db(tmp_path):
 
 def snapshot():
     def row(name, cost, models="1 model", tier="YOUR UNIT COSTS", kind="unit"):
-        return {"kind": kind, "section": "UNITS", "unit": name,
+        return {"kind": kind, "section": "ULTRAMARINES" if name == "Marneus Calgar" else "UNITS", "unit": name,
                 "tier": tier, "models": models, "cost": cost}
 
     pages = {
         "space-marines": [
-            row("Marneus Calgar", 180), row("Marneus Calgar", 300, "2 models"),
+            row("Marneus Calgar", 180, "3 models"), row("Marneus Calgar", 300, "3 models", "YOUR 2ND UNIT COSTS"),
             row("Kaius", 100), row("Kaius", 150, tier="YOUR 2ND UNIT COSTS"),
             row("Kaius", 10, "+ 1 Weapon", "YOUR WARGEAR COSTS"),
             row("Kaius (Prototype)", 110),
@@ -102,6 +102,14 @@ def test_exact_price_precedes_real_fuzzy_sibling(price_db, query):
     assert not result.get("resolved_via")
     assert "datasheet" not in result and "models" not in result and "weapons" not in result
     assert [r["cost"] for r in result["official_prices"]] == [100, 150, 10]
+
+
+def test_archive_requires_explicit_ultramarines_section(price_db):
+    record = find_archived_unit(price_db, "普通卡尔加")
+    price = official_points.exact_unit(price_db, "Marneus Calgar")
+    assert archive_price_identity_matches(record, price)
+    del price["official_prices"][0]["section"]
+    assert not archive_price_identity_matches(record, price)
 
 
 @pytest.mark.parametrize("query", ["Shared Hero", "Chapter Hero"])

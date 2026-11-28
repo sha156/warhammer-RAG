@@ -7,6 +7,8 @@
 """
 from __future__ import annotations
 
+from agent.answer_notes import clean_answer, distinct_notes, qualify_answer
+
 import json
 import re
 from typing import Any, Callable, Dict, List, Optional, Protocol
@@ -361,19 +363,33 @@ def format_answer(
     summary = _derive_summary(trace, cites, degraded)
     trace_warn = _derive_trace_warn(trace)
 
+    qualifications = distinct_notes(
+        note for name in recorder.last_result for result in recorder.get_results(name)
+        for note in _evidence_qualifiers(result))
+    prose = qualify_answer(agent_result.answer, qualifications)
     structured: Dict[str, Any] = {}
     if structurer is not None:
         try:
             evidence = _evidence_digest(recorder)
             structured = structurer.structure(
-                question, agent_result.answer, evidence,
+                question, prose, evidence,
                 [c.model_dump() for c in cites],
             ) or {}
             _validate_layout(structured)
+            # Source qualifications are deterministic metadata, not an LLM
+            # verbatim-copy exam. Keep valid layout and restore each whole note
+            # once in the visible body. Invalid layout/facts still fail below.
+            structured["verdict"]["lede"] = clean_answer(structured["verdict"]["lede"])
+            structured["calc"] = [clean_answer(item) for item in structured.get("calc", [])]
+            structured["followups"] = [clean_answer(item) for item in structured.get("followups", [])
+                                       if clean_answer(item)]
+            if structured.get("sensitivity"):
+                structured["sensitivity"]["text"] = clean_answer(structured["sensitivity"]["text"])
             body = _structured_body(structured)
-            if any(note not in body for name in recorder.last_result
-                   for result in recorder.get_results(name) for note in _evidence_qualifiers(result)):
-                raise ValueError("Answer formatting omitted source qualification")
+            for note in qualifications:
+                if note not in body:
+                    structured["calc"].append(note)
+                    body += "\n" + note
             if _missing_table_labels(agent_result.answer, structured):
                 raise ValueError("Answer formatting omitted named table rows")
             if _unsupported_grounding_claims(
@@ -397,7 +413,7 @@ def format_answer(
         summary=summary,
         trace=trace,
         traceWarn=trace_warn,
-        verdict=_build_verdict(structured, agent_result.answer),
+        verdict=_build_verdict(structured, prose),
         calc=_build_calc(structured),
         entityCard=entity_card,
         cites=cites,

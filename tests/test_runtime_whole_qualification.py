@@ -19,6 +19,14 @@ from web_api.formatter import _evidence_digest, format_answer
 from web_api.trace import TraceRecorder
 
 
+def visible_text(answer):
+    parts = [answer.verdict.lede, *[step.text for step in answer.calc]]
+    if answer.sensitivity:
+        parts.append(answer.sensitivity.text)
+    return "\n\n".join("".join(getattr(span, "s", "") for span in part)
+                       for part in parts if part)
+
+
 @pytest.fixture
 def canonical_subjects(tmp_path):
     db = _make_db(tmp_path)
@@ -111,11 +119,12 @@ def test_two_canonical_dates_survive_actual_dispatch_history_and_formatter(
     class OmittingFormatter:
         def structure(self, question, prose, evidence, cites):
             assert all(note in evidence for note in notes)
-            return {"verdict": {"label": "RETAINED", "labelEn": "RETAINED", "lede": "Both bodies verified current."}}
+            return {"verdict": {"label": "RETAINED", "labelEn": "RETAINED", "lede": "Chaos Lord and Chaos Champion: retained evidence."}}
 
     formatted = format_answer("Compare both subjects", result, recorder, structurer=OmittingFormatter())
-    assert formatted.degraded
-    rendered = "".join(getattr(inline, "s", "") for inline in formatted.verdict.lede)
+    assert formatted.degraded == result.degraded
+    assert formatted.trace_warn is None
+    rendered = visible_text(formatted)
     assert all(note in rendered for note in notes)
 
 
@@ -124,17 +133,28 @@ def nested_calculation(db):
         unit_list=["普通卡尔加", "Kaius"], db_path=db, resolver=EntityResolver(db_path=db))
 
 
-def nested_qualifications(payload):
-    """Independent expectation from the actual public payload, including subjects."""
-    notes = []
-    for unit in payload["units"]:
-        subject = f"{unit['name_en']} / {unit['faction_slug']}"
-        for container, label in ((unit, subject),
-                                 (unit.get("historical_record") or {}, subject + "（历史记录）")):
-            for key in ("source_note", "source_scope", "note", "identity_scope"):
-                if container.get(key):
-                    notes.append(f"{label}：{container[key]}")
-    return notes
+CALGAR_PRICE_NOTE = (
+    "Marneus Calgar / space-marines：点数源抓取时间：2026-09-30T12:00:00Z。 "
+    "仅为官方 MFM 已发布点数证据，不提供或认证完整兵牌、装备/编成合法性或模拟规则。"
+    "抓取时间不是规则/点数生效日期；生效日期尚未验证。 历史缓存中的点数不是现行点数。"
+)
+CALGAR_ARCHIVE_NOTE = (
+    "Marneus Calgar / space-marines（历史记录）：黑图书馆本地缓存的历史记录，原始名称明确标注“已删除”。"
+    "这是第三方历史资料，不是官方现行兵牌；historical_points 仅为缓存中的旧点数，"
+    "不得作为当前点数或军表合法性依据，也不得与其他同名/不同装备版本混用。"
+    "缓存时间仅指本地文件修改时间，不是规则发布日期或当前有效性验证。"
+)
+CALGAR_COMPOSITION_NOTE = (
+    "Marneus Calgar / space-marines（历史记录）：Marneus Calgar and two Victrix Honour Guard；"
+    "该历史记录明确对应 Marneus Calgar 兵牌及“卡尔加 + 两名护卫模型”"
+    "的单位编成；它不是把安提洛库斯之铠版本混在一起的模糊缓存命中。"
+)
+KAIUS_PRICE_NOTE = (
+    "Kaius / space-marines：点数源抓取时间：2026-09-30T12:00:00Z。 "
+    "仅为官方 MFM 已发布点数证据，不提供或认证完整兵牌、装备/编成合法性或模拟规则。"
+    "抓取时间不是规则/点数生效日期；生效日期尚未验证。"
+)
+NESTED_NOTES = [CALGAR_PRICE_NOTE, CALGAR_ARCHIVE_NOTE, CALGAR_COMPOSITION_NOTE, KAIUS_PRICE_NOTE]
 
 
 @pytest.mark.parametrize("ending", ["success", "max_success", "malformed", "late_failure", "history"])
@@ -142,8 +162,8 @@ def nested_qualifications(payload):
 def test_nested_actual_calculation_qualifications_survive_all_boundaries(price_db, ending, layout):
     before = price_db.read_bytes()
     payload = nested_calculation(price_db)
-    notes = nested_qualifications(payload)
-    assert len(notes) == 6  # Five distinct values; the shared scope belongs to both subjects.
+    notes = NESTED_NOTES
+    assert _evidence_qualifiers(payload) == notes
     assert [unit["points"] for unit in payload["units"]] == [180, 100]
     assert payload["units"][0]["historical_record"]["historical_points"] == 200
     calls = []
@@ -195,10 +215,12 @@ def test_nested_actual_calculation_qualifications_survive_all_boundaries(price_d
             return structured
 
     formatted = format_answer("Compare Calgar and Kaius", result, recorder, structurer=Formatter())
-    assert formatted.degraded == (result.degraded or layout != "complete")
-    rendered = "".join(getattr(inline, "s", "") for inline in formatted.verdict.lede)
+    assert formatted.degraded == result.degraded
+    assert formatted.trace_warn is None
+    rendered = visible_text(formatted)
     assert all(note in rendered for note in notes)
-    assert rendered == result.answer
+    if layout == "complete":
+        assert rendered == result.answer
     assert formatted.entity_card is None
     assert any(c.url == "https://example.invalid/space-marines" for c in formatted.cites)
     assert any("历史" in c.book and "黑图书馆" in c.book for c in formatted.cites)
@@ -226,7 +248,7 @@ def test_only_supported_nested_paths_become_mandatory(price_db):
     payload["units"][1]["args"] = {"identity_scope": "argument sentinel"}
     payload["units"][0]["historical_record"]["trace"] = {"note": "trace sentinel"}
     notes = _evidence_qualifiers(payload)
-    assert notes == nested_qualifications(payload)
+    assert notes == NESTED_NOTES
     assert not any("sentinel" in note for note in notes)
     recorder = TraceRecorder({})
     recorder.last_result["calc_points"] = payload
@@ -247,7 +269,7 @@ def test_only_supported_nested_paths_become_mandatory(price_db):
 
 def test_malformed_rows_cannot_discard_valid_nested_evidence(price_db):
     payload = nested_calculation(price_db)
-    notes = nested_qualifications(payload)
+    notes = NESTED_NOTES
     payload["units"] += [None, 42, "bad row", {"historical_record": "bad archive"}]
     recorder = TraceRecorder({"calc_points": lambda unit_list: copy.deepcopy(payload)})
     llm = ScriptedLLM("算", [{"type": "tool_call", "tool": "calc_points", "args": {"unit_list": []}},
@@ -265,7 +287,8 @@ def test_emergency_fact_bound_cannot_cut_last_subject_qualification(price_db):
                              {"type": "final", "content": []}])
     result = AgentLoop(llm=llm, tools=recorder.wrapped_tools()).run("Synthetic bulk control")
     assert result.degraded
-    assert all(note in result.answer for note in nested_qualifications(payload))
+    assert all(KAIUS_PRICE_NOTE.replace("Kaius /", f"Subject {i} /") in result.answer
+               for i in range(14))
 
 
 @pytest.mark.parametrize("subject", ["archive_entity", "archive_datasheet", "retained_armour"])
@@ -297,8 +320,8 @@ def test_actual_historical_warnings_survive_success_and_formatting(price_db, tmp
             return {"verdict": {"label": "PRICE", "labelEn": "PRICE", "lede": "Calgar costs 200."}}
 
     formatted = format_answer("Calgar price", result, recorder, structurer=OmittingFormatter())
-    assert formatted.degraded
-    rendered = "".join(getattr(inline, "s", "") for inline in formatted.verdict.lede)
+    assert not formatted.degraded and formatted.trace_warn is None
+    rendered = visible_text(formatted)
     assert all(note in rendered for note in notes)
 
 
