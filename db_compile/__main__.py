@@ -8,6 +8,8 @@ from db_compile.build import build_database
 
 
 def main() -> None:
+    import json
+
     ap = argparse.ArgumentParser(prog="db_compile")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -132,6 +134,20 @@ def main() -> None:
     u.add_argument("--terms", default="wiki/terms.json")
     u.add_argument("--mfm-json", default="db_sources/mfm/mfm_points.json")
     u.add_argument("--refined", default="data_refined")
+    u.add_argument("--stage-only", action="store_true",
+                   help="Capture/rebuild/review private copies only; never publish active inputs")
+    u.add_argument("--project-root", default=None, help="Protected project root for --stage-only")
+    u.add_argument("--stage-dir", default=None, help="Fresh ignored evidence directory for --stage-only")
+    u.add_argument("--mfm-raw", default=None, help="Retained raw MFM snapshot for --stage-only --offline")
+    u.add_argument("--downloads-catalogue", default=None,
+                   help="Retained catalogue observation for --stage-only --offline")
+    u.add_argument("--fp-errata", default="db_compile/fp_errata_patches.json")
+    u.add_argument("--fp-rules", default="db_compile/fp_rules_patches.json")
+    u.add_argument("--source-reconcile-manifest", default=None)
+    u.add_argument("--official-zh-map", default="db_compile/official_zh_names.json")
+    u.add_argument("--dsl-payloads", default="dsl_payloads")
+    u.add_argument("--blacklibrary-cache", default="db_sources/blacklibrary/units.json")
+    u.add_argument("--blacklibrary-details", default="db_sources/blacklibrary/details.json")
 
     args = ap.parse_args()
     if args.cmd == "build":
@@ -554,13 +570,54 @@ def main() -> None:
     elif args.cmd == "update":
         from db_compile.update import UpdateConfig, run_update
 
+        if not args.stage_only and any((args.project_root, args.stage_dir, args.mfm_raw,
+                                       args.downloads_catalogue)):
+            ap.error("Stage paths require --stage-only")
+        if args.stage_only:
+            if args.no_fetch_mfm or args.no_check_downloads:
+                ap.error("Staged updates require all source checks; use --offline with retained inputs")
+            if args.offline != bool(args.mfm_raw and args.downloads_catalogue):
+                ap.error("--stage-only --offline requires both --mfm-raw and --downloads-catalogue")
+            if not args.offline and (args.mfm_raw or args.downloads_catalogue):
+                ap.error("Retained capture inputs require --offline")
         cfg = UpdateConfig(
             bsdata=Path(args.bsdata), csv_dir=Path(args.csv_dir), db=Path(args.db),
             terms=Path(args.terms), mfm_json=Path(args.mfm_json),
             refined=Path(args.refined), manifest=Path(args.manifest),
+            fp_errata=Path(args.fp_errata), fp_rules=Path(args.fp_rules),
+            source_reconcile_manifest=Path(args.source_reconcile_manifest)
+                if args.source_reconcile_manifest else None,
+            official_zh_map=Path(args.official_zh_map), dsl_payloads=Path(args.dsl_payloads),
+            blacklibrary_cache=Path(args.blacklibrary_cache),
+            blacklibrary_details=Path(args.blacklibrary_details),
             offline=args.offline,
             fetch_mfm=not (args.offline or args.no_fetch_mfm),
             check_downloads=not (args.offline or args.no_check_downloads))
+        if args.stage_only:
+            from datetime import datetime, timezone
+            from uuid import uuid4
+            from db_compile.staged_update import run_staged_update
+
+            project = Path(args.project_root).absolute() if args.project_root else Path.cwd()
+            stage = Path(args.stage_dir) if args.stage_dir else (
+                project / "db_sources/staged-updates" /
+                (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid4().hex))
+            print(f"Stage-only update evidence: {stage.absolute()}", flush=True)
+            try:
+                result = run_staged_update(
+                    cfg, project_root=project, stage_dir=stage,
+                    mfm_raw=Path(args.mfm_raw) if args.mfm_raw else None,
+                    downloads_catalogue=Path(args.downloads_catalogue) if args.downloads_catalogue else None)
+            except Exception as error:
+                # HTTP exception text can include credentials; the retained
+                # status/trace supplies review evidence without printing it.
+                print(f"Stage-only update failed ({type(error).__name__}); publication=false", flush=True)
+                raise SystemExit(1)
+            status = json.loads((result / "run-status.json").read_text(encoding="utf-8"))
+            for warning in status.get("warnings", []):
+                print(f"Stage warning [{warning['stage']}]: {warning['warning']}", flush=True)
+            print(f"Complete pending-review trial: {result}; publication=false", flush=True)
+            raise SystemExit(0)
         report = run_update(cfg)
         raise SystemExit(0 if report.ok else 1)
 
