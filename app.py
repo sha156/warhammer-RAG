@@ -810,6 +810,10 @@ def _normalize_agent_sources(sources) -> list[dict]:
     for s in sources or []:
         if not isinstance(s, dict):
             continue
+        if not s.get("book") and s.get("url"):
+            if s not in out:
+                out.append(dict(s))
+            continue
         book = s.get("book", "未知")
         page = s.get("page", "?")
         key = (book, page)
@@ -821,12 +825,24 @@ def _normalize_agent_sources(sources) -> list[dict]:
     return out
 
 
-def render_agent_answer(user_input, provider, api_key, temperature, tools):
-    """Agent 分支：跑 AgentLoop（非流式），渲染意图/工具链/降级标记。
+def _render_sources(sources, *, expanded=True, show_count=True):
+    if not sources:
+        return
+    label = f"📎 引用来源（{len(sources)} 处）" if show_count else "📎 引用来源"
+    with st.expander(label, expanded=expanded):
+        for src in sources:
+            if not src.get("book") and src.get("url"):
+                st.markdown(f"- <{src['url']}>")
+                continue
+            name = Path(src.get("source", "")).name
+            tail = f" — `{name}`" if name else ""
+            tag = (f"〔{edition_layer_tag(src['edition'], src['layer'])}〕"
+                   if src.get("edition") and src.get("layer") else "")
+            st.markdown(f"- **《{src['book']}》** 第{src['page']}页{tag}{tail}")
 
-    返回 (response_text, unique_sources, degraded)。degraded=True 时不渲染答案，
-    交由调用方转经典链作答（保证 Agent 模式答案质量不劣于经典链）。
-    """
+
+def render_agent_answer(user_input, provider, api_key, temperature, tools):
+    """渲染 Agent 答案，或把已保留的工具结果交给经典链继续合成。"""
     from agent.context import SessionContext
     from agent.llm_client import OpenAICompatLLMClient
     from agent.loop import AgentLoop
@@ -858,29 +874,24 @@ def render_agent_answer(user_input, provider, api_key, temperature, tools):
         )
 
     if result.degraded:
-        st.info("ℹ️ Agent 未能用结构化工具作答，自动转经典混合检索链（结果见下）。")
-        return None, None, True
+        st.info("ℹ️ 自动补充经典混合检索结果。")
+        prior = result.prior_evidence
+        return (prior.text, prior.sources, True) if prior else (None, None, True)
 
     st.markdown(result.answer)
     unique_sources = _normalize_agent_sources(result.sources)
-    if unique_sources:
-        with st.expander(f"📎 引用来源（{len(unique_sources)} 处）", expanded=True):
-            for src in unique_sources:
-                name = Path(src.get("source", "")).name
-                tail = f" — `{name}`" if name else ""
-                tag = (f"〔{edition_layer_tag(src['edition'], src['layer'])}〕"
-                       if src.get("edition") and src.get("layer") else "")
-                st.markdown(
-                    f"- **《{src.get('book', '未知')}》** 第{src.get('page', '?')}页{tag}{tail}"
-                )
+    _render_sources(unique_sources)
     return result.answer, unique_sources, False
 
 
 def render_classic_answer(
     user_input, provider, api_key, temperature, filter_books,
-    vectorstore, bm25_retriever, reranker,
+    vectorstore, bm25_retriever, reranker, *, prior_text=None, prior_sources=None,
 ):
     """经典链分支：混合检索 → 流式生成 → 来源。返回 (response_text, unique_sources)。"""
+    from agent.loop import PriorToolEvidence
+
+    prior = PriorToolEvidence(prior_text, prior_sources or []) if prior_text else None
     status = st.status("🔍 正在检索规则档案...", expanded=False)
 
     with status:
@@ -898,6 +909,12 @@ def render_classic_answer(
 
         if not passages:
             status.update(label="⚠️ 未找到相关档案", state="error")
+            if prior:
+                answer = prior.prepend_to("PDF 兜底未检索到相关段落。")
+                sources = _normalize_agent_sources(prior.sources)
+                st.markdown(answer)
+                _render_sources(sources)
+                return answer, sources
             st.warning("未在知识库中找到相关规则，请检查知识库是否构建完整。")
             st.stop()
 
@@ -912,6 +929,9 @@ def render_classic_answer(
         status.update(label="✅ 档案就绪，正在生成回答...", state="complete")
 
     context_text = format_context(passages)
+    if prior:
+        context_text = prior.prepend_to(context_text)
+        st.markdown(prior.text)
     prompt_template = build_prompt_template()
     chain = prompt_template | llm | StrOutputParser()
 
@@ -929,22 +949,11 @@ def render_classic_answer(
          "edition": p.get("edition"), "layer": p.get("layer")}
         for p in passages
     ]
-    seen = set()
-    unique_sources = []
-    for s in source_list:
-        key = (s["book"], s["page"])
-        if key not in seen:
-            seen.add(key)
-            unique_sources.append(s)
-
-    with st.expander(f"📎 引用来源（{len(unique_sources)} 处）", expanded=True):
-        for src in unique_sources:
-            tag = (f"〔{edition_layer_tag(src['edition'], src['layer'])}〕"
-                   if src.get("edition") and src.get("layer") else "")
-            st.markdown(
-                f"- **《{src['book']}》** 第{src['page']}页 {tag}"
-                f"— `{Path(src['source']).name}`"
-            )
+    if prior:
+        response_text = prior.prepend_to(response_text)
+        source_list = prior.sources + source_list
+    unique_sources = _normalize_agent_sources(source_list)
+    _render_sources(unique_sources)
     return response_text, unique_sources
 
 
@@ -1021,16 +1030,7 @@ def main():
     for msg in st.session_state.messages:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
-            # 渲染历史消息的来源引用
-            if msg.get("sources"):
-                with st.expander("📎 引用来源", expanded=False):
-                    for src in msg["sources"]:
-                        tag = (f"〔{edition_layer_tag(src['edition'], src['layer'])}〕"
-                               if src.get("edition") and src.get("layer") else "")
-                        st.markdown(
-                            f"- **《{src['book']}》** 第{src['page']}页 {tag}"
-                            f"`{Path(src['source']).name}`"
-                        )
+            _render_sources(msg.get("sources"), expanded=False, show_count=False)
 
     # ── 用户输入 ──
     if user_input := st.chat_input("询问规则、数据卡、战术技巧..."):
@@ -1049,10 +1049,11 @@ def main():
                     user_input, provider, api_key, temperature, agent_tools,
                 )
                 if degraded:
-                    # Agent 工具未命中 → 转经典链 LLM 合成，保证不劣于经典
+                    # 合成时保留 Agent 已核对的结果和对应引用。
                     response_text, unique_sources = render_classic_answer(
                         user_input, provider, api_key, temperature, filter_books,
                         vectorstore, bm25_retriever, reranker,
+                        prior_text=response_text, prior_sources=unique_sources,
                     )
             else:
                 response_text, unique_sources = render_classic_answer(

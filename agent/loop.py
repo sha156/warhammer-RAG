@@ -1,8 +1,8 @@
 """agent/loop.py — L5 Agent 循环（spec 第七节「Agent 循环」）。
 
 意图分类 → function-calling 循环（max_steps=6）→ 答案合成；
-工具异常或返回空结果时，仅在没有可用证据时降级到 rag_search；
-已有证据的失败路径保留已验证事实、引用与身份边界，明确标示未确认部分。
+工具异常或返回空结果时，按工具与已有证据决定是否降级到 rag_search；
+降级保留已验证事实、引用与身份边界，明确标示未确认部分。
 
 LLMClient 是本模块与具体 LLM 供应商之间的边界：真实实现（deepseek/glm 兼容接口）
 留待接线到 app.py 之前的下一迭代；本迭代的测试与骨架验证一律用实现了该 Protocol
@@ -112,12 +112,25 @@ class LLMClient(Protocol):
 
 
 @dataclass(frozen=True)
+class PriorToolEvidence:
+    """Scoped evidence retained if a caller continues with classic synthesis."""
+    text: str
+    sources: List[Dict[str, Any]]
+
+    def prepend_to(self, text: str) -> str:
+        if not text or self.text in text:
+            return text or self.text
+        return f"{self.text}\n\n{text}"
+
+
+@dataclass(frozen=True)
 class AgentResult:
     answer: str
     intent: str
     tool_calls: List[str] = field(default_factory=list)
     degraded: bool = False
     sources: List[Dict[str, Any]] = field(default_factory=list)
+    prior_evidence: Optional[PriorToolEvidence] = None
 
 
 def _validate_action(step: Any) -> None:
@@ -208,8 +221,22 @@ def _has_usable_evidence(tool_name: str, result: Any) -> bool:
     return False
 
 
+def _name_lookup_scope(tool_name: str, args: Mapping[str, Any], result: Any) -> str:
+    """A near miss can establish the scope of a name search, without proving an identity."""
+    if tool_name not in ("entity_resolver", "get_entity") or not isinstance(result, dict):
+        return ""
+    if (result.get("found") or result.get("error") or result.get("canonical_id")
+            or result.get("candidates") or not result.get("suggestions")):
+        return ""
+    name = args.get("name" if tool_name == "entity_resolver" else "name_or_id")
+    if not isinstance(name, str) or not name.strip():
+        return ""
+    name = " ".join(name.split())[:160]
+    return f"结构库未解析名称「{name}」。相似名称仅供核对，身份仍待确认。"
+
+
 def _evidence_facts(tool_name: str, result: Any) -> List[str]:
-    """Bounded facts for the rare case where the final synthesis step also fails."""
+    """Bounded facts for deterministic presentation when synthesis is incomplete."""
     if not isinstance(result, dict):
         return []
     facts: List[str] = []
@@ -526,6 +553,7 @@ class AgentLoop:
         evidence_facts: List[str] = []
         evidence_sources: List[Dict[str, Any]] = []
         evidence_qualifiers: List[str] = []
+        lookup_scopes: List[str] = []
 
         def qualify_prose(answer: str) -> str:
             return qualify_answer(answer, evidence_qualifiers)
@@ -539,13 +567,26 @@ class AgentLoop:
             return AgentResult(answer=answer, intent=intent, tool_calls=tool_calls,
                                degraded=False, sources=sources)
 
+        def prior_evidence() -> Optional[PriorToolEvidence]:
+            sections = list(lookup_scopes)
+            if evidence_facts:
+                facts = "已查证的工具结果：\n" + "\n".join(f"- {fact}" for fact in evidence_facts)
+                sections.append(qualify_prose(facts))
+            if not sections:
+                return None
+            return PriorToolEvidence("\n\n".join(sections), list(evidence_sources) if evidence_facts else [])
+
+        def fallback(reason: str, calls: List[str]) -> AgentResult:
+            return self._fallback(user_input, intent, calls, reason, prior_evidence=prior_evidence())
+
         def recover(reason: str, calls: Optional[List[str]] = None) -> AgentResult:
             trace = tool_calls if calls is None else calls
             if has_usable_evidence:
                 result = self._emergency_answer(intent, trace, evidence_facts, evidence_sources, reason)
                 # Facts have a readability bound; mandatory qualifications do not.
-                return replace(result, answer=qualify_prose(result.answer))
-            return self._fallback(user_input, intent, trace, reason)
+                return replace(result, answer=qualify_prose(result.answer),
+                               prior_evidence=prior_evidence())
+            return fallback(reason, trace)
 
         for _ in range(self.max_steps):
             # Recovery must run where the successful trace and facts still exist.
@@ -616,12 +657,20 @@ class AgentLoop:
             tool_calls.append(tool_name)
 
             if tool_name != "rag_search" and _is_empty_result(tool_name, result):
-                if has_usable_evidence:
+                # Keep the existing late-miss recovery for verified evidence.
+                # A datasheet near miss, however, must not substitute a similar
+                # unit for the requested one: supplement the evidence with PDF search.
+                needs_corpus = (tool_name == "get_datasheet" and "rag_search" in self.tools
+                                and result.get("reason") == "near_miss_only")
+                if has_usable_evidence and not needs_corpus:
                     messages.append({"role": "tool", "name": tool_name, "content": result})
                     messages.append({"role": "user", "content": _PRESERVE_EVIDENCE_NUDGE})
                     continue
-                return self._fallback(user_input, intent, tool_calls, reason=f"{tool_name} 空结果")
+                return fallback(f"{tool_name} 空结果", tool_calls)
 
+            scope = _name_lookup_scope(tool_name, args, result)
+            if scope and scope not in lookup_scopes:
+                lookup_scopes.append(scope)
             if _has_usable_evidence(tool_name, result):
                 has_usable_evidence = True
                 for note in _evidence_qualifiers(result):
@@ -650,7 +699,7 @@ class AgentLoop:
             if step.get("type") == "final" and answer.strip():
                 return complete(answer, step)
             return recover("模型在工具步数用尽后仍未完成整理")
-        return self._fallback(user_input, intent, tool_calls, reason="超过 max_steps 仍未得出结论")
+        return fallback("超过 max_steps 仍未得出结论", tool_calls)
 
     @staticmethod
     def _emergency_answer(
@@ -668,6 +717,7 @@ class AgentLoop:
 
     def _fallback(
         self, user_input: str, intent: str, tool_calls: List[str], reason: str,
+        *, prior_evidence: Optional[PriorToolEvidence] = None,
     ) -> AgentResult:
         rag_fn = self.tools.get("rag_search")
         passages: List[Dict[str, Any]] = []
@@ -693,13 +743,13 @@ class AgentLoop:
                 note = f"{reason}；rag_search 兜底异常: {public_failure(exc).describe()}"
             tool_calls = tool_calls + ["rag_search"]
 
-        return AgentResult(
-            answer=self._synthesize_fallback_answer(passages, note, unavailable),
-            intent=intent,
-            tool_calls=tool_calls,
-            degraded=True,
-            sources=passages,
-        )
+        answer = self._synthesize_fallback_answer(passages, note, unavailable)
+        sources = list(passages)
+        if prior_evidence is not None:
+            answer = prior_evidence.prepend_to(answer)
+            sources = prior_evidence.sources + [p for p in passages if p not in prior_evidence.sources]
+        return AgentResult(answer=answer, intent=intent, tool_calls=tool_calls, degraded=True,
+                           sources=sources, prior_evidence=prior_evidence)
 
     @staticmethod
     def _synthesize_fallback_answer(passages: List[Dict[str, Any]], note: str,

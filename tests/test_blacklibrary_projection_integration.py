@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from db_compile.ability_localization import split_ability_entries
 from db_compile.blacklibrary import (build_blacklibrary_docs, load_zh_detail,
                                      populate_zh_details)
 from web_api.entity_card import _abilities
@@ -47,7 +48,7 @@ def test_reviewed_card_agent_and_wiki_preserve_all_seven(guilliman):
     entries = zh["能力"]
     assert len(entries) == 7
     assert [e["canonical_name_en"] for e in entries] == [a["name_en"] for a in source["english_abilities"]]
-    card = _abilities(zh, source["english_abilities"])
+    card = _abilities(entries, source["english_abilities"])
     assert len(card) == 7 and card[0].name == "圣典权威"
     assert card[3].tag == card[6].tag == "官方英文"
     assert "Once per battle round" in card[6].text
@@ -132,16 +133,21 @@ def test_damaged_localized_list_cannot_hide_a_canonical_ability():
         {'name_en': 'Shield', 'text': 'The bearer has 6 wounds.'},
         {'name_en': 'Resolve', 'text': 'Use once per battle.'},
     ]
-    chinese = {'能力': [
+    raw = [
         {'name': '作战指令', 'contentHtml': '<p>已匹配的中文效果。</p>'},
-        {'name': '护盾', 'canonical_name_en': 'Shield'},
+        {'name': '护盾', 'canonical_name_en': 'Shield', 'contentHtml': '<p>&nbsp;</p>'},
         {'name': '额外标题', 'contentHtml': '<p>没有对应的权威条目。</p>'},
-    ]}
-    assert [(a.name, a.text) for a in _abilities(chinese, english)] == [
+        {'name': '【阵营技能】破敌重誓'},
+    ]
+    entries, labels = split_ability_entries(raw)
+    assert labels == ['破敌重誓']
+    assert [(a.name, a.text) for a in _abilities(entries, english)] == [
         ('作战指令', '已匹配的中文效果。'),
         ('Shield', 'The bearer has 6 wounds.'),
         ('Resolve', 'Use once per battle.'),
     ]
+    assert _abilities(entries[1:], english) == _abilities([], english)
+    assert [a.name for a in _abilities(entries, [])] == ['作战指令', '额外标题']
 
 
 def test_datasheet_wire_keeps_all_reviewed_ability_identities(guilliman):
@@ -164,6 +170,12 @@ def test_datasheet_wire_keeps_all_reviewed_ability_identities(guilliman):
     head = wire.split('中间省略', 1)[0]
     assert all(row['name_en'] in head for row in source['english_abilities'])
     assert '圣典权威' in head and '战争之主' in head
-    assert [row['name_en'] for row in result['abilities']] == [
+    evidence = json.loads(wire.split('[兵牌技能证据]\n', 1)[1])
+    assert evidence['abilities'] == result['abilities'] == source['english_abilities']
+    entries = evidence['datasheet_zh']['能力']
+    assert [item['canonical_name_en'] for item in entries] == [
         row['name_en'] for row in source['english_abilities']]
-    assert 'Once per battle round' in result['abilities'][-1]['text']
+    assert [item['source'] for item in entries].count('blacklibrary') == 5
+    assert [item['source'] for item in entries].count('official-db') == 2
+    assert all(item['contentHtml'] for item in entries)
+    assert 'Once per battle round' in evidence['abilities'][-1]['text']

@@ -9,14 +9,17 @@ from __future__ import annotations
 import importlib
 import inspect
 import logging
+import re
 import threading
+import unicodedata
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Optional
 
-from db_compile.calc_points import calc_points as _calc_points_impl
+from db_compile.calc_points import UnitPoints, calc_points as _calc_points_impl
 from db_compile.entity_resolver import EntityResolver, load_unit_aliases
-from wiki_engine.models import WikiPage, slugify
+from db_compile.tool_provenance import body_sources, citation, with_ledger_points_sources
+from wiki_engine.models import WikiIndexEntry, WikiPage, slugify
 from wiki_engine.operations.query_op import (
     find_entity, find_entity_by_id, find_title_substring_entries, load_entry_page, load_index)
 
@@ -135,7 +138,9 @@ def _archived_record(name: str, resolver: Optional[EntityResolver] = None,
     current = r.resolve(name)
     if current.canonical_id and current.confidence == "exact":
         return None
-    return record
+    source = citation("黑图书馆本地缓存", record.get("cached_at"), record.get("cache_timestamp_kind"),
+                      scope="third_party_historical_record")
+    return {"provenance": source, **record}
 
 
 def _historical_result(record: Dict[str, Any]) -> Dict[str, Any]:
@@ -211,7 +216,7 @@ def _source_price_result(name: str, db_path: Optional[Path],
             if len(matching) == 1 and len(factions) == 1 and None not in factions:
                 return None
     if price["ambiguous"]:
-        return {**price, "found": False, "page": None, "datasheet": None,
+        return {**with_ledger_points_sources(price), "found": False, "page": None, "datasheet": None,
                 "reason": "ambiguous", "resolved_via": {"confidence": "ambiguous"}}
     # Explicit source selectors intentionally select price evidence only. Plain
     # canonical names/IDs keep the existing body path when full identity agrees.
@@ -229,7 +234,7 @@ def _source_price_result(name: str, db_path: Optional[Path],
     # The strict declaration is validated outside the legacy-ledger catch.
     # Invalid explicit coverage must stay visible as CoverageError.
     note = price["note"] + (" " + qualifier if qualifier else "")
-    result = {**price, "found": True, "page": None, "datasheet": None,
+    result = {**with_ledger_points_sources(price), "found": True, "page": None, "datasheet": None,
               "source_note": note, "note": note,
               "source_scope": price["source_scope"] + (" " + qualifier if qualifier else ""),
               "official_sources": price["price_sources"]}
@@ -292,6 +297,61 @@ def _entity_page_result(page: WikiPage, resolved_via: Any,
             out["source_note"] = note
             out["note"] = note
     return out
+
+
+def _title_has_enough_overlap(key: str, entry: WikiIndexEntry) -> bool:
+    # Latin fragments must end at word boundaries. CJK has no spaces between
+    # words, so require a larger share of the title there.
+    latin = any("LATIN" in unicodedata.name(char, "") for char in key)
+    if latin:
+        pattern = re.compile(r"(?<!\w)" + re.escape(key) + r"(?!\w)")
+        coverage = 0.4
+    else:
+        pattern = re.compile(re.escape(key))
+        coverage = 0.5
+    for title in (entry.title_zh, entry.title_en):
+        if not title:
+            continue
+        title = title.strip().casefold()
+        if not pattern.search(title):
+            continue
+        if entry.type == "unit":
+            # Index labels may include a model code or status in parentheses.
+            bare_title = re.sub(r"\([^()]*\)|（[^（）]*）", "", title).strip()
+            if pattern.search(bare_title):
+                title = bare_title
+        if len(key) >= coverage * len(title):
+            return True
+    return False
+
+
+def _has_competing_name(key: str, hit: WikiIndexEntry, index: List[WikiIndexEntry],
+                        wiki_root: Path) -> bool:
+    from web_api.keywords import KeywordPayloadError, load_items
+
+    # The generated index also covers weapon keywords without glossary pages.
+    try:
+        keywords = load_items(wiki_root / "indexes" / "keywords.json")
+    except KeywordPayloadError:
+        keywords = []
+    if any(isinstance(name, str) and name.strip().casefold() == key
+           for item in keywords
+           for name in (item.get("base"), item.get("nameZh"), item.get("quickrefZh"))):
+        return True
+    if get_keyword_definition(key, core_rules_dir=wiki_root / "core-rules")["found"]:
+        return True
+
+    # The display index may hide an exact English name behind a translation.
+    # Use the slug to narrow the search, then check the actual page names.
+    slug = slugify(key)
+    for entry in index:
+        if entry.path == hit.path or entry.path.rsplit("/", 1)[-1].removesuffix(".md") != slug:
+            continue
+        page = load_entry_page(entry, wiki_root)
+        if page and any(name and name.strip().casefold() == key
+                        for name in (page.fm.name_en, page.fm.name_zh, *page.fm.aliases)):
+            return True
+    return False
 
 
 def get_entity(
@@ -361,33 +421,37 @@ def get_entity(
             return out
 
     note = "未找到实体页（可能未编译或译名未收录）"
-    title_hits = []
-    if not resolved.get("name_en") and resolved["confidence"] != "ambiguous" \
-            and len(name_or_id.strip()) >= 2:
-        # Partial titles (stratagems, enhancements, detachments, rule pages and
-        # suffix-qualified units) have no other get_entity route. Accept one
-        # only when it is the sole containing title, and declare the guess;
-        # several containing titles are reported, never picked from.
-        title_hits = find_title_substring_entries(name_or_id, index)
+    title_hint = ""
+    query = name_or_id.strip()
+    if not resolved.get("name_en") and resolved["confidence"] != "ambiguous" and len(query) >= 2:
+        # Check raw uniqueness before filtering so that a weaker second title
+        # cannot turn a multiple-title query into a direct hit.
+        key = query.casefold()
+        title_hits = find_title_substring_entries(query, index)
         if len(title_hits) == 1:
-            page = load_entry_page(title_hits[0], wiki_root)
-            if page is not None:
-                out = _entity_page_result(
-                    page, {"match": "unique_title_substring", "query": name_or_id}, path)
-                out["note"] = out.get("note", "") + _FUZZY_DECLARE_NOTE + "（本页实际是「{}」）".format(
-                    title_hits[0].title_zh or title_hits[0].title_en)
-                return out
-    if len(title_hits) > 1:
-        titles = [e.title_zh or e.title_en for e in title_hits[:8]]
-        note += "。标题包含该名称的页面有 {} 个（如：{}），请用完整名称重查。".format(
-            len(title_hits), "、".join(titles))
+            hit = title_hits[0]
+            if (_title_has_enough_overlap(key, hit)
+                    and not _has_competing_name(key, hit, index, wiki_root)):
+                page = load_entry_page(hit, wiki_root)
+                if page is not None:
+                    out = _entity_page_result(
+                        page, {"match": "unique_title_substring", "query": name_or_id}, path)
+                    out["note"] = out.get("note", "") + _FUZZY_DECLARE_NOTE + "（本页实际是「{}」）".format(
+                        hit.title_zh or hit.title_en)
+                    return out
+        elif title_hits:
+            titles = [entry.title_zh or entry.title_en for entry in title_hits[:8]]
+            title_hint = "标题包含该名称的页面有 {} 个（如：{}），请用完整名称重查。".format(
+                len(title_hits), "、".join(titles))
+    if title_hint:
+        note += "。" + title_hint
     if resolved.get("suggestions") and not resolved["candidates"]:
         # 名字压根没解析到、只有几个「长得像」的——这条路径此前会被 _EMPTY_CHECKS 判空
         # 后直接降级经典链，模型看不到任何「库里没有这个名字」的信号，只能对着检索片段
         # 自由发挥。改为如实回报并把猜测标死（同 #118 的追加式补报做法）。
         return {"found": False, "page": None, "resolved_via": resolved,
                 "suggestions": list(resolved["suggestions"]),
-                "note": _RESOLVER_NEAR_MISS_NOTE}
+                "note": _RESOLVER_NEAR_MISS_NOTE + title_hint}
     if resolved["confidence"] == "ambiguous":
         # Chinese aliases may themselves collapse same-named faction copies.
         # Expand those candidates before asking the model to re-query, so it
@@ -512,34 +576,25 @@ def _same_name_disclosure(
     rows = same_name_factions(db_path, unit_id)
     if not rows:
         return None
-    points = {p.unit_id: p.points
-              for p in _calc_points_impl(db_path, [r[0] for r in rows])}
+    values = _calc_points_impl(db_path, [row[0] for row in rows])
     return [{"candidate": "{} ({})".format(name_en, faction or "?"),
-             "unit_id": uid, "faction": faction, "points": points.get(uid),
-             "is_the_one_answered_above": uid == unit_id}
-            for uid, name_en, faction in rows]
+             "unit_id": uid, "faction": faction, "points": value.points,
+             "is_the_one_answered_above": uid == unit_id, **_point_citation(value)}
+            for (uid, name_en, faction), value in zip(rows, values)]
 
 
-def _official_point_sources(db_path, unit_ids):
-    """Cite MFM only when the returned units carry current source provenance."""
-    import json
-    import sqlite3
-    from contextlib import closing
-    sources = []
-    with closing(sqlite3.connect(str(db_path))) as conn:
-        for uid in set(unit_ids):
-            if not uid:
-                continue
-            row = conn.execute("SELECT points_json FROM units WHERE id=?", (uid,)).fetchone()
-            try:
-                source = (json.loads(row[0] or "{}").get("mfm") or {}) if row else {}
-            except (ValueError, AttributeError, TypeError):
-                continue
-            if source.get("current") is True and source.get("source_url"):
-                item = {"url": source["source_url"], "fetched_at": source.get("fetched_at")}
-                if item not in sources:
-                    sources.append(item)
-    return sources
+def _point_citation(value: UnitPoints) -> Dict[str, Any]:
+    return {"points_sources": [value.points_source]} if value.points_source else {}
+
+
+def _published_mfm_links(unit: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Keep the existing citation consumer payload alongside the dated evidence."""
+    if unit.get("official_prices"):
+        return [{"url": row["source_url"], "fetched_at": row["fetched_at"]}
+                for row in unit["official_prices"]]
+    return [{"url": source["url"], "fetched_at": source.get("fetched_at")}
+            for source in unit.get("points_sources", [])
+            if source["status"] == "published_snapshot" and source.get("url")]
 
 
 def calc_points(
@@ -600,7 +655,7 @@ def calc_points(
                 selected = None
             if str(query).strip().startswith(("@mfm:", "@literal:")):
                 if selected:
-                    units.append(selected)
+                    units.append(with_ledger_points_sources(selected))
                 else:
                     units.append({"unit_id": None, "name_en": None, "points": None,
                                   "query": str(query), "unresolved": True,
@@ -609,7 +664,7 @@ def calc_points(
                 continue
         if r.note != UNKNOWN_UNIT_NOTE:
             units.append({"unit_id": r.unit_id, "name_en": r.name_en,
-                          "points": r.points, "note": r.note})
+                          "points": r.points, "note": r.note, **_point_citation(r)})
             continue
 
         if resolver is None and Path(db_path) != Path(DB_PATH):
@@ -632,8 +687,10 @@ def calc_points(
             from db_compile.source_archive import archive_price_identity_matches
             if official and not archive_price_identity_matches(archived, official):
                 official = None
-            current = official or {"unit_id": None, "name_en": archived["name_en"],
-                                   "points": None, "note": archived["source_scope"]}
+            current = (with_ledger_points_sources(official) if official else {
+                "unit_id": None, "name_en": archived["name_en"],
+                "points": None, "note": archived["source_scope"],
+            })
             identity_note = (
                 " 历史记录的已验证单位编成与版本边界见 "
                 "historical_record.identity_scope；不得反称缓存未区分这些版本。"
@@ -658,14 +715,14 @@ def calc_points(
         # exact canonical match keeps its existing valid ID/current-tier path.
         if official and (not canonical_id or resolved.get("confidence") != "exact"
                          or not _canonical_identity_matches(db_path, canonical_id, official)):
-            units.append(official)
+            units.append(with_ledger_points_sources(official))
             continue
         if canonical_id:
             retry = _calc_points_impl(db_path, [canonical_id])[0]
             if retry.note != UNKNOWN_UNIT_NOTE:
                 entry: Dict[str, Any] = {
                     "unit_id": retry.unit_id, "name_en": retry.name_en,
-                    "points": retry.points, "note": retry.note,
+                    "points": retry.points, "note": retry.note, **_point_citation(retry),
                     "query": str(query),
                     "resolved_via": {"canonical_id": canonical_id,
                                      "confidence": resolved.get("confidence")},
@@ -699,7 +756,7 @@ def calc_points(
             continue
 
         if official:
-            units.append(official)
+            units.append(with_ledger_points_sources(official))
             continue
         unresolved.append(str(query))
         near = (resolved or {}).get("suggestions") or []
@@ -711,10 +768,9 @@ def calc_points(
                                else _CALC_POINTS_UNRESOLVED_NOTE)})
 
     out: Dict[str, Any] = {"found": True, "units": units}
-    sources = _official_point_sources(db_path, [u.get("unit_id") for u in units])
+    sources: List[Dict[str, Any]] = []
     for unit in units:
-        for price in unit.get("official_prices", []):
-            item = {"url": price["source_url"], "fetched_at": price["fetched_at"]}
+        for item in _published_mfm_links(unit):
             if item not in sources:
                 sources.append(item)
     if sources:
@@ -743,7 +799,8 @@ def _points_for_candidates(
             continue
         r = _calc_points_impl(db_path, [cid])[0]
         out.append({"candidate": cand, "unit_id": r.unit_id,
-                    "name_en": r.name_en, "points": r.points, "note": r.note})
+                    "name_en": r.name_en, "points": r.points, "note": r.note,
+                    **_point_citation(r)})
     return out
 
 
@@ -771,7 +828,8 @@ def get_datasheet(
     from contextlib import closing
     from dataclasses import asdict
 
-    from db_compile.ability_localization import localized_ability_name, matched_ability_entries
+    from db_compile.ability_localization import (localized_ability_name, matched_ability_entries,
+                                                 split_ability_entries)
     from db_compile.datasheet import AmbiguousUnitName, find_datasheet, load_abilities
 
     db_path = db_path or DB_PATH
@@ -835,8 +893,15 @@ def get_datasheet(
     ability_index: List[dict] = []
     # Keep the compact names at the wire head and the full official rows at the
     # tail. Long weapon and translation tables can occupy the middle.
-    out: Dict[str, Any] = {"found": True, "ability_index": ability_index, "datasheet": asdict(ds)}
-    sources = _official_point_sources(db_path, [ds.unit_id])
+    with closing(sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+        body = body_sources(conn, ds.unit_id)
+        abilities = load_abilities(conn, ds.unit_id)
+    out: Dict[str, Any] = {"found": True, "ability_index": ability_index, "body_sources": body,
+                           "points_sources": [ds.points_source] if ds.points_source else []}
+    datasheet = asdict(ds)
+    datasheet.pop("points_source")
+    out["datasheet"] = datasheet
+    sources = _published_mfm_links(out)
     if sources:
         out["official_sources"] = sources
         out["source_scope"] = (
@@ -863,7 +928,16 @@ def get_datasheet(
     except Exception as exc:  # noqa: BLE001
         # 表不存在/未建中文层是预期情形（中文层可选），但要留痕，不能装作没发生
         _log.warning("get_datasheet：黑图书馆中文层加载失败（unit_id=%s）：%s", ds.unit_id, exc)
+    entries, faction_labels = split_ability_entries((zh or {}).get("能力"))
+    localized = matched_ability_entries(entries, abilities)
+    if faction_labels:
+        out["blacklibrary_faction_labels"] = faction_labels
     if zh:
+        if zh.get("能力") is not None:
+            # Keep only explicitly matched rows beside the canonical abilities.
+            # Without an English layer, keep the standalone Chinese source text.
+            selected = [dict(item, canonical_name_en=name) for name, item in localized.items()]
+            zh = {**zh, "能力": selected if abilities else entries}
         out["datasheet_zh"] = zh
         # 两源数值不一致时显式标注，防止一次回答内部自相矛盾——官方英文块为准。
         conflicts = None
@@ -882,13 +956,10 @@ def get_datasheet(
             out["note"] = (out.get("note", "")
                            + "黑图书馆中文层与官方源在部分属性上不一致，"
                              "数值以官方英文属性块(datasheet)为准。")
-    with closing(sqlite3.connect(str(db_path))) as conn:
-        abilities = load_abilities(conn, ds.unit_id)
-    localized = matched_ability_entries((zh or {}).get("能力"), abilities)
     for ability in abilities:
         name = ability["name_en"]
         identity = {"name_en": name}
-        translation = ability.get("name_zh") or localized_ability_name(localized.get(name, {}))
+        translation = ability.get("name_zh") or localized_ability_name(localized.get(name.strip(), {}))
         if translation and translation.casefold() != name.casefold():
             identity["name_zh"] = translation
         ability_index.append(identity)
@@ -1479,7 +1550,8 @@ TOOL_SPECS: List[Dict[str, str]] = [
     {"name": "validate_roster", "description": "解析文本军表并用引擎验表；未识别行必须显式修正"},
     {"name": "critique_roster", "description": "解析文本军表、验表并模拟点评；需明确模型数和武器装配，未识别行须先修正"},
     {"name": "calc_points", "description": "精确算分"},
-    {"name": "get_datasheet", "description": "权威兵牌：能力名见 ability_index，效果见 abilities；也提供属性、武器及点数"},
+    {"name": "get_datasheet", "description": "权威兵牌：能力名称见 ability_index，英文原文见 abilities。"
+     "黑图书馆阵营标签只供识别来源，不计为能力，也不证明适用性。另提供属性、武器及点数"},
     {"name": "archive_answer", "description": "把判定/结论存为 wiki 页（本迭代未接线）"},
     {"name": "rag_search", "description": "现有混合检索（兜底）"},
     {"name": "entity_resolver", "description": "中文名/英文名/社区俗名 → canonical id"},

@@ -113,6 +113,7 @@ export interface EntityCard {
   composition: RichText[];
   keywords: string; // 单位关键词
   factionKeywords?: string; // 阵营关键词
+  blacklibraryFactionLabels?: string[] | null;
   legend?: string; // 背景文案
   faction: string;
   src: string; // 数据来源

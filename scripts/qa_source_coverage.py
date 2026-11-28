@@ -193,6 +193,25 @@ Never award numerical facts or infer an absent current source. Missing/uncertain
 statements are false. These are narrow source checks, not a new factual judge."""
 
 
+def validate_coverage_evidence(contract, answer, result):
+    """Validate and classify cited claims independently of the judge transport."""
+    if not isinstance(result, dict) or set(result) != {"requirements", "prohibitions"}:
+        raise ValueError("coverage response needs exactly both claim groups")
+    for group, flag in (("requirements", "satisfied"), ("prohibitions", "present")):
+        entries = result[group]
+        if not isinstance(entries, dict) or set(entries) != set(contract[group]):
+            raise ValueError("coverage response claim IDs differ from contract")
+        for entry in entries.values():
+            if not isinstance(entry, dict) or set(entry) != {flag, "quote"} or type(entry[flag]) is not bool:
+                raise ValueError("coverage response needs strict booleans and evidence quotes")
+            quote = entry["quote"]
+            if not isinstance(quote, str) or (entry[flag] and (not quote.strip() or quote not in answer)) or (not entry[flag] and quote != ""):
+                raise ValueError("coverage response is not supported by literal answer evidence")
+    rejected = any(e["present"] for e in result["prohibitions"].values())
+    complete = all(e["satisfied"] for e in result["requirements"].values())
+    return "rejected" if rejected else "qualified" if complete else "missing"
+
+
 def check_source_coverage(model, client, item, answer):
     contract = item["coverage_contract"]
     check = {"contract": contract, "status": "unverified"}
@@ -207,21 +226,7 @@ def check_source_coverage(model, client, item, answer):
             response_format={"type": "json_object"},
         )
         result = loads_benchmark_json(response.choices[0].message.content)
-        if not isinstance(result, dict) or set(result) != {"requirements", "prohibitions"}:
-            raise ValueError("coverage response needs exactly both claim groups")
-        for group, flag in (("requirements", "satisfied"), ("prohibitions", "present")):
-            entries = result[group]
-            if not isinstance(entries, dict) or set(entries) != set(contract[group]):
-                raise ValueError("coverage response claim IDs differ from contract")
-            for entry in entries.values():
-                if not isinstance(entry, dict) or set(entry) != {flag, "quote"} or type(entry[flag]) is not bool:
-                    raise ValueError("coverage response needs strict booleans and evidence quotes")
-                quote = entry["quote"]
-                if not isinstance(quote, str) or (entry[flag] and (not quote.strip() or quote not in answer)) or (not entry[flag] and quote != ""):
-                    raise ValueError("coverage response is not supported by literal answer evidence")
-        rejected = any(e["present"] for e in result["prohibitions"].values())
-        complete = all(e["satisfied"] for e in result["requirements"].values())
-        check.update(result, status="rejected" if rejected else "qualified" if complete else "missing")
+        check.update(result, status=validate_coverage_evidence(contract, answer, result))
     except Exception as exc:
         # Do not turn a coverage API/parse failure into acceptance or dump credentials.
         check["error"] = type(exc).__name__

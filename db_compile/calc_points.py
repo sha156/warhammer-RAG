@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional
 
+from db_compile.tool_provenance import canonical_points_source
+
 MISSING_COST_NOTE = "该单位在 Wahapedia 点数表中无记录，无法计算点数"
 UNKNOWN_UNIT_NOTE = "未找到该 unit id"
 
@@ -43,6 +45,7 @@ class UnitPoints:
     name_en: Optional[str]
     points: Optional[int]
     note: Optional[str]
+    points_source: Optional[dict] = None
 
 
 def calc_points(db_path: Path, unit_ids: List[str]) -> List[UnitPoints]:
@@ -59,15 +62,13 @@ def calc_points(db_path: Path, unit_ids: List[str]) -> List[UnitPoints]:
                 continue
             name_en, points_json = row
             pts = _min_points(points_json) if points_json is not None else None
+            source = canonical_points_source(points_json, pts)
             if pts is None:
-                try:
-                    retired = (json.loads(points_json or "{}").get("mfm") or {}).get("current") is False
-                except (ValueError, AttributeError):
-                    retired = False
+                retired = source and source["status"] == "historical"
                 note = "该单位未匹配到最新官方 MFM；历史点数不作为当前点数" if retired else MISSING_COST_NOTE
-                out.append(UnitPoints(uid, name_en, None, note))
+                out.append(UnitPoints(uid, name_en, None, note, source))
             else:
-                out.append(UnitPoints(uid, name_en, pts, None))
+                out.append(UnitPoints(uid, name_en, pts, None, source))
         return out
     finally:
         conn.close()
