@@ -40,7 +40,7 @@ and will overwrite the database again.
 | F7 | Docker restart durability | R7 | anything | default | S | todo |
 | F8 | Repo hygiene + CLAUDE.md trim | R9; F1, F2, F5 for their worktrees | — | default | M | todo |
 | F9 | Card/chat abilities keep English rows; stop counting the faction heading (Captain, R7 chat 06) | R9 | F1–F7 | default | M | todo (scope: `R7/F9-scope/REPORT.md`) |
-| F10 | 07b Core-Rules coverage: section-aware retrieval (§05.04 with p.16–17), passage-aware packing instead of the 2,600/1,200 character cut, keep retrieved evidence when the step budget ends instead of `_fallback` replacing it | R9 | F1–F9 | strongest | M | todo (diagnosis: `R7/R7g/07b-diagnosis/REPORT.md`) |
+| F10 | 07b Core-Rules coverage: section-aware retrieval (§05.04 with p.16–17), passage-aware packing instead of the 2,600/1,200 character cut, keep retrieved evidence when the step budget ends instead of `_fallback` replacing it | R9 | F1–F9 | strongest | M | code done 2026-11-28 on `feat/f10-core-rules-coverage` (`cb0c452f2`, merged with `main` in `227cd2ca3`; offline wire check carries all 5 clauses for the six 07b queries; full native 5,839/0/0/0); live 07b replay not run; PR not opened |
 | F11 | Tighten the `get_entity` unique-title-substring fallback: 49 newly surfaced wrong pages (e.g. `Blast` → Kustom Boosta-blasta, `增援` → 撤退并增援); try Latin word boundaries, query/title length ratio ≈0.5, skip keyword names; keep the multiple-title hint through the near-miss return | R9 | F1–F10 | default | S | todo (evidence: `R7/R7g/blast-radius/rerun-unique-substring/`) |
 | F12 | Restore identity-only aliases for retired spellings that still name live units (XV107, 冷星战斗服指挥官, 幻影泰坦, 警戒者小队, 坦克指挥官 → ambiguous), clean `name_zh` suffixes such as （疑似删除）, re-pin the DB (R8 #4, #44, #52, #63, #111) | R9 | F1 | strongest | M | todo (`R8/triage/REPORT.md`) |
 | F13 | DB corrections: Berzerkers T5 (World Eaters FP v1.3), #114/#115 point values vs the Sep 14 MFM | F3 | — | strongest | S | todo (known v3.7 README divergences) |
@@ -1005,6 +1005,22 @@ Tasks:
 
 - 2026-11-28 — corrected R8c and F16 coverage counts — saved R8c summary and per-answer
   quote replay agree; the old counts match the pre-R8c run — F16 worker.
+
+- 2026-11-28 — F10 code done on `feat/f10-core-rules-coverage`, not yet merged — when a
+  question asks how attacks pick and lose targets, search now puts reviewed excerpts of
+  Core Rules p.16 (select targets), p.17 (04.03 resolve attacks) and p.18 (05.04 excess
+  attacks are lost) first and drops the whole pages they come from; if any expected
+  heading is missing it adds nothing. Tool output sent to the model is cut at whole
+  passages, fields and weapon rows and says what was left out, instead of cutting at a
+  character count. When the step budget runs out with PDF passages in hand, the model
+  gets one more turn to answer from them instead of the fallback replacing them; the
+  empty-result checks are unchanged. Offline check on the real index, no LLM: all five
+  clauses reach the model message for the six 07b queries and the verbatim query (about
+  3,400 characters). Nine new or tightened tests fail on the old code and pass now (the
+  fail-closed test passes on both by design). Full native 5,839 passed / 0 failed /
+  0 errors / 0 skipped after merging `main`; live DB hash unchanged (`f6f901656e4f…`).
+  Not done: live 07b replay and benchmark (no paid calls allowed); the emergency
+  evidence summary still cuts each passage at 500 characters — Claude (Sonnet 5.5) worker.
 
 ## Review log
 
