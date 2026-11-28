@@ -206,12 +206,93 @@ class EntityResolver:
             if self._zh_norm_to_id.setdefault(norm, zh_cid) != zh_cid:
                 self._zh_norm_to_id[norm] = None
 
+        # units.name_zh as an EXACT key source (R8b). It is consulted only after
+        # every existing alias/name_en route has missed, and it never feeds the
+        # fuzzy pool. Buckets keep all rows so reprints/cross-faction homonyms
+        # are reported, not guessed: see _resolve_unit_zh_bucket.
+        self._unit_zh_exact: Dict[str, List[str]] = {}
+        self._unit_zh_norm: Dict[str, List[str]] = {}
+        self._unit_meta: Dict[str, Tuple[str, Optional[str], Optional[str]]] = {}
+        # None ⇒ current membership unknown: never prefer one duplicate row.
+        self._active_ids: Optional[frozenset] = None
+        if db_path is not None and Path(db_path).exists():
+            self._load_unit_zh_index(Path(db_path))
+
         self._unit_aliases = load_unit_aliases(app_path) if app_path else {}
         # A removed exact alias is not a typo of a nearby surviving unit.
         # This audited negative identity list contains no rule prose or target
         # mappings; surviving exact/normalized/community mappings take priority.
         self._retired_alias_norms = frozenset(
             _sep_normalized(alias) for alias in retired_alias_spellings())
+
+    def _load_unit_zh_index(self, db_path: Path) -> None:
+        uri = db_path.resolve().as_uri() + "?mode=ro"
+        with sqlite3.connect(uri, uri=True) as conn:
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(units)")}
+            if not {"id", "name_en", "name_zh", "faction_id"} <= cols:
+                return
+            rows = conn.execute(
+                "SELECT id, name_en, name_zh, faction_id FROM units ORDER BY id").fetchall()
+            try:
+                from db_compile.active_units import active_unit_ids
+                self._active_ids = frozenset(active_unit_ids(conn))
+            except sqlite3.Error:
+                self._active_ids = None
+        for cid, en, zh, faction in rows:
+            self._unit_meta[cid] = (en, zh, faction)
+            zh = (zh or "").strip()
+            if not zh:
+                continue
+            for index, key in ((self._unit_zh_exact, zh),
+                               (self._unit_zh_norm, _sep_normalized(zh))):
+                if key:
+                    index.setdefault(key, []).append(cid)
+
+    def _unit_label(self, cid: str) -> str:
+        en, _, faction = self._unit_meta.get(cid, (None, None, None))
+        return "{} ({})".format(self._id_to_en.get(cid) or en or cid,
+                                self._id_to_faction.get(cid) or faction or "?")
+
+    def _resolve_unit_zh_bucket(self, ids: List[str]) -> ResolveResult:
+        """One row ⇒ exact. Several rows of one faction with exactly one active
+        row ⇒ that row. Anything else (cross-faction homonyms, reprints with
+        zero or several active rows, unknown membership) ⇒ ambiguous."""
+        if len(ids) == 1:
+            cid = ids[0]
+        else:
+            factions = {self._unit_meta[c][2] for c in ids}
+            active = [c for c in ids if self._active_ids is not None and c in self._active_ids]
+            if len(factions) != 1 or len(active) != 1:
+                return ResolveResult(None, None, "ambiguous",
+                                     list(dict.fromkeys(self._unit_label(c) for c in ids)))
+            cid = active[0]
+        return ResolveResult(cid, self._id_to_en.get(cid) or self._unit_meta[cid][0], "exact")
+
+    def _resolve_unit_zh(self, name: str) -> Optional[ResolveResult]:
+        ids = self._unit_zh_exact.get(name) or self._unit_zh_norm.get(_sep_normalized(name))
+        return self._resolve_unit_zh_bucket(ids) if ids else None
+
+    def _prefer_active(self, result: ResolveResult) -> ResolveResult:
+        """A resolved inactive row with exactly one active same-faction duplicate
+        (same name_zh after separator normalisation, or same name_en) yields the
+        active row. Otherwise the result is returned unchanged."""
+        cid = result.canonical_id
+        if (not cid or self._active_ids is None or cid in self._active_ids
+                or cid not in self._unit_meta):
+            return result
+        en, zh, faction = self._unit_meta[cid]
+        en_key = (en or "").casefold()
+        zh_key = _sep_normalized((zh or "").strip())
+        siblings = [
+            c for c, (e, z, f) in self._unit_meta.items()
+            if c != cid and f == faction and c in self._active_ids
+            and ((en_key and (e or "").casefold() == en_key)
+                 or (zh_key and _sep_normalized((z or "").strip()) == zh_key))]
+        if len(siblings) != 1:
+            return result
+        new = siblings[0]
+        return ResolveResult(new, self._id_to_en.get(new) or self._unit_meta[new][0],
+                             result.confidence, result.candidates, result.suggestions)
 
     def _qualified_candidates(self, key: str) -> List[str]:
         """碰撞桶 → `Name (FACTION)` 候选串（可原样回填 resolve 精确重查）。"""
@@ -283,6 +364,9 @@ class EntityResolver:
         return ResolveResult(None, None, "ambiguous" if matches else "none", candidates)
 
     def resolve(self, name: str) -> ResolveResult:
+        return self._prefer_active(self._resolve(name))
+
+    def _resolve(self, name: str) -> ResolveResult:
         # Community indirection supplies another query, not stronger identity
         # evidence. Resolve only its terminal target; preserve fuzzy/ambiguous/
         # none results instead of promoting a guess or retrying the nickname.
@@ -315,6 +399,12 @@ class EntityResolver:
                 return ResolveResult(None, None, "none")
             seen.add(name)
             name = self._unit_aliases[name]
+
+        # units.name_zh: an exact surviving mapping, so it precedes the retired
+        # check, but only after every alias/name_en route above has missed.
+        unit_zh = self._resolve_unit_zh(name)
+        if unit_zh is not None:
+            return unit_zh
 
         if _sep_normalized(name) in self._retired_alias_norms:
             return ResolveResult(None, None, "none")

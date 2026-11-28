@@ -154,7 +154,31 @@ def test_actual_alias_identities_are_unchanged(retirement_assets, retirement_sna
     if state != "active":
         key = "original_aliases" if state == "original" else "retained_aliases"
         assert aliases == retirement_snapshot[key]
+    redirected = {}
     for name, cid in aliases.items():
         result = resolver.resolve(name)
-        assert result.canonical_id == cid, (name, cid, result)
-        assert result.confidence == "exact"
+        assert result.confidence == "exact", (name, cid, result)
+        if result.canonical_id != cid:
+            redirected[name] = (cid, result.canonical_id)
+    # R8b: an alias whose stored target is an inactive reprint resolves to its
+    # sole active same-faction sibling. Pin the exact set so any other identity
+    # change still fails, and confirm each redirect against the database.
+    assert redirected == _ACTIVE_SIBLING_REDIRECTS
+    _assert_inactive_to_active_same_faction(source, redirected.values())
+
+
+# Alias name -> (stored inactive target, active same-faction sibling).
+_ACTIVE_SIBLING_REDIRECTS = {"地狱剥皮机": ("000004101", "000001144")}
+
+
+def _assert_inactive_to_active_same_faction(db_path, pairs):
+    import sqlite3
+
+    from db_compile.active_units import active_unit_ids
+
+    with sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True) as conn:
+        active = set(active_unit_ids(conn))
+        faction = dict(conn.execute("SELECT id, faction_id FROM units"))
+    for old, new in pairs:
+        assert old not in active and new in active, (old, new)
+        assert faction[old] == faction[new], (old, new)

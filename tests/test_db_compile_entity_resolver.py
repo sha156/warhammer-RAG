@@ -385,3 +385,91 @@ class TestEntityResolverRealData:
         )
 
         assert resolved_any is False
+
+
+class TestUnitNameZhExactIndex:
+    """R8b: units.name_zh is an EXACT key source after every alias/name_en route
+    misses; same-faction reprints prefer the single active row; cross-faction
+    homonyms stay ambiguous; nothing fabricated gains an id."""
+
+    ACTIVE = json.dumps({"items": [], "mfm": {"current": True}})
+    RETIRED = json.dumps({"items": [], "mfm": {"current": False}})
+
+    @classmethod
+    def _db(cls, tmp_path, units, aliases=()):
+        import sqlite3
+        db = tmp_path / "units.sqlite"
+        conn = sqlite3.connect(str(db))
+        conn.execute("CREATE TABLE units (id TEXT, name_en TEXT, name_zh TEXT, "
+                     "faction_id TEXT, points_json TEXT)")
+        conn.executemany("INSERT INTO units VALUES (?,?,?,?,?)", [
+            (cid, en, zh, fac, cls.ACTIVE if active else cls.RETIRED)
+            for cid, en, zh, fac, active in units])
+        conn.execute("CREATE TABLE official_mfm_points (id TEXT)")
+        conn.execute("CREATE TABLE datasheets (id TEXT, name TEXT, faction_id TEXT)")
+        conn.executemany("INSERT INTO datasheets VALUES (?,?,?)",
+                         [(cid, en, fac) for cid, en, _, fac, _ in units])
+        conn.execute("CREATE TABLE aliases (alias TEXT, canonical_id TEXT, lang TEXT, source TEXT)")
+        conn.executemany("INSERT INTO aliases VALUES (?,?,'zh','test')", list(aliases))
+        conn.commit()
+        conn.close()
+        return EntityResolver(db_path=db)
+
+    def test_single_row_name_zh_resolves_exact(self, tmp_path):
+        r = self._db(tmp_path, [("000001650", "Skorpius Dunerider", "蝎式沙丘运输车", "AdM", True)])
+        result = r.resolve("蝎式沙丘运输车")
+        assert (result.canonical_id, result.confidence) == ("000001650", "exact")
+        assert r.resolve("蝎式·沙丘运输车").canonical_id == "000001650"  # separator variant
+
+    def test_same_faction_reprint_prefers_single_active_row(self, tmp_path):
+        r = self._db(tmp_path, [
+            ("000004101", "Hellflayer", "地狱剥皮机", "CD", False),
+            ("000001144", "Hellflayers", "地狱剥皮机", "CD", True)])
+        assert r.resolve("地狱剥皮机").canonical_id == "000001144"
+        # An inactive row reached by name_en is redirected to its active sibling.
+        assert r.resolve("Hellflayer").canonical_id == "000001144"
+
+    def test_same_faction_reprint_without_single_active_row_is_ambiguous(self, tmp_path):
+        r = self._db(tmp_path, [
+            ("1", "Alpha", "甲型", "CD", True), ("2", "Alpha Two", "甲型", "CD", True)])
+        result = r.resolve("甲型")
+        assert result.canonical_id is None and result.confidence == "ambiguous"
+
+    def test_cross_faction_name_zh_stays_ambiguous(self, tmp_path):
+        r = self._db(tmp_path, [
+            ("000000954", "Helbrute", "地狱兽", "CSM", True),
+            ("000002632", "Helbrute", "地狱兽", "WE", True),
+            ("3", "Rhino", "犀牛", "SM", True), ("4", "Rhino", "犀牛", "CSM", True)])
+        result = r.resolve("犀牛")
+        assert result.canonical_id is None and result.confidence == "ambiguous"
+        assert set(result.candidates) == {"Rhino (SM)", "Rhino (CSM)"}
+
+    def test_existing_alias_still_wins_over_name_zh_bucket(self, tmp_path):
+        r = self._db(tmp_path, [
+            ("000000954", "Helbrute", "地狱兽", "CSM", True),
+            ("000002632", "Helbrute", "地狱兽", "WE", True)],
+            aliases=[("地狱兽", "000002632")])
+        assert r.resolve("地狱兽").canonical_id == "000002632"
+
+    def test_fabricated_name_gets_no_id(self, tmp_path):
+        r = self._db(tmp_path, [("000001650", "Skorpius Dunerider", "蝎式沙丘运输车", "AdM", True)])
+        for q in ("烈焰风暴巨龙", "冥灯装甲卫士", "Flamestorm Drake"):
+            assert r.resolve(q).canonical_id is None
+
+
+class TestUnitNameZhRealDb:
+    import pytest as _pytest
+    pytestmark = _pytest.mark.skipif(
+        not Path("db/wh40k.sqlite").exists(), reason="需要 db/wh40k.sqlite")
+
+    def _r(self):
+        return EntityResolver(Path("wiki/terms.json"), Path("app.py"), Path("db/wh40k.sqlite"))
+
+    def test_r8b_anchors(self):
+        r = self._r()
+        assert (r.resolve("蝎式沙丘运输车").canonical_id, r.resolve("蝎式沙丘运输车").confidence) \
+            == ("000001650", "exact")
+        assert r.resolve("地狱剥皮机").canonical_id == "000001144"
+        assert r.resolve("地狱兽").canonical_id == "000002632"
+        for q in ("烈焰风暴巨龙", "冥灯装甲卫士", "Flamestorm Drake"):
+            assert r.resolve(q).canonical_id is None
