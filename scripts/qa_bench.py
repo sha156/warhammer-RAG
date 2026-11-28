@@ -311,8 +311,9 @@ def init_resources():
     return app, vs, bm25, reranker, tools
 
 
-def _dedup_sources(passages):
-    seen, out = set(), []
+def _dedup_sources(passages, prior_sources=()):
+    out = list(prior_sources)
+    seen = {(s["book"], s.get("page", "?")) for s in out if s.get("book")}
     for p in passages:
         key = (p.get("book", "未知"), p.get("page", "?"))
         if key not in seen:
@@ -327,11 +328,16 @@ def _with_dated_note(answer, passages):
     return append_note(answer, dated_source_note(answer, passages))
 
 
-def answer_classic(app, vs, bm25, reranker, provider, model, client, question):
+def answer_classic(app, vs, bm25, reranker, provider, model, client, question, *, prior_evidence=None):
     passages = app.hybrid_retrieve(question, vs, bm25, reranker)
     if not passages:
+        if prior_evidence:
+            return prior_evidence.prepend_to("PDF 兜底未检索到相关段落。"), prior_evidence.sources
         return "档案缺失，建议查阅原始规则书。", []
-    context = app.SYSTEM_PROMPT.replace("{context}", app.format_context(passages))
+    context = app.format_context(passages)
+    if prior_evidence:
+        context = prior_evidence.prepend_to(context)
+    context = app.SYSTEM_PROMPT.replace("{context}", context)
     resp = client.chat.completions.create(
         model=model,
         messages=[
@@ -342,7 +348,10 @@ def answer_classic(app, vs, bm25, reranker, provider, model, client, question):
         max_tokens=1600,
         stream=False,
     )
-    return _with_dated_note(resp.choices[0].message.content, passages), _dedup_sources(passages)
+    answer = _with_dated_note(resp.choices[0].message.content, passages)
+    if prior_evidence:
+        answer = prior_evidence.prepend_to(answer)
+    return answer, _dedup_sources(passages, prior_evidence.sources if prior_evidence else ())
 
 
 def retrieve_and_answer_classic(app, vs, bm25, reranker, model, client, question):
@@ -418,7 +427,8 @@ def answer_agent(app, vs, bm25, reranker, tools, provider, model, client, questi
     }
     if result.degraded:
         answer, sources = answer_classic(
-            app, vs, bm25, reranker, provider, model, client, question
+            app, vs, bm25, reranker, provider, model, client, question,
+            prior_evidence=result.prior_evidence,
         )
         meta["fell_back_to_classic"] = True
         return answer, sources, meta
