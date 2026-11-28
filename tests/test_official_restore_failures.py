@@ -133,6 +133,32 @@ def test_legacy_success_and_optional_warning_continue(tmp_path, monkeypatch, ent
         assert conn.execute("SELECT text_zh FROM abilities ORDER BY id").fetchall() == [("new",), ("new",)]
 
 
+def test_plain_build_cli_restores_legacy_mfm_cache(tmp_path, monkeypatch):
+    from db_compile.__main__ import main
+    from tests.test_authority_rebuild import minimal_authority
+
+    cfg, _ = minimal_authority(tmp_path)
+    cache = tmp_path / update.UpdateConfig().mfm_json
+    cache.parent.mkdir(parents=True)
+    cache.write_text(json.dumps({
+        "fetched_at": "2026-09-14",
+        "factions": {"orks": [["GORKANAUT", "YOUR UNIT COSTS", "1 model", 325]]},
+    }), encoding="utf-8")
+    details = tmp_path / update.UpdateConfig().blacklibrary_details
+    details.parent.mkdir(parents=True)
+    details.write_bytes(cfg.blacklibrary_details.read_bytes())
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(source_reconcile, "MANIFEST", cfg.source_reconcile_manifest)
+    monkeypatch.setattr(sys, "argv", ["db_compile", "build", "--db", str(cfg.db),
+                                     "--csv-dir", str(cfg.csv_dir), "--terms", str(cfg.terms)])
+
+    main()
+    with closing(sqlite3.connect(cfg.db)) as conn:
+        price = json.loads(conn.execute("SELECT points_json FROM units WHERE id='one'").fetchone()[0])
+        assert price["points"] == 325
+        assert price["mfm"]["fetched_at"] == "2026-09-14"
+
+
 # Invoke the actual CLI against a complete local miniature source fixture.
 def _run_build_cli(tmp_path, manifest, csv_overrides, *, no_restore=False):
     from db_compile import authority_rebuild, retained_metadata

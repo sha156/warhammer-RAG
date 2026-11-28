@@ -117,6 +117,43 @@ def test_default_plan_and_full_retention_replay(tmp_path):
         assert price["points"] == 325 and price["mfm"]["current"] is True
 
 
+def test_rebuild_preserves_absent_official_metadata_tables(tmp_path):
+    cfg, raw = minimal_authority(tmp_path)
+    assert authority.rebuild_with_authorities(cfg, plan=authority.default_plan(cfg)).published
+    tables = ("official_rule_revisions", "official_unit_sources", "official_unit_source_revisions")
+    with closing(sqlite3.connect(cfg.db)) as conn, conn:
+        for table in tables:
+            conn.execute(f"DROP TABLE {table}")
+    plan = authority.make_plan(cfg, retention=prior_plan(cfg.db), current_snapshot=raw)
+
+    assert authority.rebuild_with_authorities(cfg, plan=plan).published
+    with closing(sqlite3.connect(cfg.db)) as conn:
+        present = {name for name, in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        assert present.isdisjoint(tables)
+
+
+@pytest.mark.parametrize("failure", ["csv", "restoration"])
+def test_failed_rebuild_removes_only_new_destination_directories(tmp_path, failure):
+    from dataclasses import replace
+
+    manifest = {"source_date": "2026-09-14", "patches": [], "invalidate_translation_for": ["missing"]}
+    cfg, raw = minimal_authority(tmp_path, manifest)
+    existing = tmp_path / "existing"
+    existing.mkdir()
+    cfg = replace(cfg, db=existing / "new" / "nested" / "target.sqlite")
+    if failure == "csv":
+        (cfg.csv_dir / "Factions.csv").unlink()
+    plan = authority.make_plan(cfg, retention=None, current_snapshot=raw)
+
+    if failure == "csv":
+        with pytest.raises(ValueError, match="Fresh CSV accounting failed"):
+            authority.rebuild_with_authorities(cfg, plan=plan)
+    else:
+        result = authority.rebuild_with_authorities(cfg, plan=plan)
+        assert not result.published and result.restoration.aborted_at == "stage_source_reconcile"
+    assert list(existing.iterdir()) == []
+
+
 @pytest.mark.parametrize("failure", ["late", "build_cancel", "restore_cancel", "adoption_cancel", "close", "replace"])
 def test_atomic_failure_after_private_build_preserves_destination(tmp_path, monkeypatch, failure):
     from db_compile import build, update

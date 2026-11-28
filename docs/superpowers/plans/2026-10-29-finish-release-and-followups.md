@@ -782,6 +782,11 @@ or an accepted, documented limit. Commit the result files.
    `full-failed-rechecks.xml` (3 passed, 0 failures/errors/skips); this is not a
    new full run. The full native gate, independent review and PR publication are
    pending with the coordinator.
+7. A review follow-up drops official metadata tables that the retained bundle pins
+   as absent, lets a plain `db_compile build` on a legacy pre-snapshot MFM cache
+   restore as `origin/main` does (`--authority-plan` stays strict), and removes only
+   the destination directories a failed rebuild created; four new regression cases
+   fail on the previous head and pass after the fix.
 
 The live database SHA-256 is
 `f6f901656e4fe70b2b94f965a1ea0e2ad79e8dfad5bd9867971533ffaae4ffe1`.

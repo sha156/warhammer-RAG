@@ -174,11 +174,14 @@ def main() -> None:
                 else:
                     cfg = UpdateConfig(offline=True, fetch_mfm=False, check_downloads=False, **overrides)
                     plan = authority_rebuild.default_plan(cfg)
-                result = authority_rebuild.rebuild_with_authorities(cfg, plan=plan)
-                report = result.build
+                if plan is not None:
+                    result = authority_rebuild.rebuild_with_authorities(cfg, plan=plan)
+                    report = result.build
             except (OSError, ValueError) as error:
                 print(f"Restored build failed: {error}")
                 raise SystemExit(1) from error
+            if plan is None:
+                report = build_database(cfg.csv_dir, cfg.db, cfg.terms)
         print("行数:", report.row_counts)
         if report.skipped:
             print("⚠️  缺 id 跳过行数:", report.skipped)
@@ -196,6 +199,16 @@ def main() -> None:
         if args.no_restore:
             print("\n⚠️  已跳过恢复：官方 MFM 分数/别名/中文层未补回，当前为降级库。"
                   "\n    需手动跑 `python -m db_compile update --offline` 或去掉 --no-restore 重建。")
+        elif result is None:
+            from db_compile.update import restore_authority_layers
+
+            print("\n重建完成，自动补回官方分数/别名/中文层（本地缓存，离线）…")
+            restoration = restore_authority_layers(cfg)
+            if not restoration.ok:
+                failures = ", ".join(stage.name for stage in restoration.stages if not stage.ok)
+                print(f"Required restoration failed: {restoration.aborted_at or failures}. "
+                      "Build is unsuccessful; the target may contain earlier committed stages.")
+                raise SystemExit(1)
         elif not result.ok:
             failures = ", ".join(stage.name for stage in result.restoration.stages if not stage.ok)
             print(f"Required restoration failed: {result.restoration.aborted_at or failures}.")

@@ -138,14 +138,16 @@ def make_plan(cfg, *, retention: dict[str, Any] | None,
             "coverage_delta": None}
 
 
-def default_plan(cfg) -> dict[str, Any]:
-    """Local old390-compatible BUILD plan; explicit plans govern staged claims.
+def default_plan(cfg) -> dict[str, Any] | None:
+    """Return the local pinned plan, or None for a pre-snapshot MFM cache.
 
     Observed local inventory is not independent historical acceptance evidence.
-    Missing/corrupt current history still rejects. A retained newer checkpoint
+    Current-format caches require matching raw receipts. A retained newer checkpoint
     requires the caller's selected explicit target rather than a silent downgrade.
     """
     cache = rm._json(cfg.mfm_json.read_text("utf-8"))
+    if "source_snapshot" not in cache and isinstance(cache.get("factions"), dict) and "fetched_at" in cache:
+        return None
     snapshot = cache.get("source_snapshot")
     if not snapshot:
         raise ValueError("Restored BUILD requires current raw MFM receipts; use --no-restore for raw import")
@@ -404,8 +406,22 @@ def rebuild_with_authorities(cfg, *, plan, retained_bundle=None) -> RebuildResul
         raise ValueError("Current source receipts/cache changed")
     candidate = target.with_name("." + target.name + ".authority-" + uuid.uuid4().hex + ".sqlite")
     private = dataclasses.replace(cfg, db=candidate, offline=True)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    created_dirs = []
+    published = False
     try:
+        missing_dirs = []
+        for directory in (target.parent, *target.parent.parents):
+            if directory.is_dir():
+                break
+            missing_dirs.append(directory)
+        for directory in reversed(missing_dirs):
+            try:
+                directory.mkdir()
+            except FileExistsError:
+                if not directory.is_dir():
+                    raise
+            else:
+                created_dirs.append(directory)
         build = build_database(private.csv_dir, candidate, private.terms,
             historical_mfm_snapshot=private.historical_mfm_snapshot,
             **({"prior_db_path": prior} if prior is not None else {}))
@@ -447,15 +463,29 @@ def rebuild_with_authorities(cfg, *, plan, retained_bundle=None) -> RebuildResul
         result = RebuildResult(True, True, build, restoration, verified,
                                _sha(bundle) if bundle is not None else None, _sha(plan))
         replace_with_retry(candidate, target)
+        published = True
         return result
     finally:
-        unwinding = sys.exception()
-        for path in (candidate, candidate.with_suffix(".tmp.sqlite")):
-            try:
-                if path.exists():
-                    path.unlink()
-            except BaseException as exc:
-                if unwinding is not None:
-                    unwinding.add_note("Private candidate cleanup failed: " + repr(exc))
-                else:
-                    raise
+        try:
+            unwinding = sys.exception()
+            for path in (candidate, candidate.with_suffix(".tmp.sqlite")):
+                try:
+                    path.unlink(missing_ok=True)
+                except BaseException as exc:
+                    if unwinding is not None:
+                        unwinding.add_note("Private candidate cleanup failed: " + repr(exc))
+                    else:
+                        raise
+        finally:
+            if not published:
+                unwinding = sys.exception()
+                for directory in reversed(created_dirs):
+                    try:
+                        directory.rmdir()
+                    except FileNotFoundError:
+                        pass
+                    except BaseException as exc:
+                        if unwinding is not None:
+                            unwinding.add_note("Private destination directory cleanup failed: " + repr(exc))
+                        else:
+                            raise

@@ -638,12 +638,17 @@ def restore_retained_metadata(conn: sqlite3.Connection, *, bundle: dict[str, Any
             if target is None or (row[1:] != target[1:] and
                     (table == "official_rule_revisions" or _json(row[-1]) != _json(target[-1]))):
                 raise ValueError("Unexpected candidate metadata/history: " + table)
+    expected_present = {table for table, rows in expected.items()
+                        if bundle["tables"][table] is not None or rows}
     changed = {}
     _query(conn, "SAVEPOINT retained_adoption")
     try:
         for table, rows in expected.items():
             image = images[table]
-            if image is None and bundle["tables"][table] is None and not rows:
+            if table not in expected_present:
+                if image is not None:
+                    _query(conn, f"DROP TABLE {table}")
+                    changed[table] = 0
                 continue
             if image is None:
                 _query(conn, _RECOVERY_DDL[table])
@@ -656,6 +661,8 @@ def restore_retained_metadata(conn: sqlite3.Connection, *, bundle: dict[str, Any
             changed[table] = len(rows)
         final = {t: _image(conn, t) for t in TABLE_COLUMNS}
         for table in TABLE_COLUMNS:
+            if (final[table] is not None) != (table in expected_present):
+                raise ValueError("Recovered metadata table presence mismatch: " + table)
             if _rows(final[table], table) != expected[table]:
                 raise ValueError("Recovered raw metadata/order mismatch")
             retained = bundle["tables"][table]
