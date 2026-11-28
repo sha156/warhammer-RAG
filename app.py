@@ -514,23 +514,26 @@ def hybrid_retrieve(
             st.warning(f"Rerank 出错，使用 RRF 结果: {e}")
             top_passages = passages[:RERANK_TOP_N]
 
-    # ── 规则层保底注入：最终结果若无任何 layer=rules 段落，用保底结果替换队尾 ──
+    # The rules floor covers its own best candidates, not just the presence of
+    # the layer. An overview can rank well without covering the asked rule.
     if rules_docs:
-        have_rules = any(resolve_book_metadata(p.get("meta") or {}, _CORPUS_MANIFEST)["layer"] == "rules"
-                         for p in top_passages)
-        if not have_rules:
-            seen_keys = {(str((p.get("meta") or {}).get("source", "")),
-                          (p.get("meta") or {}).get("page"))
-                         for p in top_passages}
-            extra = []
-            for i, d in enumerate(rules_docs):
-                key = (str(d.metadata.get("source", "")), d.metadata.get("page"))
-                if key not in seen_keys:
-                    extra.append({"id": f"rules_floor_{i}",
-                                  "text": d.page_content, "meta": d.metadata})
-            if extra:
-                keep = max(0, RERANK_TOP_N - len(extra))
-                top_passages = list(top_passages)[:keep] + extra
+        def passage_key(meta, text):
+            return (str(meta.get("source", "")), meta.get("page"), text)
+
+        top_passages = list(top_passages)
+        seen_keys = {passage_key(p.get("meta") or {}, p["text"]) for p in top_passages}
+        replaceable = [i for i, p in enumerate(top_passages)
+                       if resolve_book_metadata(p.get("meta") or {}, _CORPUS_MANIFEST)["layer"] != "rules"]
+        for i, doc in enumerate(rules_docs):
+            key = passage_key(doc.metadata, doc.page_content)
+            if key in seen_keys:
+                continue
+            if len(top_passages) == RERANK_TOP_N:
+                if not replaceable:
+                    break
+                top_passages.pop(replaceable.pop())
+            top_passages.append({"id": f"rules_floor_{i}", "text": doc.page_content, "meta": doc.metadata})
+            seen_keys.add(key)
 
     # ── 组装返回结果 ──
     results = []
