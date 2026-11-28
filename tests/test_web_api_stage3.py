@@ -221,6 +221,34 @@ def test_codex_card_has_complete_abilities_and_meta():
     if custodes and custodes.invuln:
         assert custodes.invuln.endswith("+")
 
+    _assert_captain_ability_evidence()
+
+
+def _assert_captain_ability_evidence():
+    from agent.llm_client import _render_loop_message
+    from agent.tools import get_datasheet
+    from web_api.codex import unit_card
+
+    named = get_datasheet("Captain", db_path=DB_PATH)
+    assert named["datasheet"]["unit_id"] == "000000073"
+    result = get_datasheet("000000073", db_path=DB_PATH)
+    assert result == named
+    expected = ["Relic Shield", "Rites of Battle", "Finest Hour"]
+    assert [a["name_en"] for a in result["abilities"]] == expected
+    assert result["datasheet_zh"]["能力"] == []
+    assert result["blacklibrary_faction_labels"] == ["破敌重誓"]
+
+    wire = _render_loop_message({"role": "tool", "name": "get_datasheet", "content": result})["content"]
+    assert all(ability["text"] in wire for ability in result["abilities"])
+    assert "战斗之仪" not in wire
+    chat = build_entity_card(result)
+    zh = unit_card(DB_PATH, "000000073", lang="zh")
+    en = unit_card(DB_PATH, "000000073", lang="en")
+    assert [a.name for a in zh.abilities] == expected
+    assert chat.abilities == zh.abilities == en.abilities
+    assert chat.blacklibrary_faction_labels == zh.blacklibrary_faction_labels == ["破敌重誓"]
+    assert en.blacklibrary_faction_labels is None
+
 
 @pytest.mark.skipif(not DB_PATH.exists(), reason="wh40k.sqlite 不存在")
 def test_codex_card_lang_toggle():

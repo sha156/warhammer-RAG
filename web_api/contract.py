@@ -159,6 +159,7 @@ class EntityCard(_CamelModel):
     composition: List[RichText]
     keywords: str
     faction_keywords: Optional[str] = Field(default=None, alias="factionKeywords")
+    blacklibrary_faction_labels: Optional[List[str]] = Field(default=None, alias="blacklibraryFactionLabels")
     legend: Optional[str] = None
     faction: str
     src: str
