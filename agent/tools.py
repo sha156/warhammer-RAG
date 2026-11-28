@@ -9,14 +9,16 @@ from __future__ import annotations
 import importlib
 import inspect
 import logging
+import re
 import threading
+import unicodedata
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Optional
 
 from db_compile.calc_points import calc_points as _calc_points_impl
 from db_compile.entity_resolver import EntityResolver, load_unit_aliases
-from wiki_engine.models import WikiPage, slugify
+from wiki_engine.models import WikiIndexEntry, WikiPage, slugify
 from wiki_engine.operations.query_op import (
     find_entity, find_entity_by_id, find_title_substring_entries, load_entry_page, load_index)
 
@@ -294,6 +296,61 @@ def _entity_page_result(page: WikiPage, resolved_via: Any,
     return out
 
 
+def _title_has_enough_overlap(key: str, entry: WikiIndexEntry) -> bool:
+    # Latin fragments must end at word boundaries. CJK has no spaces between
+    # words, so require a larger share of the title there.
+    latin = any("LATIN" in unicodedata.name(char, "") for char in key)
+    if latin:
+        pattern = re.compile(r"(?<!\w)" + re.escape(key) + r"(?!\w)")
+        coverage = 0.4
+    else:
+        pattern = re.compile(re.escape(key))
+        coverage = 0.5
+    for title in (entry.title_zh, entry.title_en):
+        if not title:
+            continue
+        title = title.strip().casefold()
+        if not pattern.search(title):
+            continue
+        if entry.type == "unit":
+            # Index labels may include a model code or status in parentheses.
+            bare_title = re.sub(r"\([^()]*\)|（[^（）]*）", "", title).strip()
+            if pattern.search(bare_title):
+                title = bare_title
+        if len(key) >= coverage * len(title):
+            return True
+    return False
+
+
+def _has_competing_name(key: str, hit: WikiIndexEntry, index: List[WikiIndexEntry],
+                        wiki_root: Path) -> bool:
+    from web_api.keywords import KeywordPayloadError, load_items
+
+    # The generated index also covers weapon keywords without glossary pages.
+    try:
+        keywords = load_items(wiki_root / "indexes" / "keywords.json")
+    except KeywordPayloadError:
+        keywords = []
+    if any(isinstance(name, str) and name.strip().casefold() == key
+           for item in keywords
+           for name in (item.get("base"), item.get("nameZh"), item.get("quickrefZh"))):
+        return True
+    if get_keyword_definition(key, core_rules_dir=wiki_root / "core-rules")["found"]:
+        return True
+
+    # The display index may hide an exact English name behind a translation.
+    # Use the slug to narrow the search, then check the actual page names.
+    slug = slugify(key)
+    for entry in index:
+        if entry.path == hit.path or entry.path.rsplit("/", 1)[-1].removesuffix(".md") != slug:
+            continue
+        page = load_entry_page(entry, wiki_root)
+        if page and any(name and name.strip().casefold() == key
+                        for name in (page.fm.name_en, page.fm.name_zh, *page.fm.aliases)):
+            return True
+    return False
+
+
 def get_entity(
     name_or_id: str,
     wiki_root: Optional[Path] = None,
@@ -361,33 +418,37 @@ def get_entity(
             return out
 
     note = "未找到实体页（可能未编译或译名未收录）"
-    title_hits = []
-    if not resolved.get("name_en") and resolved["confidence"] != "ambiguous" \
-            and len(name_or_id.strip()) >= 2:
-        # Partial titles (stratagems, enhancements, detachments, rule pages and
-        # suffix-qualified units) have no other get_entity route. Accept one
-        # only when it is the sole containing title, and declare the guess;
-        # several containing titles are reported, never picked from.
-        title_hits = find_title_substring_entries(name_or_id, index)
+    title_hint = ""
+    query = name_or_id.strip()
+    if not resolved.get("name_en") and resolved["confidence"] != "ambiguous" and len(query) >= 2:
+        # Check raw uniqueness before filtering so that a weaker second title
+        # cannot turn a multiple-title query into a direct hit.
+        key = query.casefold()
+        title_hits = find_title_substring_entries(query, index)
         if len(title_hits) == 1:
-            page = load_entry_page(title_hits[0], wiki_root)
-            if page is not None:
-                out = _entity_page_result(
-                    page, {"match": "unique_title_substring", "query": name_or_id}, path)
-                out["note"] = out.get("note", "") + _FUZZY_DECLARE_NOTE + "（本页实际是「{}」）".format(
-                    title_hits[0].title_zh or title_hits[0].title_en)
-                return out
-    if len(title_hits) > 1:
-        titles = [e.title_zh or e.title_en for e in title_hits[:8]]
-        note += "。标题包含该名称的页面有 {} 个（如：{}），请用完整名称重查。".format(
-            len(title_hits), "、".join(titles))
+            hit = title_hits[0]
+            if (_title_has_enough_overlap(key, hit)
+                    and not _has_competing_name(key, hit, index, wiki_root)):
+                page = load_entry_page(hit, wiki_root)
+                if page is not None:
+                    out = _entity_page_result(
+                        page, {"match": "unique_title_substring", "query": name_or_id}, path)
+                    out["note"] = out.get("note", "") + _FUZZY_DECLARE_NOTE + "（本页实际是「{}」）".format(
+                        hit.title_zh or hit.title_en)
+                    return out
+        elif title_hits:
+            titles = [entry.title_zh or entry.title_en for entry in title_hits[:8]]
+            title_hint = "标题包含该名称的页面有 {} 个（如：{}），请用完整名称重查。".format(
+                len(title_hits), "、".join(titles))
+    if title_hint:
+        note += "。" + title_hint
     if resolved.get("suggestions") and not resolved["candidates"]:
         # 名字压根没解析到、只有几个「长得像」的——这条路径此前会被 _EMPTY_CHECKS 判空
         # 后直接降级经典链，模型看不到任何「库里没有这个名字」的信号，只能对着检索片段
         # 自由发挥。改为如实回报并把猜测标死（同 #118 的追加式补报做法）。
         return {"found": False, "page": None, "resolved_via": resolved,
                 "suggestions": list(resolved["suggestions"]),
-                "note": _RESOLVER_NEAR_MISS_NOTE}
+                "note": _RESOLVER_NEAR_MISS_NOTE + title_hint}
     if resolved["confidence"] == "ambiguous":
         # Chinese aliases may themselves collapse same-named faction copies.
         # Expand those candidates before asking the model to re-query, so it
