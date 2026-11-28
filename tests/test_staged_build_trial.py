@@ -3,6 +3,7 @@ import hashlib
 import json
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 
 import pytest
 
@@ -10,9 +11,27 @@ from db_compile.staged_update import rehearse_build
 from db_compile.update import UpdateConfig, stage_build
 
 
-def inventory(root):
-    return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in root.rglob("*") if p.is_file()}
+def inventory(root, exclude=()):
+    root = root.resolve()
+    excluded = tuple(Path(path).resolve() for path in exclude)
+    return {
+        path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in root.rglob("*")
+        if path.is_file()
+        and not any(path == item or item in path.parents for item in excluded)
+    }
+
+
+def assert_outside_stage_unchanged(root, stage, before):
+    assert inventory(root, exclude=(stage,)) == before
+
+
+def test_outside_stage_inventory_catches_added_file(source):
+    stage = source / "db_sources/staged-update-owned/build-1"
+    before = inventory(source)
+    (source / "unexpected-outside-stage.txt").write_text("unexpected", encoding="utf-8")
+    with pytest.raises(AssertionError):
+        assert_outside_stage_unchanged(source, stage, before)
 
 
 @pytest.fixture
@@ -63,7 +82,7 @@ def test_actual_parent_build_replaces_target_but_candidate_only_replaces_copy(so
     assert control.ok and parent.read_bytes() != original
     before = inventory(source)
     stage = run(source)
-    assert {p: inventory(source)[p] for p in before} == before
+    assert_outside_stage_unchanged(source, stage, before)
     assert (stage / "baseline/db/wh40k.sqlite").read_bytes() == original
     with closing(sqlite3.connect(stage / "trial/db/wh40k.sqlite")) as conn:
         assert conn.execute("SELECT id, name_zh FROM units").fetchall() == [("new", "New source name")]
@@ -82,11 +101,11 @@ def test_actual_parent_build_replaces_target_but_candidate_only_replaces_copy(so
 def test_real_csv_parse_failure_keeps_active_and_original_copy_recoverable(source):
     (source / "db_sources/wahapedia/Datasheets_models_cost.csv").write_text(
         "datasheet_id|cost|\nnew|not-a-price|\n")
+    stage = source / "db_sources/staged-update-owned/build-1"
     before = inventory(source)
     with pytest.raises(RuntimeError, match="Copied build failed"):
         run(source)
-    assert {p: inventory(source)[p] for p in before} == before
-    stage = source / "db_sources/staged-update-owned/build-1"
+    assert_outside_stage_unchanged(source, stage, before)
     assert (stage / "trial/db/wh40k.sqlite").read_bytes() == (source / "db/current.sqlite").read_bytes()
     status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
     assert status["status"] == "failed_incomplete"
@@ -97,6 +116,7 @@ def test_real_csv_parse_failure_keeps_active_and_original_copy_recoverable(sourc
 def test_parent_interruption_reaps_worker_and_keeps_failed_evidence(source, monkeypatch):
     import db_compile.staged_update as module
 
+    stage = source / "db_sources/staged-update-owned/build-1"
     before = inventory(source)
     real_wait = module.subprocess.Popen.wait
     processes = []
@@ -111,8 +131,7 @@ def test_parent_interruption_reaps_worker_and_keeps_failed_evidence(source, monk
     with pytest.raises(KeyboardInterrupt):
         run(source)
     assert processes[0].poll() is not None
-    assert {p: inventory(source)[p] for p in before} == before
-    stage = source / "db_sources/staged-update-owned/build-1"
+    assert_outside_stage_unchanged(source, stage, before)
     assert json.loads((stage / "run-status.json").read_text(encoding="utf-8"))["status"] == "failed_incomplete"
     verify_outputs(stage)
 
@@ -121,6 +140,7 @@ def test_report_failure_cannot_leave_build_success_status(source, monkeypatch):
     import db_compile.staged_update as module
 
     write = module._write_json
+    stage = source / "db_sources/staged-update-owned/build-1"
     before = inventory(source)
 
     def reject_report(path, payload):
@@ -131,8 +151,7 @@ def test_report_failure_cannot_leave_build_success_status(source, monkeypatch):
     monkeypatch.setattr(module, "_write_json", reject_report)
     with pytest.raises(OSError, match="private finalization failure"):
         run(source)
-    assert {p: inventory(source)[p] for p in before} == before
-    stage = source / "db_sources/staged-update-owned/build-1"
+    assert_outside_stage_unchanged(source, stage, before)
     assert json.loads((stage / "run-status.json").read_text(encoding="utf-8"))["status"] == "failed_incomplete"
     verify_outputs(stage)
 
@@ -141,6 +160,7 @@ def test_new_csv_source_drift_after_worker_is_visible(source, monkeypatch):
     import db_compile.staged_update as module
 
     before = inventory(source)
+    stage = source / "db_sources/staged-update-owned/build-1"
     real_wait = module.subprocess.Popen.wait
 
     def introduce_source(process, *args, **kwargs):
@@ -152,7 +172,9 @@ def test_new_csv_source_drift_after_worker_is_visible(source, monkeypatch):
     monkeypatch.setattr(module.subprocess.Popen, "wait", introduce_source)
     with pytest.raises(ValueError, match="inventory changed"):
         run(source)
-    assert {p: inventory(source)[p] for p in before} == before
-    stage = source / "db_sources/staged-update-owned/build-1"
+    expected = dict(before)
+    expected["db_sources/wahapedia/Abilities.csv"] = hashlib.sha256(
+        (source / "db_sources/wahapedia/Abilities.csv").read_bytes()).hexdigest()
+    assert inventory(source, exclude=(stage,)) == expected
     assert json.loads((stage / "run-status.json").read_text(encoding="utf-8"))["status"] == "failed_incomplete"
     verify_outputs(stage)

@@ -12,7 +12,7 @@ import pytest
 
 from db_compile.staged_update import run_staged_update
 from tests.test_staged_authority_pipeline import inputs, write
-from tests.test_staged_build_trial import source, inventory, verify_outputs
+from tests.test_staged_build_trial import source, inventory, verify_outputs, assert_outside_stage_unchanged
 
 
 CODE = Path(__file__).resolve().parents[1]
@@ -45,11 +45,23 @@ def test_actual_offline_cli_exit_and_copied_trial(inputs, failed):
     stage = root / "db_sources/staged-update-owned/cli"
     result = cli(root, ["--stage-only", *arguments(inputs, stage)])
     assert result.returncode == int(failed), result.stdout + result.stderr
-    assert {p: inventory(root)[p] for p in before} == before
+    assert_outside_stage_unchanged(root, stage, before)
     status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
     assert status["status"] == ("failed_incomplete" if failed else "complete_pending_review")
     assert status["original_inputs_preserved"] and not status["publication"]
     verify_outputs(stage)
+
+
+def test_stage_warnings_are_persisted_and_printed(inputs):
+    root, *_ = inputs
+    stage = root / "db_sources/staged-update-owned/warning"
+    result = cli(root, ["--stage-only", *arguments(inputs, stage)])
+    assert result.returncode == 0, result.stdout + result.stderr
+    status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
+    warnings = status["warnings"]
+    assert any(row["stage"] == "mfm_check" and "可比条数异常低" in row["warning"]
+               for row in warnings)
+    assert "可比条数异常低" in result.stdout
 
 
 @pytest.mark.parametrize("args", [
@@ -156,15 +168,15 @@ requests.Session = Session
 def test_fresh_cli_runs_real_private_capture_then_full_offline_pipeline(inputs, monkeypatch):
     from db_compile.__main__ import main
     root, cfg, raw, catalogue = inputs
-    before = inventory(root)
     stage = root / "db_sources/staged-update-owned/fresh-cli"
+    before = inventory(root)
     fake_capture(inputs, monkeypatch)
     monkeypatch.setattr(sys, "argv", ["db_compile", "update", "--stage-only",
                                      *arguments(inputs, stage, offline=False)])
     with pytest.raises(SystemExit) as result:
         main()
     assert result.value.code == 0
-    assert {p: inventory(root)[p] for p in before} == before
+    assert_outside_stage_unchanged(root, stage, before)
     with closing(sqlite3.connect(stage / "trial/db/wh40k.sqlite")) as conn:
         points = json.loads(conn.execute("SELECT points_json FROM units").fetchone()[0])
         assert points["points"] == 195
@@ -197,7 +209,7 @@ def test_required_fresh_capture_failure_never_reuses_cache_as_success(inputs, mo
     stage = root / "db_sources/staged-update-owned/fresh-failed"
     with pytest.raises(RuntimeError, match="Private source capture failed"):
         run_staged_update(cfg, project_root=root, stage_dir=stage)
-    assert {p: inventory(root)[p] for p in before} == before
+    assert_outside_stage_unchanged(root, stage, before)
     status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
     assert status["status"] == "failed_incomplete" and status["original_inputs_preserved"]
     assert not status["pipeline_run"] and not status["publication"]
@@ -215,7 +227,7 @@ def test_capture_child_rejects_active_input_access(inputs, monkeypatch, escape):
     stage = root / "db_sources/staged-update-owned/capture-escape"
     with pytest.raises(RuntimeError, match="Private source capture failed"):
         run_staged_update(cfg, project_root=root, stage_dir=stage)
-    assert {p: inventory(root)[p] for p in before} == before
+    assert_outside_stage_unchanged(root, stage, before)
     verify_outputs(stage)
 
 
@@ -246,7 +258,7 @@ def test_fresh_finalization_or_parent_interruption_preserves_and_reaps(inputs, m
     with pytest.raises(KeyboardInterrupt if interruption else OSError):
         run_staged_update(cfg, project_root=root, stage_dir=stage)
     assert not processes or processes[0].poll() is not None
-    assert {p: inventory(root)[p] for p in before} == before
+    assert_outside_stage_unchanged(root, stage, before)
     assert json.loads((stage / "run-status.json").read_text(encoding="utf-8"))["status"] == "failed_incomplete"
     verify_outputs(stage)
 
@@ -289,7 +301,7 @@ main()
             process.kill()
             process.wait(timeout=20)
     assert process.returncode != 0
-    assert {p: inventory(root)[p] for p in before} == before
+    assert_outside_stage_unchanged(root, stage, before)
     status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
     assert status["status"] == "failed_incomplete" and not status["output_manifest_complete"]
     assert not (stage / "authority-worker.py").exists()

@@ -802,6 +802,10 @@ or an accepted, documented limit. Commit the result files.
   reviews private copies and never publishes. The earlier trial omitted
   `aliases_history.json`, which direct restoration reads. F2.2 pins its 925
   historical pairs alongside the weapon-name history.
+- **Known trade-off:** On a direct build, an `mfm_apply` rollback leaves mirror
+  prices in place while later stages continue because `mfm_apply` is a non-critical
+  stage. This pre-existing behavior is acceptable only while direct weekly updates
+  stay disabled. F2.4–F2.6 must block publication when `mfm_apply` rolls back.
 
 **Tasks**
 
@@ -1050,3 +1054,4 @@ above. Findings and fixes:
     concurrent host load; the unchanged full rerun passed. Task remains Disabled;
     external input closure, promotion instructions and the scheduled-run gate
     remain after F1.
+    Follow-up fixes cover full outside-stage inventories, denied child paths and staged warnings.

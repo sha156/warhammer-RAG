@@ -692,9 +692,18 @@ def run_staged_update(
                                        cwd=stage / "trial", env=environment,
                                        stdout=log, stderr=subprocess.STDOUT)
             status["worker_exit_code"] = process.wait()
+        trace_path = stage / "access-trace.json"
+        if status["worker_exit_code"] == 0 or trace_path.exists():
+            trace = json.loads(trace_path.read_text(encoding="utf-8"))
+            if trace["denied_paths"]:
+                reason = "Copied offline authority pipeline reported denied paths in access-trace.json"
+                status["failure_reason"] = reason
+                raise RuntimeError(reason)
         if status["worker_exit_code"] != 0:
             raise RuntimeError("Copied offline authority pipeline failed; inspect retained stage evidence")
         result = json.loads((stage / "pipeline-result.json").read_text(encoding="utf-8"))
+        status["warnings"] = [{"stage": row["name"], "warning": row["warning"]}
+                              for row in result["stages"] if row["warning"]]
         if not result["ok"]:
             raise ValueError("Incomplete copied authority result")
         _verify_retained(stage, selected)

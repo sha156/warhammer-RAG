@@ -8,6 +8,8 @@ from db_compile.build import build_database
 
 
 def main() -> None:
+    import json
+
     ap = argparse.ArgumentParser(prog="db_compile")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -611,6 +613,9 @@ def main() -> None:
                 # status/trace supplies review evidence without printing it.
                 print(f"Stage-only update failed ({type(error).__name__}); publication=false", flush=True)
                 raise SystemExit(1)
+            status = json.loads((result / "run-status.json").read_text(encoding="utf-8"))
+            for warning in status.get("warnings", []):
+                print(f"Stage warning [{warning['stage']}]: {warning['warning']}", flush=True)
             print(f"Complete pending-review trial: {result}; publication=false", flush=True)
             raise SystemExit(0)
         report = run_update(cfg)

@@ -14,7 +14,7 @@ from db_compile.staged_update import run_staged_update
 from db_compile.update import UpdateConfig, restore_authority_layers, stage_build
 from db_compile.mfm_source import load_snapshot
 from db_compile.mfm_sync import operational_factions
-from tests.test_staged_build_trial import inventory, source, verify_outputs
+from tests.test_staged_build_trial import inventory, source, verify_outputs, assert_outside_stage_unchanged
 from tests.test_mfm_sync import card, source_card
 
 
@@ -94,7 +94,7 @@ def test_full_actual_restoration_and_review_on_copied_inputs(inputs):
     root, cfg, raw, catalogue = inputs
     before = inventory(root)
     stage = run(inputs)
-    assert {p: inventory(root)[p] for p in before} == before
+    assert_outside_stage_unchanged(root, stage, before)
     with closing(sqlite3.connect(stage / "trial/db/wh40k.sqlite")) as conn:
         assert conn.execute("SELECT id,version FROM units").fetchall() == [("new", "reviewed-synthetic")]
         points = json.loads(conn.execute("SELECT points_json FROM units").fetchone()[0])
@@ -118,7 +118,7 @@ def test_full_actual_restoration_and_review_on_copied_inputs(inputs):
     assert freshness["unbound_current_bodies"][0]["filename"] == "new.pdf"
     trace = json.loads((stage / "access-trace.json").read_text(encoding="utf-8"))
     assert all(str(stage / "trial") in p for p in trace["project_modules"].values())
-    assert all(str(stage) in p for p in trace["writes"])
+    assert trace["denied_paths"] == []
     diff = json.loads((stage / "database-diff.json").read_text(encoding="utf-8"))
     assert diff["tables"]["units"]["removed_rows"][0]["id"] == "retained"
     assert diff["tables"]["unit_zh_detail"]["added_rows"]
@@ -163,6 +163,7 @@ def test_staged_alias_history_matches_direct_restoration(inputs, tmp_path):
 def test_worker_denies_real_default_leaks_and_baseline_mutation(inputs, monkeypatch, escape):
     import db_compile.staged_update as module
     root, cfg, raw, catalogue = inputs
+    stage = root / "db_sources/staged-update-owned/full"
     before = inventory(root)
     original_stamp = cfg.db.stat().st_mtime_ns
     if escape == "read":
@@ -179,17 +180,42 @@ def test_worker_denies_real_default_leaks_and_baseline_mutation(inputs, monkeypa
     monkeypatch.setattr(module, "_AUTHORITY_WORKER", worker)
     with pytest.raises(RuntimeError, match="Copied offline authority"):
         run(inputs)
-    assert {p: inventory(root)[p] for p in before} == before
+    assert_outside_stage_unchanged(root, stage, before)
     assert cfg.db.stat().st_mtime_ns == original_stamp
-    stage = root / "db_sources/staged-update-owned/full"
     assert (stage / "baseline/db/wh40k.sqlite").read_bytes() == cfg.db.read_bytes()
-    assert json.loads((stage / "run-status.json").read_text(encoding="utf-8"))["status"] == "failed_incomplete"
+    status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
+    assert status["status"] == "failed_incomplete"
+    if escape in {"read", "write", "timestamp"}:
+        assert "denied paths in access-trace.json" in status["failure_reason"]
+    verify_outputs(stage)
+
+
+def test_denied_access_trace_fails_parent_trial(inputs, monkeypatch):
+    import db_compile.staged_update as module
+
+    root, cfg, raw, catalogue = inputs
+    stage = root / "db_sources/staged-update-owned/denied-trace"
+    before = inventory(root)
+    worker = module._AUTHORITY_WORKER.replace(
+        "    _authority_worker(stage)\n    code = 0",
+        "    _authority_worker(stage)\n    denied.add(str(stage.parent / 'outside-denied'))\n    code = 0",
+    )
+    monkeypatch.setattr(module, "_AUTHORITY_WORKER", worker)
+    with pytest.raises(RuntimeError, match="denied paths"):
+        run_staged_update(cfg, project_root=root, stage_dir=stage,
+                          mfm_raw=raw, downloads_catalogue=catalogue)
+    assert_outside_stage_unchanged(root, stage, before)
+    status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
+    assert status["status"] == "failed_incomplete"
+    assert status["worker_exit_code"] == 0
+    assert "denied paths in access-trace.json" in status["failure_reason"]
     verify_outputs(stage)
 
 
 @pytest.mark.parametrize("failure", ["raw", "cache", "parse", "restore", "freshness"])
 def test_actual_failures_preserve_sources_and_retained_evidence(inputs, failure):
     root, cfg, raw, catalogue = inputs
+    stage = root / "db_sources/staged-update-owned/full"
     if failure == "raw":
         (raw / "space-marines.html").write_text("tampered")
     elif failure == "cache":
@@ -207,8 +233,7 @@ def test_actual_failures_preserve_sources_and_retained_evidence(inputs, failure)
     before = inventory(root)
     with pytest.raises(RuntimeError, match="Copied offline authority"):
         run(inputs)
-    assert {p: inventory(root)[p] for p in before} == before
-    stage = root / "db_sources/staged-update-owned/full"
+    assert_outside_stage_unchanged(root, stage, before)
     status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
     assert status["status"] == "failed_incomplete" and status["original_inputs_preserved"]
     if failure == "restore":
@@ -222,6 +247,7 @@ def test_actual_failures_preserve_sources_and_retained_evidence(inputs, failure)
 def test_finalization_or_parent_interruption_reaps_and_preserves(inputs, monkeypatch, interruption):
     import db_compile.staged_update as module
     root, cfg, raw, catalogue = inputs
+    stage = root / "db_sources/staged-update-owned/full"
     before = inventory(root)
     processes = []
     if interruption:
@@ -242,7 +268,6 @@ def test_finalization_or_parent_interruption_reaps_and_preserves(inputs, monkeyp
     with pytest.raises(KeyboardInterrupt if interruption else OSError):
         run(inputs)
     assert not processes or processes[0].poll() is not None
-    assert {p: inventory(root)[p] for p in before} == before
-    stage = root / "db_sources/staged-update-owned/full"
+    assert_outside_stage_unchanged(root, stage, before)
     assert json.loads((stage / "run-status.json").read_text(encoding="utf-8"))["status"] == "failed_incomplete"
     verify_outputs(stage)
