@@ -131,6 +131,41 @@ def test_failed_post_write_reconciliation_rolls_back_every_table(tmp_path, monke
     assert path.read_bytes() == before
 
 
+@pytest.mark.parametrize(("uid", "keywords", "source_slug", "allowed"), [
+    ("000001158", ["Adeptus Astartes"], "space-marines", True),
+    ("unknown-id", ["Adeptus Astartes"], "space-marines", False),
+    ("000001158", ["Adeptus Astartes", "Blood Angels"], "space-marines", False),
+    ("000001158", ["Adeptus Astartes"], "black-templars", False),
+])
+def test_sync_converges_only_for_reviewed_unmatched_context(tmp_path, uid, keywords, source_slug, allowed):
+    path = database(tmp_path, [{"desc": "1 model", "cost": 300}])
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.execute("ALTER TABLE units ADD COLUMN keywords_json TEXT")
+        conn.execute("CREATE TABLE enhancements (id TEXT, faction_id TEXT, name TEXT, detachment_name TEXT, cost INTEGER)")
+        conn.execute("INSERT INTO enhancements VALUES ('e1','ORK','Example Upgrade','War Horde',10)")
+        prices = {"items": [{"desc": "1 model", "cost": 65}], "mfm": {"current": True}}
+        conn.execute("INSERT INTO units VALUES (?, 'SM', 'Invader ATV', ?, ?)", (
+            uid, json.dumps(prices), json.dumps({"faction_keywords": keywords}),
+        ))
+    data = snapshot()
+    page = parse_source_page("<h3>UNITS</h3>" + source_card(card("INVADER ATVS", 65)))
+    data["pages"][source_slug] = dict(page, url=f"{mfm.MFM_BASE}/en/{source_slug}", sha256="abc")
+
+    before = path.read_bytes()
+    if not allowed:
+        with pytest.raises(RuntimeError, match=f"Unexpected unmatched MFM context.*{uid}"):
+            apply_snapshot(path, data)
+        assert path.read_bytes() == before
+        return
+
+    report = apply_snapshot(path, data)
+    assert report["ledger"]["equal"]
+    assert [row["id"] for row in report["unit_prices_after"]["context_unmatched"]] == [uid]
+    with closing(sqlite3.connect(path)) as conn:
+        raw, = conn.execute("SELECT points_json FROM units WHERE id = ?", (uid,)).fetchone()
+    assert json.loads(raw)["mfm"]["current"] is False
+
+
 def test_legacy_fetch_cannot_replace_complete_snapshot(tmp_path):
     path = tmp_path / "cache.json"
     original = json.dumps({"source_snapshot": snapshot()})

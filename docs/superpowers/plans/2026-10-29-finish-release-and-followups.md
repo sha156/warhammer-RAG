@@ -32,7 +32,7 @@ and will overwrite the database again.
 | R8c | Paid v3.7 re-run after R8a/R8b, per-question comparison with the 2026-11-28 run | R8a, R8b | — | strongest triages | S | done 2026-11-28 at `7de9fcc05`: 89 ✅ / 15 ⚠️ / 11 ❌ = 77.4 (from 72.2), degraded 32 → 32; up 8 (#14–17, #80, #107, #108, #119), down 2 (#10 judge variance on the same answer, #41 volatile), 0 regressions from R8a/R8b; coverage 19 missing / 2 rejected → F16 (`R8/R8c/REPORT.md`) |
 | R9 | Release: PR text, merge, handoff notes | R7, R8 | — | default | M | done 2026-11-28: CI skip fix `820951454` (hosted 5,101 passed / 586 skipped), release notes as PR body, PR #75 merged as a merge commit; CLAUDE.md status, devlog, error-notes, learn-notes and memory updated |
 | F1 | Finish the authority rebuild | R9 | F5-prep, F6, F7 | strongest | XL | todo |
-| F2 | Staged update + safe weekly job | R9 (F2.1–F2.3); F1 (rest) | F1 (F2.1–F2.3 only) | strongest | L | todo |
+| F2 | Staged update + safe weekly job | R9 (F2.1–F2.3); F1 (rest) | F1 (F2.1–F2.3 only) | strongest | L | F2.1–F2.3 implemented on `feat/f2-staged-update`; F2.4–F2.6 wait for F1 |
 | F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | todo |
 | F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | todo |
 | F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | todo |
@@ -794,14 +794,14 @@ or an accepted, documented limit. Commit the result files.
 ## F2 — Staged update and a safe weekly job
 
 - **Depends on:** R9 for F2.1–F2.3; F1 for the rest. **Model:** strongest.
-- **Location:** worktree `release-api-reliability/RAG`, branch
-  `gnhf/objective-finish-the-2621e6` (`4e820136a`). It supersedes
-  `codex/release-staged-updates`.
+- **Location:** F2.1–F2.3 are on `feat/f2-staged-update` (`f2-staged-update/RAG`),
+  ported onto release `main` from `release-api-reliability/RAG`, branch
+  `gnhf/objective-finish-the-2621e6` (`4e820136a`). The latter superseded
+  `codex/release-staged-updates`; neither prior worktree was modified.
 - **Context:** `python -m db_compile update --stage-only` captures, rebuilds and
-  reviews private copies and never publishes (981-line `db_compile/staged_update.py`,
-  173 tests). The open review requested changes: the staged trial loses
-  `aliases_history.json`, which direct restoration reads (`db_compile/update.py:382`).
-  That is 925 alias pairs.
+  reviews private copies and never publishes. The earlier trial omitted
+  `aliases_history.json`, which direct restoration reads. F2.2 pins its 925
+  historical pairs alongside the weapon-name history.
 
 **Tasks**
 
@@ -811,8 +811,10 @@ or an accepted, documented limit. Commit the result files.
    staged restoration equals direct restoration, including all 43 removed spellings.
 3. Fix the latent issue in context-points (review finding 7): `mfm_sync.apply_snapshot`
    must fail convergence when `context_unmatched` contains entries outside a reviewed
-   allowlist. Measure the current set first: on the frozen DB, 0 current SM units are
-   unresolved and 1 non-current one is.
+   allowlist. Frozen Oct 3 replay: Invader ATV (`000001158`) is the only unresolved
+   row. The released DB still marks it current; copied sync clears that marker
+   (0 current / 1 non-current unresolved after sync). The allowlist is specific to
+   its generic faction identity and the reviewed `INVADER ATVS` source heading.
 4. After F1: extend the input closure to `mfm_history`, `source_coverage`,
    `authority_rebuild` and the external historical/bootstrap/bundle paths, with one
    shared private restore invocation.
@@ -992,6 +994,10 @@ Tasks:
   DB-less pytest job failed on unguarded R7 asset reads (1 failed / 41 errors at `630ad03a8`),
   fixed by skip guards in `820951454`; the user approved finishing and merging without
   further confirmation — Claude (Opus 5.5).
+- 2026-11-28 — F2.1–F2.3 implemented on `feat/f2-staged-update` — ported the staged
+  CLI to release `main` without the scheduler edits, restored the alias-history
+  input, and made unreviewed MFM context gaps roll back; F2.4–F2.6 still depend
+  on F1 — Codex worker.
 
 ## Review log
 
@@ -1029,3 +1035,18 @@ above. Findings and fixes:
     stops the API container first.
 12. **Cost.** The v3.6 benchmark run in R8 is now optional, since it is a second paid
     run.
+13. **F2.1–F2.3 review, 2026-11-28.** Ported only the staged implementation and its
+    tests from `4e820136a` onto release `c47a9bbf4`; the scheduler and its batch
+    wrapper are unchanged. The portable regression replays all 43 losses from
+    the prior CLI trial. The retained-input offline CLI completed pending review
+    with `publication=false`; staged and direct builds produced the same 995
+    exact alias rows, including the 43 losses, and pinned all 925 history pairs.
+    MFM synced 3,635 equal ledger rows; exception controls verify byte-identical
+    rollback for an unknown ID, a changed chapter and a missing generic source
+    heading. The replay reported historical raw input unavailable, as expected
+    before F2.4. Full native `_ev/full.xml`: 5,806 passed / 0 failed / 0 errors /
+    0 skipped, with all 5,723 baseline nodes and 83 new cases. The first complete
+    run (`_ev/full-memory-pressure.xml`) hit 24 NumPy allocation failures under
+    concurrent host load; the unchanged full rerun passed. Task remains Disabled;
+    external input closure, promotion instructions and the scheduled-run gate
+    remain after F1.

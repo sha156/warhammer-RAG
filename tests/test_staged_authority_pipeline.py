@@ -1,0 +1,248 @@
+"""Actual copied offline authority dispatch on independent SQLite/CSV sources."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import sqlite3
+from contextlib import closing
+from dataclasses import replace
+
+import pytest
+
+from db_compile.staged_update import run_staged_update
+from db_compile.update import UpdateConfig, restore_authority_layers, stage_build
+from db_compile.mfm_source import load_snapshot
+from db_compile.mfm_sync import operational_factions
+from tests.test_staged_build_trial import inventory, source, verify_outputs
+from tests.test_mfm_sync import card, source_card
+
+
+def write(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def inputs(source):
+    raw = source / "raw"
+    raw.mkdir()
+    html = '<h3>UNITS</h3>' + source_card(card("NEW MIRROR UNIT", 190))
+    html += source_card(card("PRICE ONLY RECORD", 60))
+    html += source_card(card("CONDITIONAL RECORD", 5, models="per Storm Shield").replace(
+        "YOUR UNIT COSTS", "YOUR 3RD + UNIT COSTS"))
+    (raw / "space-marines.html").write_text(html, encoding="utf-8")
+    data = (raw / "space-marines.html").read_bytes()
+    write(raw / "manifest.json", {"fetched_at": "2026-10-03T19:00:00+00:00", "pages": {
+        "space-marines": {"url": "https://example.com/mfm/space-marines",
+                          "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}}})
+    snapshot = load_snapshot(raw)
+    (source / "db_sources/wahapedia/Datasheets_keywords.csv").write_text(
+        "datasheet_id|keyword|model|is_faction_keyword|\nnew|Adeptus Astartes||true|\n",
+        encoding="utf-8",
+    )
+    cfg = UpdateConfig(
+        db=source / "db/current.sqlite", csv_dir=source / "db_sources/wahapedia",
+        terms=source / "wiki/terms.json", offline=True,
+        bsdata=source / "bsdata", refined=source / "data_refined",
+        mfm_json=write(source / "inputs/mfm.json", {
+            "fetched_at": snapshot["fetched_at"], "source_snapshot": snapshot,
+            "factions": operational_factions(snapshot), "failed": [], "parse_broken": []}),
+        fp_errata=write(source / "inputs/errata.json", {}),
+        fp_rules=write(source / "inputs/rules.json", {}),
+        source_reconcile_manifest=write(source / "inputs/reconcile.json", {"patches": [{
+            "table": "units", "key": {"id": "new"},
+            "from": {"version": None}, "to": {"version": "reviewed-synthetic"},
+            "source": {"url": "https://example.com/rules.pdf", "sha256": "a" * 64, "page": 1}}]}),
+        official_zh_map=write(source / "inputs/zh.json", {key: {} for key in (
+            "stratagems", "stratagems_by_id", "enhancements", "enhancements_by_id", "detachments")}),
+        dsl_payloads=source / "dsl",
+        blacklibrary_cache=write(source / "blacklibrary/units.json", [{
+            "id": 1, "gameId": 2, "topName": "Space Marines", "unitName": "新镜像单位",
+            "unitEnglishName": "New mirror unit", "userId": "discard-private-account"}]),
+        blacklibrary_details=write(source / "blacklibrary/details.json", [{
+            "id": 1, "name_en": "New mirror unit", "name_zh": "新镜像单位", "faction_zh": "Space Marines",
+            "detail": {"能力": [{"name": "Retained ability", "text": "Dated community body"}]}}]),
+        manifest=write(source / "inputs/downloads.json", {"categories": {"warhammer-40000": {
+            "Core rules": {"filename": "old.pdf", "url": "https://example.com/old.pdf"}}}}),
+    )
+    # Nonempty required directories, with actual parsers (no no-op stage spies).
+    cfg.bsdata.mkdir()
+    (cfg.bsdata / "mini.cat").write_text('<catalogue xmlns="http://www.battlescribe.net/schema/catalogueSchema"/>')
+    cfg.refined.mkdir()
+    (cfg.refined / "retained.md").write_text("No fabricated bilingual identity")
+    write(cfg.dsl_payloads / "empty.json", {"entries": []})
+    write(cfg.blacklibrary_details.with_name("weapon_names_history.json"), {"records": []})
+    write(cfg.blacklibrary_cache.with_name("aliases_history.json"), {
+        "pairs": [["旧镜像单位", "New mirror unit"]],
+    })
+    os.utime(cfg.blacklibrary_details, (1700000000, 1700000000))
+    catalogue = write(source / "inputs/catalogue.json", {"fetched_at": "2026-10-04T01:00:00+00:00",
+        "documents": [{"title": "Core rules", "filename": "new.pdf", "url": "https://example.com/new.pdf"}]})
+    return source, cfg, raw, catalogue
+
+
+def run(inputs, name="full"):
+    root, cfg, raw, catalogue = inputs
+    return run_staged_update(cfg, project_root=root,
+        stage_dir=root / "db_sources/staged-update-owned" / name,
+        mfm_raw=raw, downloads_catalogue=catalogue)
+
+
+def test_full_actual_restoration_and_review_on_copied_inputs(inputs):
+    root, cfg, raw, catalogue = inputs
+    before = inventory(root)
+    stage = run(inputs)
+    assert {p: inventory(root)[p] for p in before} == before
+    with closing(sqlite3.connect(stage / "trial/db/wh40k.sqlite")) as conn:
+        assert conn.execute("SELECT id,version FROM units").fetchall() == [("new", "reviewed-synthetic")]
+        points = json.loads(conn.execute("SELECT points_json FROM units").fetchone()[0])
+        assert points["points"] == 190 and points["mfm"]["current"]
+        assert conn.execute("SELECT count(*) FROM official_mfm_points").fetchone()[0] == 3
+        assert conn.execute("SELECT tier,models,cost FROM official_mfm_points WHERE unit_name='CONDITIONAL RECORD'").fetchone() == ("YOUR 3RD + UNIT COSTS", "per Storm Shield", 5)
+        assert conn.execute("SELECT count(*) FROM units WHERE name_en='PRICE ONLY RECORD'").fetchone()[0] == 0
+        assert conn.execute("SELECT canonical_id FROM aliases WHERE alias='新镜像单位'").fetchone() == ("new",)
+        assert conn.execute("SELECT count(*) FROM unit_zh_detail").fetchone()[0] == 1
+    result = json.loads((stage / "pipeline-result.json").read_text(encoding="utf-8"))
+    assert [r["name"] for r in result["stages"]] == [
+        "build", "fp_errata", "fp_rules", "source_reconcile", "mfm_apply", "official_zh",
+        "dsl_apply", "aliases", "aliases_blackforum", "aliases_community", "zh_details",
+        "zh_weapons", "crosscheck", "mfm_check"]
+    assert result["stages"][-1]["warning"]  # Small fixture is not represented as full coverage.
+    archive = next(r for r in result["stages"] if r["name"] == "zh_details")["detail"]["source_archive"]
+    assert archive["cached_at"].startswith("2023-11-14T")
+    freshness = json.loads((stage / "freshness-review.json").read_text(encoding="utf-8"))
+    assert freshness["diff"]["changed"] == [["Core rules", "old.pdf", "new.pdf"]]
+    assert not freshness["new_capture"] and not freshness["body_certification"]
+    assert freshness["unbound_current_bodies"][0]["filename"] == "new.pdf"
+    trace = json.loads((stage / "access-trace.json").read_text(encoding="utf-8"))
+    assert all(str(stage / "trial") in p for p in trace["project_modules"].values())
+    assert all(str(stage) in p for p in trace["writes"])
+    diff = json.loads((stage / "database-diff.json").read_text(encoding="utf-8"))
+    assert diff["tables"]["units"]["removed_rows"][0]["id"] == "retained"
+    assert diff["tables"]["unit_zh_detail"]["added_rows"]
+    status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
+    assert status["status"] == "complete_pending_review" and not status["publication"]
+    assert "discard-private-account" not in (stage / "trial/db_sources/blacklibrary/units.json").read_text(encoding="utf-8")
+    verify_outputs(stage)
+
+
+def test_staged_alias_history_matches_direct_restoration(inputs, tmp_path):
+    _, cfg, _, _ = inputs
+    # Exact rows from the October 4 real CLI trial's removed-alias witness.
+    fixture = Path(__file__).with_name("fixtures") / "staged_alias_history.json"
+    removed = json.loads(fixture.read_text(encoding="utf-8"))
+    expected = {(alias, uid, "zh", "blackforum") for alias, _, uid, _ in removed}
+    assert len(expected) == 43
+    with (cfg.csv_dir / "Datasheets.csv").open("a", encoding="utf-8") as stream:
+        for _, name, uid, faction in removed:
+            stream.write(f"{uid}|{name}|{faction}|\n")
+    history = "db_sources/blacklibrary/aliases_history.json"
+    source_history = write(cfg.blacklibrary_cache.with_name("aliases_history.json"), {
+        "pairs": [[alias, name] for alias, name, _, _ in removed],
+    })
+
+    stage = run(inputs)
+    direct = replace(cfg, db=tmp_path / "direct.sqlite")
+    shutil.copyfile(cfg.db, direct.db)
+    assert stage_build(direct).ok
+    assert restore_authority_layers(direct).ok
+
+    def aliases(db):
+        with closing(sqlite3.connect(db)) as conn:
+            return set(conn.execute("SELECT alias,canonical_id,lang,source FROM aliases"))
+
+    staged_aliases = aliases(stage / "trial/db/wh40k.sqlite")
+    assert staged_aliases == aliases(direct.db)
+    assert expected <= staged_aliases
+    assert (stage / "baseline" / history).read_bytes() == source_history.read_bytes()
+
+
+@pytest.mark.parametrize("escape", ["read", "write", "baseline", "network", "timestamp"])
+def test_worker_denies_real_default_leaks_and_baseline_mutation(inputs, monkeypatch, escape):
+    import db_compile.staged_update as module
+    root, cfg, raw, catalogue = inputs
+    before = inventory(root)
+    original_stamp = cfg.db.stat().st_mtime_ns
+    if escape == "read":
+        operation = f"Path({str(cfg.db)!r}).read_bytes()"
+    elif escape == "write":
+        operation = f"Path({str(cfg.db)!r}).write_bytes(b'bad')"
+    elif escape == "baseline":
+        operation = "(stage / 'baseline/db/wh40k.sqlite').write_bytes(b'bad')"
+    elif escape == "timestamp":
+        operation = f"os.utime({str(cfg.db)!r}, (0, 0))"
+    else:
+        operation = "__import__('socket').create_connection(('127.0.0.1', 9))"
+    worker = module._AUTHORITY_WORKER.replace("    _authority_worker(stage)", f"    {operation}\n    _authority_worker(stage)")
+    monkeypatch.setattr(module, "_AUTHORITY_WORKER", worker)
+    with pytest.raises(RuntimeError, match="Copied offline authority"):
+        run(inputs)
+    assert {p: inventory(root)[p] for p in before} == before
+    assert cfg.db.stat().st_mtime_ns == original_stamp
+    stage = root / "db_sources/staged-update-owned/full"
+    assert (stage / "baseline/db/wh40k.sqlite").read_bytes() == cfg.db.read_bytes()
+    assert json.loads((stage / "run-status.json").read_text(encoding="utf-8"))["status"] == "failed_incomplete"
+    verify_outputs(stage)
+
+
+@pytest.mark.parametrize("failure", ["raw", "cache", "parse", "restore", "freshness"])
+def test_actual_failures_preserve_sources_and_retained_evidence(inputs, failure):
+    root, cfg, raw, catalogue = inputs
+    if failure == "raw":
+        (raw / "space-marines.html").write_text("tampered")
+    elif failure == "cache":
+        data = json.loads(cfg.mfm_json.read_text(encoding="utf-8"))
+        data["source_snapshot"]["pages"]["space-marines"]["rows"][0]["cost"] = 999
+        write(cfg.mfm_json, data)
+    elif failure == "parse":
+        (cfg.csv_dir / "Datasheets_models_cost.csv").write_text("datasheet_id|cost|\nnew|bad-price|\n")
+    elif failure == "restore":
+        data = json.loads(cfg.source_reconcile_manifest.read_text(encoding="utf-8"))
+        data["patches"][0]["from"]["version"] = "wrong-prior-value"
+        write(cfg.source_reconcile_manifest, data)
+    else:
+        write(catalogue, {"documents": []})
+    before = inventory(root)
+    with pytest.raises(RuntimeError, match="Copied offline authority"):
+        run(inputs)
+    assert {p: inventory(root)[p] for p in before} == before
+    stage = root / "db_sources/staged-update-owned/full"
+    status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
+    assert status["status"] == "failed_incomplete" and status["original_inputs_preserved"]
+    if failure == "restore":
+        progress = json.loads((stage / "pipeline-progress.json").read_text(encoding="utf-8"))
+        assert progress["aborted_at"] == "stage_source_reconcile"
+        assert not any(r["name"] == "mfm_apply" for r in progress["stages"])
+    verify_outputs(stage)
+
+
+@pytest.mark.parametrize("interruption", [False, True])
+def test_finalization_or_parent_interruption_reaps_and_preserves(inputs, monkeypatch, interruption):
+    import db_compile.staged_update as module
+    root, cfg, raw, catalogue = inputs
+    before = inventory(root)
+    processes = []
+    if interruption:
+        wait = module.subprocess.Popen.wait
+        def interrupt(process, *args, **kwargs):
+            if not processes:
+                processes.append(process)
+                raise KeyboardInterrupt()
+            return wait(process, *args, **kwargs)
+        monkeypatch.setattr(module.subprocess.Popen, "wait", interrupt)
+    else:
+        original = module._write_json
+        def reject(path, payload):
+            if payload.get("status") == "complete_pending_review":
+                raise OSError("report failed")
+            return original(path, payload)
+        monkeypatch.setattr(module, "_write_json", reject)
+    with pytest.raises(KeyboardInterrupt if interruption else OSError):
+        run(inputs)
+    assert not processes or processes[0].poll() is not None
+    assert {p: inventory(root)[p] for p in before} == before
+    stage = root / "db_sources/staged-update-owned/full"
+    assert json.loads((stage / "run-status.json").read_text(encoding="utf-8"))["status"] == "failed_incomplete"
+    verify_outputs(stage)
