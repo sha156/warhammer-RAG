@@ -188,6 +188,40 @@ def test_whole_library_spans_lose_no_text_and_have_no_hollow_keywords() -> None:
                 assert s.kw.slug and s.kw.base, s.kw.text
 
     assert (zh_kw, en_kw) == (EXPECTED_ZH_KW_SPANS, EXPECTED_EN_KW_SPANS)
+    _assert_cards_cover_canonical_ability_rows()
+
+
+def _assert_cards_cover_canonical_ability_rows() -> None:
+    from contextlib import closing
+
+    from db_compile.blacklibrary import load_zh_detail
+    from db_compile.datasheet import load_abilities
+    from web_api.codex import unit_card
+
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        ids = conn.execute("SELECT canonical_id FROM unit_zh_detail").fetchall()
+        checked = 0
+        for (unit_id,) in ids:
+            official = load_abilities(conn, unit_id)
+            localized = (load_zh_detail(DB_PATH, unit_id) or {}).get("能力")
+            if not official or not localized:
+                continue
+            card = unit_card(DB_PATH, unit_id, lang="zh")
+            assert card is not None and len(card.abilities) == len(official), unit_id
+            for row, ability in zip(official, card.abilities):
+                name = row["name_en"].strip()
+                if ability.name == name:
+                    continue
+                # Every localized display slot must be traceable to this exact
+                # English row through a reviewed identity or the DB's mapped title.
+                assert any(
+                    entry.get("name") == ability.name and (
+                        entry.get("canonical_name_en") == name
+                        or entry.get("name") == row.get("name_zh"))
+                    for entry in localized
+                ), (unit_id, name, ability.name)
+            checked += 1
+    assert checked == 1107  # F9 release snapshot: units with both ability sources
 
 
 @needs_assets

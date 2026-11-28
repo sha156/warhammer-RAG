@@ -303,6 +303,9 @@ name_zh: 烈焰风暴堡垒
 name_en: Firestorm Redoubt
 type: unit
 faction: IMP
+sources:
+  - book: Firestorm Test Datasheet
+    page: 7
 ---
 
 ## 烈焰风暴堡垒
@@ -404,6 +407,85 @@ class TestFuzzySilentMismatchAtToolBoundary:
         assert result["suggestions"]
         assert "猜测" in result["note"]
         assert _is_empty_result("get_datasheet", result) is True
+
+    @pytest.mark.parametrize("with_verified_page", [False, True])
+    @pytest.mark.parametrize("entry_point", ["loop", "benchmark"])
+    def test_datasheet_fallback_keeps_prior_tool_findings(
+        self, tmp_path, tiny_pdf, monkeypatch, with_verified_page, entry_point,
+    ):
+        from functools import partial
+        from types import SimpleNamespace
+
+        import fitz
+
+        from agent import llm_client
+        from agent.loop import AgentLoop
+        from scripts import qa_bench
+        from tests.test_agent_loop import ScriptedLLM
+
+        wiki_root, resolver, app_path = _write_firestorm_fixture(tmp_path)
+        db = _mk_same_name_db(tmp_path)
+        resolve = partial(agent_tools.entity_resolver, resolver=resolver)
+        datasheet = partial(agent_tools.get_datasheet, db_path=db, resolver=resolver)
+        name = "Flamestorm Drake"
+        assert resolve(name)["suggestions"] == ["FIRESTORM REDOUBT"]
+        assert datasheet(name)["reason"] == "near_miss_only"
+
+        def search_pdf(query):
+            with fitz.open(tiny_pdf) as pdf:
+                text = pdf[0].get_text().strip()
+            return {"found": True, "passages": [{"book": "PDF fixture", "page": 1, "text": text}]}
+
+        steps = [{"type": "tool_call", "tool": "entity_resolver", "args": {"name": name}}]
+        if with_verified_page:
+            steps.append({"type": "tool_call", "tool": "get_entity",
+                          "args": {"name_or_id": "Firestorm Redoubt"}})
+        steps.append({"type": "tool_call", "tool": "get_datasheet", "args": {"name_or_id": name}})
+        tools = {
+            "entity_resolver": resolve,
+            "get_entity": partial(agent_tools.get_entity, wiki_root=wiki_root,
+                                  resolver=resolver, app_path=app_path),
+            "get_datasheet": datasheet,
+            "rag_search": search_pdf,
+        }
+        question = "核对 Flamestorm Drake 和 Firestorm Redoubt 的身份。"
+        llm = ScriptedLLM("查", steps)
+        if entry_point == "loop":
+            result = AgentLoop(llm, tools=tools).run(question)
+            answer, sources, calls = result.answer, result.sources, result.tool_calls
+            assert result.degraded
+        else:
+            monkeypatch.setenv("DEEPSEEK_API_KEY", "unused-offline-test-value")
+            monkeypatch.setattr(llm_client, "OpenAICompatLLMClient", lambda **kwargs: llm)
+            app = SimpleNamespace(
+                SYSTEM_PROMPT="{context}",
+                format_context=lambda passages: passages[0]["text"],
+                hybrid_retrieve=lambda query, *args: search_pdf(query)["passages"],
+            )
+
+            def generate(**kwargs):
+                context = kwargs["messages"][0]["content"]
+                assert "UNIT ALPHA M 6 T 4" in context
+                assert "结构库未解析名称「Flamestorm Drake」" in context
+                assert ("帝国的防御工事。" in context) is with_verified_page
+                return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(
+                    content="PDF excerpt: UNIT ALPHA M 6 T 4."))])
+
+            client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=generate)))
+            answer, sources, meta = qa_bench.answer_agent(
+                app, None, None, None, tools, "offline", "offline", client, question,
+            )
+            calls = meta["tool_calls"]
+            assert meta["degraded"] and meta["fell_back_to_classic"]
+
+        assert calls == [step["tool"] for step in steps] + ["rag_search"]
+        assert "UNIT ALPHA M 6 T 4" in answer
+        assert name in answer and "结构库" in answer and "未解析" in answer
+        assert "单位不存在" not in answer
+        assert ("帝国的防御工事。" in answer) is with_verified_page
+        assert [(source["book"], source["page"]) for source in sources] == (
+            ([("Firestorm Test Datasheet", 7)] if with_verified_page else []) + [("PDF fixture", 1)]
+        )
 
     def test_calc_points_fuzzy_hit_declares_itself(self, tmp_path):
         """算分侧同型泄漏：模糊命中照样给出一个确定的点数，不声明用户就看不出

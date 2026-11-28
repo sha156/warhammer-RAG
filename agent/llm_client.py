@@ -225,17 +225,30 @@ def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
         )}
     if role == "tool":
         name = msg.get("name", "?")
+        payload = content
         if not isinstance(content, str):
             content = json.dumps(content, ensure_ascii=False, default=_json_default)
         # Inventory is explicitly paginated (<=50 units, <=10 names/page).
         # Splitting its JSON would lose rows while still claiming returned=N.
         if len(content) > 4000 and name != "list_faction_units":
-            # 保**头尾**而不是只保头（审查 R1-L1）：get_datasheet 叠加中文层后整包常超限，
-            # 而数值多在尾部（武器表、点数、同名消歧披露）——只留前 4000 字等于把答案本身
-            # 切掉，模型却只看到一句「已截断」。
-            head, tail = content[:2600], content[-1200:]
-            content = (f"{head}\n…（中间省略 {len(content) - 3800} 字；"
-                       f"如需被省略的部分，请缩小查询范围后重查）…\n{tail}")
+            ability_evidence = {}
+            if name == "get_datasheet" and isinstance(payload, dict):
+                # Large weapon tables can be shortened without losing rule bodies.
+                payload = payload.copy()
+                for key in ("abilities", "blacklibrary_faction_labels"):
+                    if key in payload:
+                        ability_evidence[key] = payload.pop(key)
+                zh = payload.get("datasheet_zh")
+                if isinstance(zh, dict) and "能力" in zh:
+                    zh = payload["datasheet_zh"] = zh.copy()
+                    ability_evidence["datasheet_zh"] = {"能力": zh.pop("能力")}
+                content = json.dumps(payload, ensure_ascii=False, default=_json_default)
+            if len(content) > 4000:
+                head, tail = content[:2600], content[-1200:]
+                content = (f"{head}\n…（中间省略 {len(content) - 3800} 字；"
+                           f"如需被省略的部分，请缩小查询范围后重查）…\n{tail}")
+            if ability_evidence:
+                content += "\n[兵牌技能证据]\n" + json.dumps(ability_evidence, ensure_ascii=False)
         return {"role": "user", "content": f"[工具 {name} 返回]\n{content}"}
     return None
 
