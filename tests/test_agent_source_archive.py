@@ -1,7 +1,9 @@
 """Historical source cards remain evidence without becoming current roster units."""
 import json
+import os
 import sqlite3
 from contextlib import closing
+from datetime import datetime, timezone
 
 import pytest
 
@@ -51,6 +53,9 @@ def test_points_keep_historical_and_current_variants_separate(archive_db, query)
     assert old["unit_id"] is None
     assert old["historical_points"] == 200
     assert old["historical_record"]["source_id"] == "6"
+    citation = old["historical_record"]["provenance"]
+    assert citation["name"] == "黑图书馆本地缓存"
+    assert citation["date"] is None and citation["date_note"] == "未记录可用的来源日期。"
     scope = old["historical_record"]["identity_scope"]
     assert scope["model_counts"] == {"calgar": 1, "guard_models": 2}
     assert "two Victrix Honour Guard" in scope["composition_evidence"]
@@ -58,6 +63,28 @@ def test_points_keep_historical_and_current_variants_separate(archive_db, query)
     assert "raw" not in old["historical_record"]
     assert not old.get("unresolved")
     assert not _is_empty_result("calc_points", tools.calc_points([query], db_path=db, resolver=resolver))
+
+
+def test_archive_citation_uses_recorded_cache_file_mtime(archive_db, tmp_path):
+    db, resolver = archive_db
+    record = {
+        "id": 6, "name_en": "Marneus Calgar", "name_zh": "马涅乌斯.卡尔加（已删除）",
+        "faction_zh": "极限战士", "score": 200,
+        "composition": "Marneus Calgar and two Victrix Honour Guard",
+    }
+    cache = tmp_path / "details.json"
+    cache.write_text(json.dumps([record], ensure_ascii=False), encoding="utf-8")
+    stamp = datetime(2026, 9, 28, 23, 30, tzinfo=timezone.utc).timestamp()
+    os.utime(cache, (stamp, stamp))
+    project_deleted_details(db, cache_path=cache)
+
+    sheet = tools.get_datasheet("普通卡尔加", db_path=db, resolver=resolver)
+    unit, = tools.calc_points(["普通卡尔加"], db_path=db, resolver=resolver)["units"]
+    assert sheet["historical_record"]["cached_at"] == "2026-09-28T23:30:00+00:00"
+    assert sheet["historical_record"]["provenance"] == unit["historical_record"]["provenance"] == {
+        "name": "黑图书馆本地缓存", "date": "2026-09-28", "date_kind": "file_mtime",
+        "scope": "third_party_historical_record",
+    }
 
 
 @pytest.mark.parametrize("tool", ["get_datasheet", "get_entity", "entity_resolver"])
@@ -117,10 +144,11 @@ def official_archive_db(archive_db):
     with closing(sqlite3.connect(str(db))) as conn, conn:
         conn.execute("""CREATE TABLE official_mfm_points(
             faction_slug TEXT, ordinal INTEGER, kind TEXT, unit_name TEXT,
-            models TEXT, tier TEXT, cost INTEGER, fetched_at TEXT, source_url TEXT)""")
+            models TEXT, tier TEXT, cost INTEGER, fetched_at TEXT, source_url TEXT, section TEXT)""")
         conn.execute("""INSERT INTO official_mfm_points VALUES(
-            'space-marines', 1, 'unit', 'Marneus Calgar', '1 model',
-            'YOUR UNIT COSTS', 250, 'fixture', 'https://example.invalid/current-points')""")
+            'space-marines', 1, 'unit', 'Marneus Calgar', '3 models',
+            'YOUR UNIT COSTS', 250, 'fixture', 'https://example.invalid/current-points',
+            'ULTRAMARINES')""")
     return db, resolver
 
 
@@ -150,8 +178,8 @@ def test_ambiguous_official_prices_are_not_replaced_with_historical_price(offici
     with closing(sqlite3.connect(str(db))) as conn, conn:
         conn.execute("""INSERT INTO official_mfm_points VALUES(
             'other-faction', 1, 'unit', 'Marneus Calgar', '1 model',
-            'YOUR UNIT COSTS', 260, 'fixture', 'https://example.invalid/other-points')""")
+            'YOUR UNIT COSTS', 260, 'fixture', 'https://example.invalid/other-points', 'UNITS')""")
     unit = tools.calc_points(["普通卡尔加"], db_path=db, resolver=resolver)["units"][0]
-    assert unit["points"] is None and unit["points_only"]
-    assert {r["cost"] for r in unit["official_prices"]} == {250, 260}
+    assert unit["points"] is None and not unit.get("points_only")
+    assert not unit.get("official_prices")  # No unique current identity was proven.
     assert unit["historical_points"] == 200

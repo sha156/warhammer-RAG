@@ -152,6 +152,98 @@
           "reason": "Additional movement claim without a counterpart in this official ability snapshot."
         }
       ]
+    },
+    {
+      "unit_id": "000002685",
+      "reviewed_on": "2026-11-28",
+      "review_scope": "Exact retained Chinese and canonical rows, preserving the published Chinese ability tooltip and complete translations.",
+      "chinese_abilities_sha256": "71383051cfa08112d9e2faf97449911a6008905a81bdac7f7305d6facef9aa56",
+      "english_abilities_sha256": "ff626bc26729e07c736f47f5df81c564275167a10297d53781cd5d5abadb82f5",
+      "provenance": {
+        "chinese_source_id": "998",
+        "chinese_source_name": "Black Library",
+        "chinese_capture": "db/wh40k.sqlite unit_zh_detail.abilities_json",
+        "english_source": "db/wh40k.sqlite abilities owner_id=000002685 ORDER BY rowid, name_en and text_zh"
+      },
+      "chinese_selections": [
+        {
+          "canonical_name_en": "Imperial Law",
+          "content_block_paths": [
+            [
+              1,
+              "content",
+              0
+            ]
+          ],
+          "html_path": [
+            1,
+            "contentHtml"
+          ],
+          "html_paragraph_indices": [
+            0
+          ],
+          "name_path": [
+            1,
+            "name"
+          ]
+        },
+        {
+          "canonical_name_en": "Arbites Medi-kit",
+          "content_block_paths": [
+            [
+              2,
+              "content",
+              0
+            ]
+          ],
+          "html_path": [
+            2,
+            "contentHtml"
+          ],
+          "html_paragraph_indices": [
+            0
+          ],
+          "name_path": [
+            2,
+            "name"
+          ]
+        },
+        {
+          "canonical_name_en": "Soulguilt Scanner",
+          "content_block_paths": [
+            [
+              4,
+              "content",
+              0
+            ]
+          ],
+          "html_path": [
+            4,
+            "contentHtml"
+          ],
+          "html_paragraph_indices": [
+            0
+          ],
+          "name_path": [
+            4,
+            "name"
+          ]
+        }
+      ],
+      "english_fallbacks": [
+        {
+          "canonical_name_en": "Nuncio Aquila",
+          "reason": "The Chinese body omits the English designer note."
+        }
+      ],
+      "excluded_chinese_entries": [
+        {
+          "path": [
+            0
+          ],
+          "reason": "Faction heading without a rule body."
+        }
+      ]
     }
   ]
 }

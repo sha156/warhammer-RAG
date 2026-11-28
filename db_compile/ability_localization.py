@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import html
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 
 POLICY = Path(__file__).with_name("ability_localization.json")
@@ -24,6 +25,66 @@ def _digest(value: Any) -> str:
     encoded = json.dumps(value, ensure_ascii=False, sort_keys=True,
                          separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
+
+
+def localized_ability_name(entry: dict) -> str:
+    return str(entry.get("name") or entry.get("标题") or entry.get("title") or "").strip()
+
+
+def ability_content_text(content: Any) -> str:
+    """Read the Black Library text blocks used when HTML is missing."""
+    if not isinstance(content, list):
+        return ""
+    parts: List[str] = []
+    for block in content:
+        if isinstance(block, dict) and isinstance(block.get("content"), list):
+            for span in block["content"]:
+                if isinstance(span, dict) and span.get("text"):
+                    parts.append(str(span["text"]))
+    return " ".join(parts).strip()
+
+
+def split_ability_entries(raw: Any) -> Tuple[List[dict], List[str]]:
+    """Separate entries with rule text from name-only Black Library faction labels."""
+    entries: List[dict] = []
+    labels: List[str] = []
+    if not isinstance(raw, list):
+        return entries, labels
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        name = localized_ability_name(item)
+        if not name:
+            continue
+        body = html.unescape(re.sub(r"<[^>]+>", "", str(item.get("contentHtml") or "")))
+        if body.strip() or ability_content_text(item.get("content")):
+            entries.append(item)
+        elif name.startswith("【阵营技能】"):
+            label = name.removeprefix("【阵营技能】").strip(":： \t")
+            if label and label not in labels:
+                labels.append(label)
+    return entries, labels
+
+
+def matched_ability_entries(chinese: List[dict], english: List[dict]) -> Dict[str, dict]:
+    """Find one-to-one translations among entries with bodies and canonical rows."""
+    matches: Dict[str, List[dict]] = {}
+    for entry in chinese:
+        if not isinstance(entry, dict):
+            continue
+        canonical = entry.get("canonical_name_en")
+        key = str(canonical or localized_ability_name(entry)).strip().casefold()
+        if not key:
+            continue
+        names = []
+        for row in english:
+            name = str(row.get("name_en") or row.get("name") or "").strip()
+            alias = str(row.get("name_zh") or "").strip().casefold()
+            if name and (key == name.casefold() or (not canonical and key == alias)):
+                names.append(name)
+        if len(names) == 1:
+            matches.setdefault(names[0], []).append(entry)
+    return {name: entries[0] for name, entries in matches.items() if len(entries) == 1}
 
 
 def _normalise_english(abilities: List[dict]) -> List[Dict[str, str]]:

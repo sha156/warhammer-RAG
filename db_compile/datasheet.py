@@ -9,10 +9,16 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Tuple
+
+from db_compile.tool_provenance import canonical_points_source
+
+
+_log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -59,6 +65,7 @@ class Datasheet:
     # Non-current MFM tiers are evidence, never selectable current price options.
     # Keep the original provenance dates; a capture is not an effective date.
     historical_points: Optional[dict] = None
+    points_source: Optional[dict] = None
 
 
 def _parse_points(points_json: Optional[str]) -> tuple:
@@ -132,6 +139,21 @@ def _parse_weapon_keywords(keywords_json: Optional[str]) -> List[str]:
     return []
 
 
+def load_abilities(conn: sqlite3.Connection, unit_id: str) -> List[dict]:
+    """Read canonical ability rows in source order with any mapped Chinese names."""
+    try:
+        rows = conn.execute(
+            "SELECT name_en, name_zh, text_zh FROM abilities WHERE owner_id = ? "
+            "ORDER BY rowid", (unit_id,),
+        ).fetchall()
+    except sqlite3.OperationalError as exc:
+        if "no such table: abilities" not in str(exc):
+            raise
+        return []
+    return [{"name_en": en or zh, "text": text or "", **({"name_zh": zh} if en and zh else {})}
+            for en, zh, text in rows if en or zh]
+
+
 def lookup_datasheet(db_path, unit_id: str) -> Optional[Datasheet]:
     """按 canonical unit_id 组装完整属性块；查不到返回 None（诚实报缺，不编造）。"""
     conn = sqlite3.connect(str(db_path))
@@ -168,7 +190,14 @@ def lookup_datasheet(db_path, unit_id: str) -> Optional[Datasheet]:
                 "FROM weapons WHERE unit_id = ? ORDER BY id", (unit_id,))
         ]
         from db_compile.source_reconcile import unit_sources
-        previews = [s for s in unit_sources(conn, unit_id) if s.get("kind") == "official-preview-image"]
+        try:
+            sources = unit_sources(conn, unit_id)
+            if not isinstance(sources, list) or any(not isinstance(source, dict) for source in sources):
+                raise ValueError("Official unit sources must be a list of objects")
+        except (TypeError, ValueError) as exc:
+            _log.warning("Unable to read datasheet preview metadata for %s: %s", unit_id, exc)
+            sources = []
+        previews = [source for source in sources if source.get("kind") == "official-preview-image"]
         source_note = ("Official preview " + previews[0].get("published", "") +
                        ": current MFM points; released codex rules not verified.") if previews else None
         if historical_points is not None:
@@ -182,7 +211,8 @@ def lookup_datasheet(db_path, unit_id: str) -> Optional[Datasheet]:
             unit_id=unit_id, name_en=name_en, name_zh=name_zh, faction=faction,
             points_min=points_min, points_options=points_options,
             keywords=_parse_keywords(keywords_json), models=models, weapons=weapons,
-            source_note=source_note, historical_points=historical_points)
+            source_note=source_note, historical_points=historical_points,
+            points_source=canonical_points_source(points_json, points_min))
     finally:
         conn.close()
 

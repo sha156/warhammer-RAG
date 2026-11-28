@@ -72,7 +72,10 @@ def _sep_normalized(name: str) -> str:
     return "".join(ch for ch in name if ch not in _ZH_SEPARATORS).lower()
 
 # 消歧语法：`Helbrute (WE)` / `Helbrute（WE）`——candidates 原样回填即可精确重查
-_FACTION_QUALIFIED = re.compile(r"^(?P<base>.+?)\s*[（(]\s*(?P<faction>[A-Za-z0-9 _-]+)\s*[)）]$")
+_FACTION_QUALIFIED = re.compile(r"^(?P<base>.+?)\s*[（(]\s*(?P<faction>[^()（）]+)\s*[)）]$")
+# The short Chinese name is also the exact name of the Space Marine Chaplain.
+# Recognize the Sororitas usage only when the qualifier explicitly selects AS.
+_FACTION_UNIT_ALIASES = {("AS", "牧师"): "MINISTORUM PRIEST"}
 
 
 @dataclass(frozen=True)
@@ -149,6 +152,13 @@ class EntityResolver:
         # 英文名查询会拿到错误阵营的数据表）：每个英文名记全部 cid + 各 cid 的 faction
         self._en_buckets: Dict[str, List[str]] = {}
         self._id_to_faction: Dict[str, str] = {}
+        # Exact faction spellings only: never fuzzy-match a qualifier.
+        from wiki_engine.models import FACTION_NAMES
+        self._faction_names = {fid: {fid.casefold(), zh.casefold()}
+                               for fid, zh in FACTION_NAMES.items()}
+        self._faction_names.setdefault("AoI", set()).update(
+            {"agents of the imperium", "imperial agents", "帝国特工", "帝国密探"})
+        self._faction_names.setdefault("AS", set()).update({"修女会", "战斗修女"})
         # 分隔号归一化的中文索引（见 _sep_normalized）。值为 None ⇒ 该归一键被多个不同
         # 实体共用，属于真歧义，宁可不解析也不猜。
         self._zh_norm_to_id: Dict[str, Optional[str]] = {}
@@ -162,6 +172,7 @@ class EntityResolver:
                 bucket.append(cid)
             if faction:
                 self._id_to_faction.setdefault(cid, faction)
+                self._faction_names.setdefault(faction, {faction.casefold()})
 
         for p in _load_term_pairs(terms_path) if terms_path else []:
             cid = p.get("canonical_id")
@@ -175,6 +186,10 @@ class EntityResolver:
         if db_path is not None and Path(db_path).exists():
             for cid, name, faction in _load_datasheet_rows(db_path):
                 _index_en(name, cid, faction)
+            with sqlite3.connect(str(db_path)) as conn:
+                if conn.execute("SELECT 1 FROM sqlite_master WHERE name='factions'").fetchone():
+                    for fid, full_name in conn.execute("SELECT id,name FROM factions"):
+                        self._faction_names.setdefault(fid, {fid.casefold()}).add(full_name.casefold())
             # 中文别名层：aliases 表的「中文名 → canonical_id」（data_refined 等来源）。
             # terms.json 的 zh 优先（先入 _zh_to_id 的不被覆盖）。
             from db_compile.aliases import load_zh_aliases
@@ -191,12 +206,93 @@ class EntityResolver:
             if self._zh_norm_to_id.setdefault(norm, zh_cid) != zh_cid:
                 self._zh_norm_to_id[norm] = None
 
+        # units.name_zh as an EXACT key source (R8b). It is consulted only after
+        # every existing alias/name_en route has missed, and it never feeds the
+        # fuzzy pool. Buckets keep all rows so reprints/cross-faction homonyms
+        # are reported, not guessed: see _resolve_unit_zh_bucket.
+        self._unit_zh_exact: Dict[str, List[str]] = {}
+        self._unit_zh_norm: Dict[str, List[str]] = {}
+        self._unit_meta: Dict[str, Tuple[str, Optional[str], Optional[str]]] = {}
+        # None ⇒ current membership unknown: never prefer one duplicate row.
+        self._active_ids: Optional[frozenset] = None
+        if db_path is not None and Path(db_path).exists():
+            self._load_unit_zh_index(Path(db_path))
+
         self._unit_aliases = load_unit_aliases(app_path) if app_path else {}
         # A removed exact alias is not a typo of a nearby surviving unit.
         # This audited negative identity list contains no rule prose or target
         # mappings; surviving exact/normalized/community mappings take priority.
         self._retired_alias_norms = frozenset(
             _sep_normalized(alias) for alias in retired_alias_spellings())
+
+    def _load_unit_zh_index(self, db_path: Path) -> None:
+        uri = db_path.resolve().as_uri() + "?mode=ro"
+        with sqlite3.connect(uri, uri=True) as conn:
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(units)")}
+            if not {"id", "name_en", "name_zh", "faction_id"} <= cols:
+                return
+            rows = conn.execute(
+                "SELECT id, name_en, name_zh, faction_id FROM units ORDER BY id").fetchall()
+            try:
+                from db_compile.active_units import active_unit_ids
+                self._active_ids = frozenset(active_unit_ids(conn))
+            except sqlite3.Error:
+                self._active_ids = None
+        for cid, en, zh, faction in rows:
+            self._unit_meta[cid] = (en, zh, faction)
+            zh = (zh or "").strip()
+            if not zh:
+                continue
+            for index, key in ((self._unit_zh_exact, zh),
+                               (self._unit_zh_norm, _sep_normalized(zh))):
+                if key:
+                    index.setdefault(key, []).append(cid)
+
+    def _unit_label(self, cid: str) -> str:
+        en, _, faction = self._unit_meta.get(cid, (None, None, None))
+        return "{} ({})".format(self._id_to_en.get(cid) or en or cid,
+                                self._id_to_faction.get(cid) or faction or "?")
+
+    def _resolve_unit_zh_bucket(self, ids: List[str]) -> ResolveResult:
+        """One row ⇒ exact. Several rows of one faction with exactly one active
+        row ⇒ that row. Anything else (cross-faction homonyms, reprints with
+        zero or several active rows, unknown membership) ⇒ ambiguous."""
+        if len(ids) == 1:
+            cid = ids[0]
+        else:
+            factions = {self._unit_meta[c][2] for c in ids}
+            active = [c for c in ids if self._active_ids is not None and c in self._active_ids]
+            if len(factions) != 1 or len(active) != 1:
+                return ResolveResult(None, None, "ambiguous",
+                                     list(dict.fromkeys(self._unit_label(c) for c in ids)))
+            cid = active[0]
+        return ResolveResult(cid, self._id_to_en.get(cid) or self._unit_meta[cid][0], "exact")
+
+    def _resolve_unit_zh(self, name: str) -> Optional[ResolveResult]:
+        ids = self._unit_zh_exact.get(name) or self._unit_zh_norm.get(_sep_normalized(name))
+        return self._resolve_unit_zh_bucket(ids) if ids else None
+
+    def _prefer_active(self, result: ResolveResult) -> ResolveResult:
+        """A resolved inactive row with exactly one active same-faction duplicate
+        (same name_zh after separator normalisation, or same name_en) yields the
+        active row. Otherwise the result is returned unchanged."""
+        cid = result.canonical_id
+        if (not cid or self._active_ids is None or cid in self._active_ids
+                or cid not in self._unit_meta):
+            return result
+        en, zh, faction = self._unit_meta[cid]
+        en_key = (en or "").casefold()
+        zh_key = _sep_normalized((zh or "").strip())
+        siblings = [
+            c for c, (e, z, f) in self._unit_meta.items()
+            if c != cid and f == faction and c in self._active_ids
+            and ((en_key and (e or "").casefold() == en_key)
+                 or (zh_key and _sep_normalized((z or "").strip()) == zh_key))]
+        if len(siblings) != 1:
+            return result
+        new = siblings[0]
+        return ResolveResult(new, self._id_to_en.get(new) or self._unit_meta[new][0],
+                             result.confidence, result.candidates, result.suggestions)
 
     def _qualified_candidates(self, key: str) -> List[str]:
         """碰撞桶 → `Name (FACTION)` 候选串（可原样回填 resolve 精确重查）。"""
@@ -215,7 +311,62 @@ class EntityResolver:
         cid = self._en_to_id.get(key)
         return ResolveResult(cid, self._id_to_en.get(cid), confidence)
 
+    def _abbreviation_keys(self, name: str) -> List[str]:
+        # Whole English words can narrow existing candidates by an explicit
+        # faction. Added/invented modifiers cannot match a shorter real name.
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9 '-]*", name):
+            return []
+        pattern = re.compile(r"(?<![A-Z0-9])" + re.escape(name.upper()) + r"(?![A-Z0-9])")
+        return [key for key in self._en_buckets if pattern.search(key)]
+
+    def resolve_faction_qualified(self, name: str) -> Optional[ResolveResult]:
+        m = _FACTION_QUALIFIED.fullmatch(name.strip())
+        if not m:
+            return None
+        base = m.group("base").strip()
+        qualifier = m.group("faction").strip().casefold()
+        factions = {fid for fid, spellings in self._faction_names.items() if qualifier in spellings}
+        if not factions:
+            return None
+
+        key = base.upper()
+        if key in self._en_buckets:
+            ids = self._en_buckets[key]
+            # Preserve the original exact re-query for existing faction codes.
+            for cid in ids:
+                if self._id_to_faction.get(cid, "").casefold() == qualifier:
+                    return ResolveResult(cid, self._id_to_en[cid], "exact")
+        else:
+            scoped_keys = {_FACTION_UNIT_ALIASES[(fid, base)] for fid in factions
+                           if (fid, base) in _FACTION_UNIT_ALIASES}
+            zh_cid = self._zh_to_id.get(base) or self._zh_norm_to_id.get(_sep_normalized(base))
+            if zh_cid in self._id_to_en or scoped_keys:
+                ids = [c for k in sorted(scoped_keys) for c in self._en_buckets.get(k, [])]
+                if zh_cid in self._id_to_en and zh_cid not in ids:
+                    ids.append(zh_cid)
+            else:
+                ids = list(dict.fromkeys(c for k in self._abbreviation_keys(base)
+                                         for c in self._en_buckets[k]))
+                # A qualifier narrows actual ambiguity. A lone substring match
+                # is still fuzzy, so leave it to the normal lookup path.
+                if len(ids) < 2:
+                    return None
+
+        if not ids:
+            return None
+        matches = [c for c in ids if self._id_to_faction.get(c) in factions]
+        if len(matches) == 1:
+            cid = matches[0]
+            return ResolveResult(cid, self._id_to_en[cid], "exact")
+        candidates = list(dict.fromkeys(
+            "{} ({})".format(self._id_to_en[c], self._id_to_faction.get(c, "?"))
+            for c in (matches or ids)))
+        return ResolveResult(None, None, "ambiguous" if matches else "none", candidates)
+
     def resolve(self, name: str) -> ResolveResult:
+        return self._prefer_active(self._resolve(name))
+
+    def _resolve(self, name: str) -> ResolveResult:
         # Community indirection supplies another query, not stronger identity
         # evidence. Resolve only its terminal target; preserve fuzzy/ambiguous/
         # none results instead of promoting a guess or retrying the nickname.
@@ -235,16 +386,12 @@ class EntityResolver:
                 return ResolveResult(norm_cid, self._id_to_en.get(norm_cid), "exact")
 
             # 消歧语法 `Name (FACTION)`：ambiguous 候选串原样回填即可命中唯一阵营
-            m = _FACTION_QUALIFIED.match(name)
-            if m:
-                key = m.group("base").strip().upper()
-                fac = m.group("faction").strip().upper()
-                for c in self._en_buckets.get(key, []):
-                    if (self._id_to_faction.get(c) or "").upper() == fac:
-                        return ResolveResult(c, self._id_to_en.get(c), "exact")
-
             if name.upper() in self._en_to_id:
                 return self._resolve_en_key(name.upper(), "exact")
+
+            qualified = self.resolve_faction_qualified(name)
+            if qualified is not None:
+                return qualified
 
             if name not in self._unit_aliases:
                 break
@@ -253,8 +400,21 @@ class EntityResolver:
             seen.add(name)
             name = self._unit_aliases[name]
 
+        # units.name_zh: an exact surviving mapping, so it precedes the retired
+        # check, but only after every alias/name_en route above has missed.
+        unit_zh = self._resolve_unit_zh(name)
+        if unit_zh is not None:
+            return unit_zh
+
         if _sep_normalized(name) in self._retired_alias_norms:
             return ResolveResult(None, None, "none")
+
+        # Enumerate all whole-word abbreviation candidates before difflib's
+        # top-three window can hide Ministorum Priest behind Wolf/Iron Priest.
+        keys = self._abbreviation_keys(name)
+        if len(keys) > 1 or (keys and len(self._en_buckets[keys[0]]) > 1):
+            return ResolveResult(None, None, "ambiguous", [
+                candidate for key in keys for candidate in self._qualified_candidates(key)])
 
         # 中英文分开模糊匹配：en_to_id 的 key 恒为大写，name 需同样大写化才能比对
         zh_hits = difflib.get_close_matches(

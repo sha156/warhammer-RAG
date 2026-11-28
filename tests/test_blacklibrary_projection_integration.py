@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from db_compile.ability_localization import split_ability_entries
 from db_compile.blacklibrary import (build_blacklibrary_docs, load_zh_detail,
                                      populate_zh_details)
 from web_api.entity_card import _abilities
@@ -47,7 +48,7 @@ def test_reviewed_card_agent_and_wiki_preserve_all_seven(guilliman):
     entries = zh["能力"]
     assert len(entries) == 7
     assert [e["canonical_name_en"] for e in entries] == [a["name_en"] for a in source["english_abilities"]]
-    card = _abilities(zh, source["english_abilities"])
+    card = _abilities(entries, source["english_abilities"])
     assert len(card) == 7 and card[0].name == "圣典权威"
     assert card[3].tag == card[6].tag == "官方英文"
     assert "Once per battle round" in card[6].text
@@ -124,3 +125,57 @@ def test_population_scopes_same_named_factions_before_any_overwrite(tmp_path, re
             uid: faction for _, _, faction, uid, _ in specs[:4]}
         assert c.execute("SELECT COUNT(*) FROM units").fetchone()[0] == 9
     assert records == before
+
+
+def test_damaged_localized_list_cannot_hide_a_canonical_ability():
+    english = [
+        {'name_en': 'Command', 'name_zh': '作战指令', 'text': 'English command.'},
+        {'name_en': 'Shield', 'text': 'The bearer has 6 wounds.'},
+        {'name_en': 'Resolve', 'text': 'Use once per battle.'},
+    ]
+    raw = [
+        {'name': '作战指令', 'contentHtml': '<p>已匹配的中文效果。</p>'},
+        {'name': '护盾', 'canonical_name_en': 'Shield', 'contentHtml': '<p>&nbsp;</p>'},
+        {'name': '额外标题', 'contentHtml': '<p>没有对应的权威条目。</p>'},
+        {'name': '【阵营技能】破敌重誓'},
+    ]
+    entries, labels = split_ability_entries(raw)
+    assert labels == ['破敌重誓']
+    assert [(a.name, a.text) for a in _abilities(entries, english)] == [
+        ('作战指令', '已匹配的中文效果。'),
+        ('Shield', 'The bearer has 6 wounds.'),
+        ('Resolve', 'Use once per battle.'),
+    ]
+    assert _abilities(entries[1:], english) == _abilities([], english)
+    assert [a.name for a in _abilities(entries, [])] == ['作战指令', '额外标题']
+
+
+def test_datasheet_wire_keeps_all_reviewed_ability_identities(guilliman):
+    from agent.llm_client import _render_loop_message
+    from agent.tools import get_datasheet
+
+    db, source = guilliman
+    with sqlite3.connect(db) as c:
+        c.executescript('CREATE TABLE factions(id TEXT, name TEXT);'
+                        'CREATE TABLE datasheets(id TEXT, name TEXT, faction_id TEXT);'
+                        'ALTER TABLE models ADD COLUMN base TEXT;'
+                        'ALTER TABLE weapons ADD COLUMN id TEXT;')
+        c.executemany('INSERT INTO weapons VALUES (?,?,?,?,?,?,?,?,?,?,?)', [
+            (source['unit_id'], 'Profile ' + str(i), None, '24', '3', '2+', '7', '-2', '3', '[]', str(i))
+            for i in range(100)
+        ])
+    result = get_datasheet(source['unit_id'], db_path=db)
+    wire = _render_loop_message({'role': 'tool', 'name': 'get_datasheet', 'content': result})['content']
+    assert '中间省略' in wire
+    head = wire.split('中间省略', 1)[0]
+    assert all(row['name_en'] in head for row in source['english_abilities'])
+    assert '圣典权威' in head and '战争之主' in head
+    evidence = json.loads(wire.split('[兵牌技能证据]\n', 1)[1])
+    assert evidence['abilities'] == result['abilities'] == source['english_abilities']
+    entries = evidence['datasheet_zh']['能力']
+    assert [item['canonical_name_en'] for item in entries] == [
+        row['name_en'] for row in source['english_abilities']]
+    assert [item['source'] for item in entries].count('blacklibrary') == 5
+    assert [item['source'] for item in entries].count('official-db') == 2
+    assert all(item['contentHtml'] for item in entries)
+    assert 'Once per battle round' in evidence['abilities'][-1]['text']

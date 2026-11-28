@@ -1,8 +1,8 @@
 """agent/loop.py — L5 Agent 循环（spec 第七节「Agent 循环」）。
 
 意图分类 → function-calling 循环（max_steps=6）→ 答案合成；
-工具异常或返回空结果时，仅在没有可用证据时降级到 rag_search；
-已有证据的失败路径保留已验证事实、引用与身份边界，明确标示未确认部分。
+工具异常或返回空结果时，按工具与已有证据决定是否降级到 rag_search；
+降级保留已验证事实、引用与身份边界，明确标示未确认部分。
 
 LLMClient 是本模块与具体 LLM 供应商之间的边界：真实实现（deepseek/glm 兼容接口）
 留待接线到 app.py 之前的下一迭代；本迭代的测试与骨架验证一律用实现了该 Protocol
@@ -11,11 +11,12 @@ LLMClient 是本模块与具体 LLM 供应商之间的边界：真实实现（de
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Optional, Protocol
 
 from agent.context import SessionContext
+from agent.answer_notes import clean_answer, distinct_notes, public_note, qualify_answer
 from agent.public_errors import (PublicActionError, PublicToolContractError,
                                  public_failure, public_tool_result)
 from agent.tools import PUBLIC_TOOL_ARGUMENTS, TOOL_SPECS, TOOLS
@@ -88,7 +89,7 @@ _EMPTY_CHECKS: Dict[str, Callable[[Dict[str, Any]], bool]] = {
     "calc_points": lambda r: (not r.get("param_error")
                               and (not r.get("found")
                                    or bool(r.get("units"))
-                                   and all(u.get("unresolved") for u in r["units"]))),
+                                   and all(u.get("unresolved") for u in _evidence_unit_rows(r)))),
 }
 
 
@@ -111,12 +112,25 @@ class LLMClient(Protocol):
 
 
 @dataclass(frozen=True)
+class PriorToolEvidence:
+    """Scoped evidence retained if a caller continues with classic synthesis."""
+    text: str
+    sources: List[Dict[str, Any]]
+
+    def prepend_to(self, text: str) -> str:
+        if not text or self.text in text:
+            return text or self.text
+        return f"{self.text}\n\n{text}"
+
+
+@dataclass(frozen=True)
 class AgentResult:
     answer: str
     intent: str
     tool_calls: List[str] = field(default_factory=list)
     degraded: bool = False
     sources: List[Dict[str, Any]] = field(default_factory=list)
+    prior_evidence: Optional[PriorToolEvidence] = None
 
 
 def _validate_action(step: Any) -> None:
@@ -152,6 +166,12 @@ def _is_empty_result(tool_name: str, result: Any) -> bool:
     return bool(check and check(result))
 
 
+def _evidence_unit_rows(result: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Only the public units list is a collection of calculation subjects."""
+    units = result.get("units")
+    return [unit for unit in units if isinstance(unit, dict)] if isinstance(units, list) else []
+
+
 def _has_usable_evidence(tool_name: str, result: Any) -> bool:
     """Whether a tool returned facts that can support at least part of an answer.
 
@@ -173,7 +193,7 @@ def _has_usable_evidence(tool_name: str, result: Any) -> bool:
             and (unit.get("points") is not None
                  or unit.get("historical_points") is not None
                  or bool(unit.get("official_prices")))
-            for unit in (result.get("units") or [])
+            for unit in _evidence_unit_rows(result)
         )
     if tool_name == "get_datasheet":
         return bool(result.get("found")
@@ -201,8 +221,22 @@ def _has_usable_evidence(tool_name: str, result: Any) -> bool:
     return False
 
 
+def _name_lookup_scope(tool_name: str, args: Mapping[str, Any], result: Any) -> str:
+    """A near miss can establish the scope of a name search, without proving an identity."""
+    if tool_name not in ("entity_resolver", "get_entity") or not isinstance(result, dict):
+        return ""
+    if (result.get("found") or result.get("error") or result.get("canonical_id")
+            or result.get("candidates") or not result.get("suggestions")):
+        return ""
+    name = args.get("name" if tool_name == "entity_resolver" else "name_or_id")
+    if not isinstance(name, str) or not name.strip():
+        return ""
+    name = " ".join(name.split())[:160]
+    return f"结构库未解析名称「{name}」。相似名称仅供核对，身份仍待确认。"
+
+
 def _evidence_facts(tool_name: str, result: Any) -> List[str]:
-    """Bounded facts for the rare case where the final synthesis step also fails."""
+    """Bounded facts for deterministic presentation when synthesis is incomplete."""
     if not isinstance(result, dict):
         return []
     facts: List[str] = []
@@ -212,9 +246,9 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
             return
         # Never truncate scope notes: dropping the end can turn a preview or
         # historical fact into an apparently current, verified rule.
-        notes = [str(record[key]) for key in (
+        notes = distinct_notes(public_note(record[key]) for key in (
             "faction", "faction_zh", "source_note", "source_scope", "identity_scope", "note",
-        ) if record.get(key)]
+        ) if record.get(key))
         if notes:
             for i in range(start, len(facts)):
                 facts[i] += "（" + "；".join(notes) + "）"
@@ -254,7 +288,7 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
         return rendered
 
     if tool_name == "calc_points":
-        for unit in result.get("units") or []:
+        for unit in _evidence_unit_rows(result):
             if not isinstance(unit, dict) or unit.get("unresolved"):
                 continue
             start = len(facts)
@@ -360,23 +394,48 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
 
 
 def _evidence_qualifiers(result: Any) -> List[str]:
-    """Atomic source qualifications shared by synthesis and response formatting."""
+    """Whole, subject-associated qualifications on supported public evidence paths.
+
+    This deliberately does not recurse: debug, raw bodies, errors, traces and
+    arguments are not qualification containers. Identical text for two subjects
+    remains two qualifications, and archives retain their separate identity.
+    """
     if not isinstance(result, dict) or result.get("found") is False:
         return []
+
+    def subject(container: Dict[str, Any], fallback: str = "") -> str:
+        name = container.get("name_en") or container.get("name_zh") or container.get("unit_id")
+        faction = (container.get("faction_slug") or container.get("faction")
+                   or container.get("faction_zh"))
+        return " / ".join(str(value) for value in (name, faction) if value) or fallback
+
     ds = result.get("datasheet")
-    containers = [result] + ([ds] if isinstance(ds, dict) else [])
-    historical = result.get("historical_record")
-    if isinstance(historical, dict):
-        containers.append(historical)
+    # Preserve the established root/datasheet representation. Calculation rows
+    # need their own labels because one result contains multiple subjects.
+    containers = [("", result)]
+    if isinstance(ds, dict):
+        containers.append(("", ds))
+    for _label, container in list(containers):
+        historical = container.get("historical_record")
+        if isinstance(historical, dict):
+            containers.append(("", historical))
+    for index, unit in enumerate(_evidence_unit_rows(result), 1):
+        label = subject(unit, f"单位 {index}")
+        containers.append((label, unit))
+        historical = unit.get("historical_record")
+        if isinstance(historical, dict):
+            containers.append((label + "（历史记录）", historical))
     notes = []
-    for container in containers:
-        for key in ("source_note", "source_scope", "note", "identity_scope"):
-            value = container.get(key)
-            if value:
-                note = str(value)
-                if note not in notes:
-                    notes.append(note)
-    return notes
+    for label, container in containers:
+        # Compare the actual note before adding its subject label. A repeated
+        # source_scope suffix must not become mandatory twice for this subject.
+        values = distinct_notes(public_note(container.get(key)) for key in (
+            "source_note", "source_scope", "note", "identity_scope"))
+        for rendered in values:
+            note = (label + "：" if label else "") + rendered
+            if note not in notes:
+                notes.append(note)
+    return distinct_notes(notes)
 
 
 def _evidence_sources(result: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -395,8 +454,7 @@ def _evidence_sources(result: Dict[str, Any]) -> List[Dict[str, Any]]:
     fm = page.get("fm") if isinstance(page, dict) else getattr(page, "fm", None)
     add(fm.get("sources") if isinstance(fm, dict) else getattr(fm, "sources", None))
     records = [result.get("historical_record")]
-    records.extend(unit.get("historical_record") for unit in result.get("units") or []
-                   if isinstance(unit, dict))
+    records.extend(unit.get("historical_record") for unit in _evidence_unit_rows(result))
     for record in records:
         if isinstance(record, dict) and record.get("source_url"):
             source = {"url": record["source_url"]}
@@ -495,11 +553,13 @@ class AgentLoop:
         evidence_facts: List[str] = []
         evidence_sources: List[Dict[str, Any]] = []
         evidence_qualifiers: List[str] = []
+        lookup_scopes: List[str] = []
+
+        def qualify_prose(answer: str) -> str:
+            return qualify_answer(answer, evidence_qualifiers)
 
         def complete(answer: str, step: Dict[str, Any]) -> AgentResult:
-            missing = [note for note in evidence_qualifiers if note not in answer]
-            if missing:
-                answer += "\n\n" + "\n\n".join(missing)
+            answer = qualify_prose(answer)
             sources = list(evidence_sources)
             for source in step.get("sources", []):
                 if source not in sources:
@@ -507,11 +567,26 @@ class AgentLoop:
             return AgentResult(answer=answer, intent=intent, tool_calls=tool_calls,
                                degraded=False, sources=sources)
 
+        def prior_evidence() -> Optional[PriorToolEvidence]:
+            sections = list(lookup_scopes)
+            if evidence_facts:
+                facts = "已查证的工具结果：\n" + "\n".join(f"- {fact}" for fact in evidence_facts)
+                sections.append(qualify_prose(facts))
+            if not sections:
+                return None
+            return PriorToolEvidence("\n\n".join(sections), list(evidence_sources) if evidence_facts else [])
+
+        def fallback(reason: str, calls: List[str]) -> AgentResult:
+            return self._fallback(user_input, intent, calls, reason, prior_evidence=prior_evidence())
+
         def recover(reason: str, calls: Optional[List[str]] = None) -> AgentResult:
             trace = tool_calls if calls is None else calls
             if has_usable_evidence:
-                return self._emergency_answer(intent, trace, evidence_facts, evidence_sources, reason)
-            return self._fallback(user_input, intent, trace, reason)
+                result = self._emergency_answer(intent, trace, evidence_facts, evidence_sources, reason)
+                # Facts have a readability bound; mandatory qualifications do not.
+                return replace(result, answer=qualify_prose(result.answer),
+                               prior_evidence=prior_evidence())
+            return fallback(reason, trace)
 
         for _ in range(self.max_steps):
             # Recovery must run where the successful trace and facts still exist.
@@ -582,12 +657,20 @@ class AgentLoop:
             tool_calls.append(tool_name)
 
             if tool_name != "rag_search" and _is_empty_result(tool_name, result):
-                if has_usable_evidence:
+                # Keep the existing late-miss recovery for verified evidence.
+                # A datasheet near miss, however, must not substitute a similar
+                # unit for the requested one: supplement the evidence with PDF search.
+                needs_corpus = (tool_name == "get_datasheet" and "rag_search" in self.tools
+                                and result.get("reason") == "near_miss_only")
+                if has_usable_evidence and not needs_corpus:
                     messages.append({"role": "tool", "name": tool_name, "content": result})
                     messages.append({"role": "user", "content": _PRESERVE_EVIDENCE_NUDGE})
                     continue
-                return self._fallback(user_input, intent, tool_calls, reason=f"{tool_name} 空结果")
+                return fallback(f"{tool_name} 空结果", tool_calls)
 
+            scope = _name_lookup_scope(tool_name, args, result)
+            if scope and scope not in lookup_scopes:
+                lookup_scopes.append(scope)
             if _has_usable_evidence(tool_name, result):
                 has_usable_evidence = True
                 for note in _evidence_qualifiers(result):
@@ -616,7 +699,7 @@ class AgentLoop:
             if step.get("type") == "final" and answer.strip():
                 return complete(answer, step)
             return recover("模型在工具步数用尽后仍未完成整理")
-        return self._fallback(user_input, intent, tool_calls, reason="超过 max_steps 仍未得出结论")
+        return fallback("超过 max_steps 仍未得出结论", tool_calls)
 
     @staticmethod
     def _emergency_answer(
@@ -634,6 +717,7 @@ class AgentLoop:
 
     def _fallback(
         self, user_input: str, intent: str, tool_calls: List[str], reason: str,
+        *, prior_evidence: Optional[PriorToolEvidence] = None,
     ) -> AgentResult:
         rag_fn = self.tools.get("rag_search")
         passages: List[Dict[str, Any]] = []
@@ -659,13 +743,13 @@ class AgentLoop:
                 note = f"{reason}；rag_search 兜底异常: {public_failure(exc).describe()}"
             tool_calls = tool_calls + ["rag_search"]
 
-        return AgentResult(
-            answer=self._synthesize_fallback_answer(passages, note, unavailable),
-            intent=intent,
-            tool_calls=tool_calls,
-            degraded=True,
-            sources=passages,
-        )
+        answer = self._synthesize_fallback_answer(passages, note, unavailable)
+        sources = list(passages)
+        if prior_evidence is not None:
+            answer = prior_evidence.prepend_to(answer)
+            sources = prior_evidence.sources + [p for p in passages if p not in prior_evidence.sources]
+        return AgentResult(answer=answer, intent=intent, tool_calls=tool_calls, degraded=True,
+                           sources=sources, prior_evidence=prior_evidence)
 
     @staticmethod
     def _synthesize_fallback_answer(passages: List[Dict[str, Any]], note: str,

@@ -124,18 +124,6 @@ def list_units(db_path, faction_id: str,
         conn.close()
 
 
-def _load_abilities(conn: sqlite3.Connection, unit_id: str) -> List[Dict[str, Any]]:
-    """abilities 表（英文权威、完整覆盖）→ [{name_en, text}]，按插入序。"""
-    try:
-        rows = conn.execute(
-            "SELECT name_en, name_zh, text_zh FROM abilities WHERE owner_id = ? "
-            "ORDER BY rowid", (unit_id,),
-        ).fetchall()
-    except sqlite3.OperationalError:
-        return []
-    return [{"name_en": r[0] or r[1] or "", "text": r[2] or ""} for r in rows]
-
-
 def _load_meta(conn: sqlite3.Connection, unit_id: str) -> Dict[str, Any]:
     """datasheets 表官方元信息：战场角色/装备/背景/受损档/可带首领。"""
     try:
@@ -310,7 +298,7 @@ def unit_card(
     lang="en"：全英文（能力一律 abilities 表、武器名英文）。
     数值两种模式都用英文权威表。未找到返回 None。"""
     from db_compile.blacklibrary import load_zh_detail
-    from db_compile.datasheet import lookup_datasheet
+    from db_compile.datasheet import load_abilities, lookup_datasheet
 
     ds = lookup_datasheet(db_path, unit_id)
     if ds is None:
@@ -336,7 +324,7 @@ def unit_card(
             "datasheet": ds_dict,
             # en 模式不给中文层 → _abilities 走英文表、name_zh 仍由 datasheet 提供
             "datasheet_zh": zh if lang == "zh" else None,
-            "abilities": _load_abilities(conn, unit_id),
+            "abilities": load_abilities(conn, unit_id),
             "meta": meta,
             "faction_keywords": _load_faction_keywords(conn, unit_id),
             "zh_composition": zh_composition,

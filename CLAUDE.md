@@ -1,5 +1,25 @@
 # 战锤40K 规则书 RAG 问答系统
 
+## Current status — 2026-11-28 (release R0–R9 done)
+
+The release plan `docs/superpowers/plans/2026-10-29-finish-release-and-followups.md` is the
+single source of truth for status and next steps; R0–R9 are done and PR #75 is released to
+`main` as a merge commit (Decision D), so SHAs cited in reports stay reachable.
+
+- Data baseline: Oct 3 frozen inputs plus R5's reviewed Chinese projection, built offline.
+  DB SHA-256 `f6f901656e4fe70b2b94f965a1ea0e2ad79e8dfad5bd9867971533ffaae4ffe1`
+  (receipt `db_sources/release-check-20260930/host/finish/R5/RECEIPT.json`). The weekly
+  online task `wh40k-oracle-update` stays **disabled** until F2 makes it staged and safe.
+- Verification: full native pytest 5,723 passed / 0 failed / 0 errors / 0 skipped
+  (`finish/R8/R8ab/full.xml`); hosted CI at `820951454` Python 5,101 passed / 586
+  local-asset skips, frontend tsc/eslint/build green; Playwright 12/12; benchmark v3.7
+  77.4 (89 ✅ / 15 ⚠️ / 11 ❌, `finish/R8/R8c/REPORT.md`).
+- Known limits: Custodes reflects Oct 3 data (F3/F4); FAISS not refreshed after the
+  projection; 47 unsupported historical names unproven; 4 Black Library identities
+  quarantined; Docker restart durability unverified (F7); no full current-Codex parity.
+- Next: follow-ups F1–F16 in the plan, each on its own branch and PR off `main`. F8 trims
+  the dated sections below into `docs/superpowers/history/`; they are historical.
+
 ## October 1 final source-retirement native acceptance
 
 The finite source-retirement phase is implemented and reviewable. The live unit-specific keyword fallback now cites GW official Core Rules chapter 24; the keywords API introduction uses the same actual provenance and transitional terminology. Existing frontend TypeScript and lint pass. Full actual-asset native acceptance uses the unchanged project Python 3.9.1: **3,655 passed / zero failures / zero errors / zero skips**, with XML-confirmed exact accounting. Normal wiki lint: **zero errors / one warning / 691 info / zero fixes**. The first repository-root pytest attempt collected archived review snapshots and failed with 187 collection errors; its full log/XML remain preserved. The successful complete native command explicitly targets `tests/`, without new skips or exclusions.

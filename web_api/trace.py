@@ -9,6 +9,7 @@ import inspect
 from typing import Any, Callable, Dict, List
 
 from web_api.contract import TraceStep
+from agent.answer_notes import public_note
 
 
 def _fmt_args(kwargs: Dict[str, Any]) -> str:
@@ -35,7 +36,7 @@ def _summarize(result: Any) -> str:
         return "模拟报告"
     note = result.get("note")
     if note:
-        return str(note)[:80]
+        return public_note(note)[:80]
     if result.get("found") is False:
         return "未命中"
     return "ok"
@@ -77,7 +78,7 @@ class TraceRecorder:
                 args=_fmt_args(arguments),
                 result=_summarize(result),
                 status=_status(result),
-                note=(result.get("note") if isinstance(result, dict) else None),
+                note=(public_note(result.get("note")) or None if isinstance(result, dict) else None),
             ))
             return result
         return recorded

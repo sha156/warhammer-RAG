@@ -9,6 +9,7 @@ import pytest
 
 from db_compile.calc_points import calc_points
 from db_compile.datasheet import _parse_points, lookup_datasheet
+from db_compile.mfm_source import write_ledger
 from db_compile.schema import ALL_DDL
 from engines.roster import Roster, RosterUnit, validate
 from engines.roster.points import recompute, unit_cost
@@ -35,7 +36,7 @@ def fixture_database(tmp_path, payload):
     with sqlite3.connect(str(path)) as conn:
         for ddl in ALL_DDL:
             conn.executescript(ddl)
-        conn.execute("CREATE TABLE official_mfm_points (faction_slug TEXT)")
+        write_ledger(conn, {"fetched_at": "2026-09-14T12:00:00Z", "pages": {}})
         conn.execute("INSERT INTO factions (id,name) VALUES ('SM','Space Marines')")
         conn.execute("INSERT INTO datasheets (id,name,faction_id) VALUES (?,?,'SM')",
                      (ARMOUR, NAME))
@@ -129,6 +130,133 @@ def test_agent_datasheet_adapter_keeps_history_without_current_citation(tmp_path
     assert result["datasheet"]["historical_points"]["source"] == SOURCE
     assert not result.get("official_sources")
     assert build_entity_card(result).pts == "—"
+
+
+@pytest.mark.parametrize("source, expected_date", [(SOURCE, "2026-09-14"), (
+    {"current": False, "checked_at": "2026-09-30T12:00:00Z"}, None,
+)])
+def test_agent_tools_label_historical_capture_and_later_check_separately(
+        tmp_path, source, expected_date):
+    from agent import tools
+
+    db = fixture_database(tmp_path, payload(source))
+    sheet = tools.get_datasheet(ARMOUR, db_path=db)
+    points = tools.calc_points([ARMOUR], db_path=db)["units"][0]
+    citation, = sheet["points_sources"]
+    assert points["points_sources"] == [citation]
+    assert citation["status"] == "historical"
+    assert citation["date"] == expected_date
+    assert citation["mfm_checked_at"] == "2026-09-30T12:00:00Z"
+    if expected_date:
+        assert citation["name"] == "Munitorum Field Manual (MFM)"
+        assert citation["date_kind"] == "snapshot_capture"
+    else:
+        assert citation["date_note"] == "未记录可用的来源日期。"
+    assert points["points"] is None
+
+
+def test_mfm_record_without_current_marker_is_stored_provenance(tmp_path):
+    from agent import tools
+
+    source = {key: value for key, value in SOURCE.items() if key != "current"}
+    db = fixture_database(tmp_path, payload(source))
+    sheet = tools.get_datasheet(ARMOUR, db_path=db)
+    point, = tools.calc_points([ARMOUR], db_path=db)["units"]
+    citation, = sheet["points_sources"]
+    assert point["points_sources"] == [citation]
+    assert "未标记为当前" in citation["name"]
+    assert citation["status"] == "stored_not_current"
+    assert citation["date"] is None and citation["date_kind"] is None
+    assert "official_sources" not in sheet
+
+
+@pytest.mark.parametrize("problem, diagnostic", [
+    ("malformed", "Malformed official sources JSON"),
+    ("duplicate", "Ambiguous official provenance"),
+    ("drift", "Official source provenance drift"),
+])
+def test_unreadable_official_provenance_does_not_drop_datasheet(tmp_path, caplog, problem, diagnostic):
+    from agent import tools
+
+    db = fixture_database(tmp_path, payload(dict(SOURCE, current=True)))
+    source = {"url": "https://example.invalid/card.pdf", "sha256": "a" * 64, "page": 1}
+    raw = "{broken" if problem == "malformed" else json.dumps([source])
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE TABLE official_unit_sources(unit_id TEXT, sources_json TEXT)")
+        conn.execute("INSERT INTO official_unit_sources VALUES (?, ?)", (ARMOUR, raw))
+        if problem == "duplicate":
+            conn.execute("INSERT INTO official_unit_sources VALUES (?, ?)", (ARMOUR, raw))
+        if problem == "drift":
+            conn.execute("CREATE TABLE official_unit_source_revisions("
+                         "unit_id TEXT, source_date TEXT, sources_json TEXT)")
+            older = json.dumps([dict(source, sha256="b" * 64)])
+            conn.execute("INSERT INTO official_unit_source_revisions VALUES (?, ?, ?)",
+                         (ARMOUR, "2026-09-13", older))
+
+    sheet = tools.get_datasheet(ARMOUR, db_path=db)
+    assert sheet["found"] and sheet["datasheet"]["unit_id"] == ARMOUR
+    citation, = sheet["body_sources"]
+    assert citation["provenance_status"] == "unreadable"
+    assert citation["date"] is None and citation["date_kind"] is None
+    assert "不可读取" in citation["provenance_note"]
+    assert diagnostic in caplog.text
+
+
+def test_agent_tools_keep_body_revision_separate_from_mfm_capture(tmp_path):
+    from agent import tools
+    from agent.llm_client import _render_loop_message
+
+    db = fixture_database(tmp_path, payload(dict(SOURCE, current=True)))
+    patch = [{"title": "Faction Pack: Space Marines", "page": 7,
+              "url": "https://assets.warhammer-community.com/example.pdf", "sha256": "a" * 64}]
+    with sqlite3.connect(str(db)) as conn:
+        conn.execute("UPDATE datasheets SET source_id = '139', link = ? WHERE id = ?",
+                     ("https://wahapedia.ru/wh40k10ed/factions/space-marines/Marneus-Calgar", ARMOUR))
+        conn.execute("CREATE TABLE official_unit_sources(unit_id TEXT, sources_json TEXT)")
+        conn.execute("CREATE TABLE official_unit_source_revisions("
+                     "unit_id TEXT, source_date TEXT, sources_json TEXT)")
+        conn.execute("INSERT INTO official_unit_sources VALUES (?, ?)", (ARMOUR, json.dumps(patch)))
+        conn.execute("INSERT INTO official_unit_source_revisions VALUES (?, ?, ?)",
+                     (ARMOUR, "2026-09-13", json.dumps(patch)))
+
+    sheet = tools.get_datasheet(ARMOUR, db_path=db)
+    base, overlay = sheet["body_sources"]
+    assert base["name"] == "Wahapedia"
+    assert base["scope"] == "datasheet_base" and base["source_id"] == "139"
+    assert base["date"] is None and base["date_note"] == "未记录可用的来源日期。"
+    assert overlay["name"] == patch[0]["title"]
+    assert overlay["scope"] == "recorded_body_overlay"
+    assert overlay["page"] == 7 and overlay["date"] == "2026-09-13"
+    assert overlay["date_kind"] == "recorded_revision"
+    citation, = sheet["points_sources"]
+    assert citation["date"] == "2026-09-14" and citation["date_kind"] == "snapshot_capture"
+    assert tools.calc_points([NAME], db_path=db)["units"][0]["points_sources"] == [citation]
+    wire = _render_loop_message({"role": "tool", "name": "get_datasheet", "content": sheet})
+    assert all(value in wire["content"] for value in (
+        "Faction Pack: Space Marines", "2026-09-13", "Munitorum Field Manual", "2026-09-14"))
+
+
+def test_datasheet_citations_do_not_displace_weapon_rows(tmp_path):
+    from agent import tools
+    from agent.llm_client import _render_loop_message
+
+    db = fixture_database(tmp_path, payload(dict(SOURCE, current=True)))
+    with sqlite3.connect(db) as conn:
+        conn.executemany(
+            "INSERT INTO weapons(id,unit_id,name_en,range,a,bs_ws,s,ap,d,keywords_json) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            [(f"wpn{i:02}", ARMOUR, f"Combi-weapon – profile {i:02}",
+              "24", "3", "2+", "7", "-2", "3", '["Rapid Fire 1"]') for i in range(1, 19)],
+        )
+    sheet = tools.get_datasheet(ARMOUR, db_path=db)
+    wire = _render_loop_message({"role": "tool", "name": "get_datasheet", "content": sheet})["content"]
+    weapons = sheet["datasheet"]["weapons"]
+    assert len(weapons) == 18
+    assert all(json.dumps(row, ensure_ascii=False) in wire for row in weapons)
+    assert "中间省略" not in wire
+    assert sheet["source_scope"] in wire
+    for key in ("body_sources", "points_sources"):
+        assert json.dumps(sheet[key], ensure_ascii=False) in wire
 
 
 def test_retired_prices_stay_unpriced_in_list_picker_and_roster(tmp_path):

@@ -7,7 +7,16 @@
 Exact byte SHA-256:
 `aeed2af4f6e225a5761f8e62f541cd3472f67ac43ebffe7865747a96b31126b0`.
 Root gold, frozen v3.6 and all historical results remain byte-identical.
-This is a candidate for root review; no fresh paid benchmark has been run.
+This was a candidate for root review. **Root review approved 2026-11-28 (R8 task 1):**
+an independent read-only check found exactly 22 changed IDs (the seven clause IDs
+plus the dated-coverage items), no change to question text, faction, scoring type or
+canonical identity, all 37 cited source files matching their catalogue hashes, and
+every one of the seven clause revisions supported by quoted saved primary text. No
+clause makes the benchmark easier to pass. Offline validation: 562 passed, zero
+failures/errors/skips. Known DB/gold differences, which are expected and not gold errors:
+the Khorne Berzerkers card still shows T4 (the World Eaters v1.3 amendment gives T5),
+and #114/#115 keep historical 140/90 in the DB. The evidence is untracked under
+`db_sources/release-check-20260930/host/finish/R8/v37-review/REPORT.md`.
 The profile and initial ceiling are committed at
 `c4e1e68cf9bf3407df105df6f3fa1334f970d029`; the claim-text integrity follow-up
 awaits its GNHF commit and root review.

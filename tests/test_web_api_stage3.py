@@ -221,6 +221,34 @@ def test_codex_card_has_complete_abilities_and_meta():
     if custodes and custodes.invuln:
         assert custodes.invuln.endswith("+")
 
+    _assert_captain_ability_evidence()
+
+
+def _assert_captain_ability_evidence():
+    from agent.llm_client import _render_loop_message
+    from agent.tools import get_datasheet
+    from web_api.codex import unit_card
+
+    named = get_datasheet("Captain", db_path=DB_PATH)
+    assert named["datasheet"]["unit_id"] == "000000073"
+    result = get_datasheet("000000073", db_path=DB_PATH)
+    assert result == named
+    expected = ["Relic Shield", "Rites of Battle", "Finest Hour"]
+    assert [a["name_en"] for a in result["abilities"]] == expected
+    assert result["datasheet_zh"]["能力"] == []
+    assert result["blacklibrary_faction_labels"] == ["破敌重誓"]
+
+    wire = _render_loop_message({"role": "tool", "name": "get_datasheet", "content": result})["content"]
+    assert all(ability["text"] in wire for ability in result["abilities"])
+    assert "战斗之仪" not in wire
+    chat = build_entity_card(result)
+    zh = unit_card(DB_PATH, "000000073", lang="zh")
+    en = unit_card(DB_PATH, "000000073", lang="en")
+    assert [a.name for a in zh.abilities] == expected
+    assert chat.abilities == zh.abilities == en.abilities
+    assert chat.blacklibrary_faction_labels == zh.blacklibrary_faction_labels == ["破敌重誓"]
+    assert en.blacklibrary_faction_labels is None
+
 
 @pytest.mark.skipif(not DB_PATH.exists(), reason="wh40k.sqlite 不存在")
 def test_codex_card_lang_toggle():
@@ -249,19 +277,32 @@ def test_codex_card_lang_toggle():
 
 @pytest.mark.skipif(not DB_PATH.exists(), reason="wh40k.sqlite 不存在")
 def test_codex_card_zh_loadout_composition_legend():
-    """zh 模式：装备文本翻译（武器名映射）、构成用 intro 原生中文、背景文案隐藏。"""
+    """Localize loadout, reject stale community composition, retain English legend."""
+    import sqlite3
+    from contextlib import closing
+
     from web_api import codex
 
     zh = codex.unit_card(DB_PATH, "000000553", lang="zh")   # 毁灭炮艇
     en = codex.unit_card(DB_PATH, "000000553", lang="en")
     assert zh and en
+    assert zh.name_en == en.name_en == "Annihilation Barge"
+    assert zh.pts == en.pts == "100"
     # 装备：前缀 + 武器名已翻，分号中文化
     assert zh.loadout.startswith("本模型装备：")
     assert "高斯炮" in zh.loadout and "；" in zh.loadout
     assert "gauss" not in zh.loadout.lower()
-    # 构成：intro_json 原生中文（量词正确）
+    # Retained community intro still says one ship / 95; official tier is 100.
+    with closing(sqlite3.connect(str(DB_PATH))) as conn:
+        intro = conn.execute(
+            "SELECT intro_json FROM unit_zh_detail WHERE canonical_id='000000553'").fetchone()[0]
+        assert "艘" in intro and "95" in intro
+        assert codex._load_zh_composition(
+            conn, "000000553", [{"desc": "1 model", "cost": 100}]) == []
+    # The card must use the guarded canonical one-model / 100 fallback.
     comp0 = "".join(getattr(x, "s", "") for x in zh.composition[0])
-    assert "艘" in comp0 and "95" in comp0
+    assert comp0 == "1 个模型 — 100 分"
+    assert "95" not in comp0 and "艘" not in comp0
     # 背景：zh 隐藏、en 保留
     assert zh.legend is None
     assert en.legend and "Annihilation" in en.legend
