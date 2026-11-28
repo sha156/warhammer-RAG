@@ -229,11 +229,228 @@ def _detach_datasheet_citations(payload: Dict[str, Any]) -> Dict[str, Any]:
     return citations
 
 
+_TOOL_MESSAGE_LIMIT = 4000
+
+
+def _serialized(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, default=_json_default)
+
+
+def _fits(value: Any) -> bool:
+    return len(_serialized(value)) <= _TOOL_MESSAGE_LIMIT
+
+
+def _largest_head(count: int, fits) -> int:
+    """Largest k in [1, count - 1] with ``fits(k)``, or 0 when even one part does not fit."""
+    low, high, best = 1, count - 1, 0
+    while low <= high:
+        middle = (low + high) // 2
+        if fits(middle):
+            best, low = middle, middle + 1
+        else:
+            high = middle - 1
+    while best and not fits(best):      # the notes' digit counts make fits() almost monotonic
+        best -= 1
+    return best
+
+
+def _requery_hint(name: str) -> str:
+    if name == "rag_search":
+        return ("本段只给出开头若干整行；如需其余内容，请用段中的具体规则名或节号（如 13.08）"
+                "重新调用 rag_search")
+    return (f"该字段只给出开头部分（整行或整条）；如需被省略的内容，请用更具体的名称或问题"
+            f"重新调用 {name}，或用 rag_search 检索那一段")
+
+
+def _line_cut(text: str, fits, hint: str):
+    """Cut ``text`` to its largest whole-line head accepted by ``fits(head, note)``.
+
+    Returns ``(head, note)``, or None when not even the first line fits.
+    """
+    lines = text.split("\n")
+
+    def cut(k):
+        head = "\n".join(lines[:k])
+        return head, {"kept_lines": k, "omitted_lines": len(lines) - k,
+                      "omitted_chars": len(text) - len(head), "requery": hint}
+
+    k = _largest_head(len(lines), lambda k: fits(*cut(k)))
+    return cut(k) if k else None
+
+
+def _pack_passage_payload(payload: Dict[str, Any], name: str = "rag_search") -> str:
+    """Keep complete retrieved passages within the model-facing message budget."""
+    passages = payload.get("passages")
+    if not isinstance(passages, list):
+        return _serialized(payload)
+    envelope = {key: value for key, value in payload.items() if key != "passages"}
+    selected = []
+    def candidate(rows, truncated=None):
+        packed = {**envelope, "passages": rows}
+        omitted = len(passages) - len(rows)
+        if omitted:
+            packed["_omitted_passages"] = omitted
+        if truncated:
+            packed["_truncated_passage"] = truncated
+        return packed
+
+    for passage in passages:
+        candidate_payload = candidate([*selected, passage])
+        if _fits(candidate_payload):
+            selected.append(passage)
+        elif not selected:
+            # A single oversized passage keeps its source fields and is cut to a
+            # whole-line head of its own text, with a note. Nothing from another
+            # passage is joined to it.
+            text = passage.get("text") if isinstance(passage, dict) else None
+            cut = None
+            if isinstance(text, str):
+                cut = _line_cut(text, lambda head, note: _fits(
+                    candidate([{**passage, "text": head}], {"index": 0, **note})),
+                    _requery_hint(name))
+            if cut is None:
+                # No whole line fits: keep it whole rather than invent a boundary.
+                return _serialized(candidate([passage]))
+            head, note = cut
+            return _serialized(candidate([{**passage, "text": head}], {"index": 0, **note}))
+        else:
+            break
+    return _serialized(candidate(selected))
+
+
+def _pack_datasheet_payload(payload: Dict[str, Any]) -> str:
+    """Pack a card as whole fields and weapon rows, retaining caveats."""
+    datasheet = payload.get("datasheet")
+    if not isinstance(datasheet, dict):
+        return _serialized(payload)
+
+    base = {key: value for key, value in payload.items()
+            if key not in ("datasheet", "datasheet_zh", "blacklibrary_faction_labels")}
+    fixed = {key: value for key, value in datasheet.items() if key != "weapons"}
+    weapons = datasheet.get("weapons")
+    if not isinstance(weapons, list):
+        return _serialized(payload)
+
+    extras = [key for key in ("datasheet_zh", "blacklibrary_faction_labels") if key in payload]
+    # Every field left out is named in _omitted_fields; the extras count as left
+    # out until they are shown to fit, so the note itself always has room.
+    dropped: List[str] = []
+    added: Dict[str, Any] = {}
+
+    def build(rows):
+        packed = {**base, "datasheet": {**fixed, "weapons": rows}, **added}
+        omitted = len(weapons) - len(rows)
+        if omitted:
+            packed["_omitted_weapon_rows"] = omitted
+        names = [*dropped, *(key for key in extras if key not in added)]
+        if names:
+            packed["_omitted_fields"] = names
+        return packed
+
+    optional_root = [key for key in base if key not in {
+        "found", "source_scope", "note", "reason", "resolved_via", "ambiguous",
+    }]
+    for key in optional_root:
+        if _fits(build([])):
+            break
+        base.pop(key, None)
+        dropped.append(key)
+
+    optional_card = [key for key in fixed if key not in {
+        "unit_id", "name_en", "name_zh", "faction", "models", "source_note",
+    }]
+    for key in optional_card:
+        if _fits(build([])):
+            break
+        fixed.pop(key, None)
+        dropped.append(f"datasheet.{key}")
+
+    selected = []
+    for weapon in weapons:
+        if _fits(build([*selected, weapon])):
+            selected.append(weapon)
+        else:
+            break
+    for key in extras:
+        added[key] = payload[key]
+        if not _fits(build(selected)):
+            del added[key]
+    return _serialized(build(selected))
+
+
+def _pack_mapping_payload(payload: Dict[str, Any], name: str = "?") -> str:
+    """Pack a large tool result within the budget and disclose everything cut.
+
+    Whole top-level values are kept where they fit. An oversized string is cut to
+    its leading whole lines and an oversized list to its leading whole items, each
+    with a ``_truncated_fields`` note giving the amount omitted and how to re-query.
+    Values that cannot be cut that way are named in ``_omitted_fields``.
+    """
+    plain = json.loads(_serialized(payload))
+    if not isinstance(plain, dict):
+        return _serialized(payload)
+    hint = _requery_hint(name)
+    keys = list(plain)
+    kept: Dict[str, Any] = {}
+    truncated: Dict[str, Any] = {}
+    omitted: List[str] = []
+
+    def build(values, notes, names):
+        packed = {key: values[key] for key in keys if key in values}
+        if notes:
+            packed["_truncated_fields"] = notes
+        if names:
+            packed["_omitted_fields"] = names
+        return packed
+
+    pending = []
+    for key in keys:
+        if _fits(build({**kept, key: plain[key]}, {}, pending)):
+            kept[key] = plain[key]
+        else:
+            pending.append(key)
+
+    for position, key in enumerate(pending):
+        value = plain[key]
+        # Fields still waiting are counted as omitted so their note has room.
+        later = pending[position + 1:]
+
+        def fits_with(head, note):
+            return _fits(build({**kept, key: head}, {**truncated, key: note},
+                               [*omitted, *later]))
+
+        cut = None
+        if isinstance(value, str):
+            cut = _line_cut(value, fits_with, hint)
+        elif isinstance(value, list):
+            def items(k):
+                return value[:k], {"kept_items": k, "omitted_items": len(value) - k,
+                                   "requery": hint}
+            k = _largest_head(len(value), lambda k: fits_with(*items(k)))
+            cut = items(k) if k else None
+        if cut is None:
+            omitted.append(key)
+        else:
+            kept[key], truncated[key] = cut
+
+    packed = build(kept, truncated, omitted)
+    # Fields kept whole in the first pass can crowd out the notes; move trailing
+    # ones to the omitted list rather than ever dropping a note.
+    for key in reversed(keys):
+        if _fits(packed):
+            break
+        if key in kept and key not in truncated and key != "found":
+            del kept[key]
+            omitted.append(key)
+            packed = build(kept, truncated, omitted)
+    return _serialized(packed)
+
+
 def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
     """把 loop 内部 message 转成 OpenAI chat message。
 
     tool 结果是 dict（可能内嵌 WikiPage 等对象），用 _json_default 安全序列化成
-    JSON 文本塞进 user 轮（本协议不用原生 tool 角色）。过长返回（如整页 wiki）截断。
+    JSON 文本塞进 user 轮（本协议不用原生 tool 角色）。过长返回按完整字段、段落或武器行打包。
     """
     role = msg.get("role")
     content = msg.get("content")
@@ -252,18 +469,21 @@ def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
         name = msg.get("name", "?")
         payload = content
         if not isinstance(content, str):
-            content = json.dumps(content, ensure_ascii=False, default=_json_default)
+            if isinstance(payload, dict) and isinstance(payload.get("passages"), list):
+                content = _pack_passage_payload(payload, name)
+            else:
+                content = _serialized(content)
         # Inventory is explicitly paginated (<=50 units, <=10 names/page).
         # Splitting its JSON would lose rows while still claiming returned=N.
-        if len(content) > 4000 and name != "list_faction_units":
+        if len(content) > _TOOL_MESSAGE_LIMIT and name != "list_faction_units":
             ability_evidence = {}
             citations = {}
             if name == "get_datasheet" and isinstance(payload, dict):
                 payload = payload.copy()
                 citations = _detach_datasheet_citations(payload)
                 if citations:
-                    content = json.dumps(payload, ensure_ascii=False, default=_json_default)
-                if len(content) > 4000:
+                    content = _serialized(payload)
+                if len(content) > _TOOL_MESSAGE_LIMIT:
                     # Large weapon tables can be shortened without losing rule bodies.
                     for key in ("abilities", "blacklibrary_faction_labels"):
                         if key in payload:
@@ -272,15 +492,15 @@ def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
                     if isinstance(zh, dict) and "能力" in zh:
                         zh = payload["datasheet_zh"] = zh.copy()
                         ability_evidence["datasheet_zh"] = {"能力": zh.pop("能力")}
-                    content = json.dumps(payload, ensure_ascii=False, default=_json_default)
-            if len(content) > 4000:
-                head, tail = content[:2600], content[-1200:]
-                content = (f"{head}\n…（中间省略 {len(content) - 3800} 字；"
-                           f"如需被省略的部分，请缩小查询范围后重查）…\n{tail}")
+                    content = _serialized(payload)
+                if len(content) > _TOOL_MESSAGE_LIMIT:
+                    content = _pack_datasheet_payload(payload)
+            elif isinstance(payload, dict) and not isinstance(payload.get("passages"), list):
+                content = _pack_mapping_payload(payload, name)
             if citations:
-                content += "\n[兵牌来源证据]\n" + json.dumps(citations, ensure_ascii=False)
+                content += "\n[兵牌来源证据]\n" + _serialized(citations)
             if ability_evidence:
-                content += "\n[兵牌技能证据]\n" + json.dumps(ability_evidence, ensure_ascii=False)
+                content += "\n[兵牌技能证据]\n" + _serialized(ability_evidence)
         return {"role": "user", "content": f"[工具 {name} 返回]\n{content}"}
     return None
 

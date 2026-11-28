@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import time
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -152,8 +153,11 @@ from db_compile.aliases import load_alias_expansions
 
 # 语料层级（11版迁移S2）：chunk 元数据缺 edition/layer 时（旧索引）按书名回退分类
 from corpus_manifest import edition_layer_tag, load_manifest, resolve_book_metadata
+import core_rules_sections
 
 _CORPUS_MANIFEST = load_manifest(Path(__file__).parent / "corpus_manifest.json")
+# F10: numbered-section excerpts of the current official rules (index cached per store).
+_SECTION_LANE = core_rules_sections.SectionLane()
 
 _DB_PATH = Path(__file__).parent / "db" / "wh40k.sqlite"
 # 别名库加载告警（H1）：None=正常。DB 文件不存在属预期（未构建，函数自身返回空 dict
@@ -418,6 +422,7 @@ def hybrid_retrieve(
     （不影响其他召回通道继续工作）的故障描述；不传则行为与从前逐字节一致。
     """
     # ── 查询扩展（社区译名 → 库内译名）──
+    raw_query = query          # the section lane scores the user's own words
     query = expand_query(query)
     # A registry declaration also scopes indexes whose stored tags predate it.
     historical_declared = any(entry.get("status") == "historical"
@@ -514,26 +519,77 @@ def hybrid_retrieve(
             st.warning(f"Rerank 出错，使用 RRF 结果: {e}")
             top_passages = passages[:RERANK_TOP_N]
 
+    def passage_key(meta, text):
+        return (str(meta.get("source", "")), meta.get("page"), text)
+
+    def is_rules(passage):
+        return resolve_book_metadata(passage.get("meta") or {}, _CORPUS_MANIFEST)["layer"] == "rules"
+
+    # ── F10：编号章节摘录（section-aware lane）──
+    # Ranked chunks are cut by size, not by rule section, so an overview chunk can
+    # rank well while only pointing at the sections that hold the answer. The lane
+    # excerpts the sections the query names, the ranked rules hits belong to and
+    # those sections cross-reference. It returns [] (leaving RRF untouched) when no
+    # current rules section is involved, and fails closed on ambiguous keys. An
+    # explicit book filter turns it off, like the rules floor.
+    section_docs = []
+    if not filter_books:
+        def include_section(meta):
+            if not eligible(meta):
+                return False
+            tags = resolve_book_metadata(meta, _CORPUS_MANIFEST)
+            return (tags.get("layer") == "rules" and str(tags.get("edition")) == "11"
+                    and tags.get("status") != "historical")
+
+        # Rules passages that are sure to survive the shrink below; sections they
+        # already carry whole are not excerpted again.
+        rules_ranked = [p["text"] for p in top_passages if is_rules(p)]
+        delivered = set(rules_ranked[:max(RERANK_TOP_N - core_rules_sections.MAX_SECTIONS, 0)])
+        try:
+            section_docs = _SECTION_LANE.passages(
+                raw_query, vectorstore, include_section, faiss_docs + bm25_docs, delivered,
+                scope=json.dumps(_CORPUS_MANIFEST, sort_keys=True, ensure_ascii=False))
+        except Exception as e:
+            _record_retrieval_failure(errors, "规则章节摘录", e)
+            section_docs = []
+
     # The rules floor covers its own best candidates, not just the presence of
     # the layer. An overview can rank well without covering the asked rule.
-    if rules_docs:
-        def passage_key(meta, text):
-            return (str(meta.get("source", "")), meta.get("page"), text)
-
+    if rules_docs or section_docs:
         top_passages = list(top_passages)
+        capacity = RERANK_TOP_N
+        section_entries = []
+        if section_docs:
+            # Section excerpts go first so they land inside the model-facing message
+            # budget. Source chunks the excerpts cover are superseded, and the ranked
+            # list shrinks to make room: lowest-ranked non-rules first, then rules.
+            superseded = {passage_key(source.metadata, source.page_content)
+                          for _, sources in section_docs for source in sources}
+            section_entries = [{"id": f"rules_section_{i}", "text": excerpt.page_content,
+                                "meta": excerpt.metadata}
+                               for i, (excerpt, _) in enumerate(section_docs)]
+            top_passages = [p for p in top_passages
+                            if passage_key(p.get("meta") or {}, p["text"]) not in superseded]
+            capacity = max(RERANK_TOP_N - len(section_entries), 0)
+            while len(top_passages) > capacity:
+                non_rules = [i for i, p in enumerate(top_passages) if not is_rules(p)]
+                top_passages.pop(non_rules[-1] if non_rules else -1)
+
         seen_keys = {passage_key(p.get("meta") or {}, p["text"]) for p in top_passages}
-        replaceable = [i for i, p in enumerate(top_passages)
-                       if resolve_book_metadata(p.get("meta") or {}, _CORPUS_MANIFEST)["layer"] != "rules"]
+        if section_docs:
+            seen_keys |= superseded
+        replaceable = [i for i, p in enumerate(top_passages) if not is_rules(p)]
         for i, doc in enumerate(rules_docs):
             key = passage_key(doc.metadata, doc.page_content)
             if key in seen_keys:
                 continue
-            if len(top_passages) == RERANK_TOP_N:
+            if len(top_passages) >= capacity:
                 if not replaceable:
                     break
                 top_passages.pop(replaceable.pop())
             top_passages.append({"id": f"rules_floor_{i}", "text": doc.page_content, "meta": doc.metadata})
             seen_keys.add(key)
+        top_passages = section_entries + top_passages
 
     # ── 组装返回结果 ──
     results = []
@@ -549,6 +605,9 @@ def hybrid_retrieve(
             "page":    meta.get("page", "?"),
             **tags,
         })
+        if meta.get(core_rules_sections.EXCERPT_TAG):
+            # Tell the reader this passage is a bounded excerpt of the named section.
+            results[-1][core_rules_sections.EXCERPT_TAG] = meta[core_rules_sections.EXCERPT_TAG]
         if tags.get("status") == "historical":
             # Put the limitation in text as well as metadata so bounded tool
             # excerpts cannot silently present archived rules as current.

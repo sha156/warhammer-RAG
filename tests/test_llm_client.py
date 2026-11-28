@@ -12,6 +12,7 @@ from agent.llm_client import (
     OpenAICompatLLMClient,
     _extract_json_object,
     _render_catalog,
+    _render_loop_message,
 )
 from agent.loop import AgentLoop, DEFAULT_INTENT
 
@@ -226,6 +227,19 @@ class TestNextStep:
         llm.next_step(messages, [])  # 不抛异常即通过
         sent = fake.calls[0]["messages"]
         assert any("影阳指挥官" in m["content"] for m in sent)
+
+    def test_packs_retrieved_passages_as_complete_records(self):
+        passages = [
+            {"book": "Core Rules", "page": index, "text": letter * 1400}
+            for index, letter in enumerate(("A", "B", "C"), 1)
+        ]
+        wire = _render_loop_message({
+            "role": "tool", "name": "rag_search",
+            "content": {"found": True, "passages": passages},
+        })["content"]
+        for passage in passages[:2]:
+            assert json.dumps(passage, ensure_ascii=False) in wire
+        assert json.dumps(passages[2], ensure_ascii=False) not in wire
 
     def test_unparseable_output_raises_after_one_retry(self):
         # L 项新语义：内容解析失败先重试一次，连续两次不可解析才抛 ValueError
@@ -450,3 +464,73 @@ def test_unrecoverable_dsml_retry_is_corrective_and_does_not_mutate_history():
         "role": "user", "content": "请只输出一个 JSON 步骤对象，不要输出工具调用标记。",
     }
     assert history == [{"role": "user", "content": "Intercessor Squad?"}]
+
+
+# ── F10: oversized tool results are cut at line boundaries, never silently ──
+
+def _wire_payload(name, payload):
+    wire = _render_loop_message({"role": "tool", "name": name, "content": payload})["content"]
+    head, body = wire.split("\n", 1)
+    assert head == f"[工具 {name} 返回]"
+    return wire, json.loads(body)
+
+
+def test_oversized_mapping_field_is_cut_at_a_line_boundary_with_a_note():
+    from agent.llm_client import _TOOL_MESSAGE_LIMIT
+
+    lines = [f"Rule line {n:03d}: the effect continues here." for n in range(300)]
+    payload = {"found": True, "page": "\n".join(lines), "source_scope": "official card"}
+    wire, packed = _wire_payload("get_entity", payload)
+    assert len(wire) <= _TOOL_MESSAGE_LIMIT + 40
+    assert packed["source_scope"] == "official card"
+    kept = packed["page"].split("\n")
+    assert kept and kept == lines[:len(kept)] and len(kept) < len(lines)
+    note = packed["_truncated_fields"]["page"]
+    assert note["omitted_lines"] == len(lines) - len(kept)
+    assert note["omitted_chars"] == len(payload["page"]) - len(packed["page"])
+    assert "get_entity" in note["requery"]
+    assert "_omitted_fields" not in packed
+
+
+def test_oversized_mapping_list_keeps_whole_leading_items_with_a_note():
+    rows = [{"name": f"Unit {n}", "text": "x" * 180} for n in range(60)]
+    _, packed = _wire_payload("search_wiki", {"found": True, "results": rows})
+    kept = packed["results"]
+    assert kept == rows[:len(kept)] and 0 < len(kept) < len(rows)
+    assert packed["_truncated_fields"]["results"]["omitted_items"] == len(rows) - len(kept)
+
+
+def test_oversized_single_passage_is_bounded_with_a_note():
+    from agent.llm_client import _TOOL_MESSAGE_LIMIT
+
+    lines = [f"Section text line {n:03d} of a very long rule passage." for n in range(200)]
+    passage = {"book": "Core Rules", "page": 7, "text": "\n".join(lines)}
+    wire, packed = _wire_payload("rag_search", {"found": True, "passages": [passage]})
+    assert len(wire) <= _TOOL_MESSAGE_LIMIT + 40
+    [kept] = packed["passages"]
+    assert kept["book"] == "Core Rules" and kept["page"] == 7
+    kept_lines = kept["text"].split("\n")
+    assert kept_lines == lines[:len(kept_lines)] and len(kept_lines) < len(lines)
+    note = packed["_truncated_passage"]
+    assert note["index"] == 0
+    assert note["omitted_lines"] == len(lines) - len(kept_lines)
+    assert note["omitted_chars"] == len(passage["text"]) - len(kept["text"])
+    assert "rag_search" in note["requery"]
+
+
+def test_datasheet_packing_discloses_every_dropped_field():
+    weapons = [{"name": f"Gun {n}", "profile": "A2 BS3+ S5 AP-1 D1 " * 4} for n in range(40)]
+    payload = {
+        "found": True,
+        "datasheet": {"unit_id": "1", "name_en": "Unit", "faction": "SM", "models": [],
+                      "keywords": ["INFANTRY"] * 200, "points": [{"models": 5, "cost": 90}],
+                      "weapons": weapons},
+        "datasheet_zh": {"名称": "单位", "说明": "长" * 3000},
+    }
+    _, packed = _wire_payload("get_datasheet", payload)
+    dropped = set(packed.get("_omitted_fields", []))
+    card = packed["datasheet"]
+    for key in ("keywords", "points"):
+        assert key in card or f"datasheet.{key}" in dropped, key
+    assert "datasheet_zh" in packed or "datasheet_zh" in dropped
+    assert packed["_omitted_weapon_rows"] == len(weapons) - len(card["weapons"])

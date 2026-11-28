@@ -172,18 +172,30 @@ class TestDegradesToRagSearch:
         assert result.tool_calls == ["search_wiki"]  # 失败的那次不计入
         assert result.answer == "换参数后查到了。"
 
-    def test_max_steps_exceeded_triggers_fallback(self):
+    def test_max_steps_keeps_retrieved_rag_evidence_for_synthesis(self):
         steps = [
-            {"type": "tool_call", "tool": "rag_search", "args": {"query": "循环"}}
+            {"type": "tool_call", "tool": "rag_search", "args": {"query": "规则"}}
             for _ in range(6)
         ]
+        steps.append({"type": "final", "content": "基于全部规则段落整理的答案。"})
         llm = ScriptedLLM("查", steps=steps)
-        loop = AgentLoop(llm=llm, tools=_fake_tools(), max_steps=6)
+        calls = []
 
-        result = loop.run("会无限循环调用工具的问题")
+        def rag(query):
+            calls.append(query)
+            return {"found": True, "passages": [{
+                "text": "Select targets before resolving attacks.",
+                "book": "Core Rules", "page": 16,
+            }]}
 
-        assert result.degraded is True
-        assert result.answer
+        loop = AgentLoop(llm=llm, tools={"rag_search": rag}, max_steps=6)
+        result = loop.run("核心规则射击目标如何声明？")
+
+        assert result.degraded is False
+        assert result.tool_calls == ["rag_search"] * 6
+        assert len(calls) == 6
+        assert result.answer == "基于全部规则段落整理的答案。"
+        assert any("工具步数已经用尽" in str(message) for message in llm.next_step_calls[-1])
 
     def test_rag_search_itself_returning_empty_does_not_loop_forever(self):
         llm = ScriptedLLM("查", steps=[

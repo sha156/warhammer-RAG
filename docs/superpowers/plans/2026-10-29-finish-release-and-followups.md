@@ -40,7 +40,7 @@ and will overwrite the database again.
 | F7 | Docker restart durability | R7 | anything | default | S | todo |
 | F8 | Repo hygiene + CLAUDE.md trim | R9; F1, F2, F5 for their worktrees | — | default | M | todo |
 | F9 | Card/chat abilities keep English rows; stop counting the faction heading (Captain, R7 chat 06) | R9 | F1–F7 | default | M | todo (scope: `R7/F9-scope/REPORT.md`) |
-| F10 | 07b Core-Rules coverage: section-aware retrieval (§05.04 with p.16–17), passage-aware packing instead of the 2,600/1,200 character cut, keep retrieved evidence when the step budget ends instead of `_fallback` replacing it | R9 | F1–F9 | strongest | M | todo (diagnosis: `R7/R7g/07b-diagnosis/REPORT.md`) |
+| F10 | 07b Core-Rules coverage: section-aware retrieval (§05.04 with p.16–17), passage-aware packing instead of the 2,600/1,200 character cut, keep retrieved evidence when the step budget ends instead of `_fallback` replacing it | R9 | F1–F9 | strongest | M | code done 2026-11-28 on `feat/f10-core-rules-coverage`, reworked (`95220fc65` section lane + disclosed packing, merged with `main` `c230da568` in `4052d36a4`; offline wire check: g1/g2/g5/g6/verbatim 5/5 clauses, g3 4/5, g4 3/5, verbatim-fallback 1/5, cover question excerpts 13.08; full native 5,973/0/0/0); live 07b replay not run; 500-character emergency summary cut still open; PR not opened |
 | F11 | Tighten the `get_entity` unique-title-substring fallback: 49 newly surfaced wrong pages (e.g. `Blast` → Kustom Boosta-blasta, `增援` → 撤退并增援); try Latin word boundaries, query/title length ratio ≈0.5, skip keyword names; keep the multiple-title hint through the near-miss return | R9 | F1–F10 | default | S | todo (evidence: `R7/R7g/blast-radius/rerun-unique-substring/`) |
 | F12 | Restore identity-only aliases for retired spellings that still name live units (XV107, 冷星战斗服指挥官, 幻影泰坦, 警戒者小队, 坦克指挥官 → ambiguous), clean `name_zh` suffixes such as （疑似删除）, re-pin the DB (R8 #4, #44, #52, #63, #111) | R9 | F1 | strongest | M | todo (`R8/triage/REPORT.md`) |
 | F13 | DB corrections: Berzerkers T5 (World Eaters FP v1.3), #114/#115 point values vs the Sep 14 MFM | F3 | — | strongest | S | todo (known v3.7 README divergences) |
@@ -1009,6 +1009,27 @@ Tasks:
 
 - 2026-11-28 — corrected R8c and F16 coverage counts — saved R8c summary and per-answer
   quote replay agree; the old counts match the pre-R8c run — F16 worker.
+
+- 2026-11-28 — F10 reworked on `feat/f10-core-rules-coverage`, not yet merged — the
+  hardcoded p.16–18 excerpts are replaced by a general section lane
+  (`core_rules_sections.py`): it indexes numbered Core Rules sections, starts from
+  explicit `NN.NN` keys in the question or from rules chunks retrieval already found,
+  follows their cross-references and puts up to five whole-line excerpts first
+  (≤900 characters each, ≤2,600 total). A chunk is dropped only when every section it
+  holds was excerpted. A key printed twice or found in two books gives nothing; the
+  lane is off under a book filter; a bare chapter number is not an explicit key. Tool
+  output packing now cuts oversized text at whole lines and lists at whole items and
+  records what was cut and how to re-query (`_truncated_fields`); a single oversized
+  passage is cut the same way; a datasheet lists every dropped field, not only weapon
+  rows. The `agent/loop.py` step-budget change is kept as it was. Offline check on the
+  real index, no LLM: 5/5 clauses reach the model for g1, g2, g5, g6 and the verbatim
+  query; g3 4/5 (misses "excess attacks are lost"), g4 3/5, verbatim-fallback 1/5; a
+  cover question outside 07b gets 13.08/13.09/24.33; a points question gets no
+  excerpts and the same results as without the lane. Commit `95220fc65`, merged with
+  `main` `c230da568` in `4052d36a4`. Full native 5,973 passed / 0 failed / 0 errors /
+  0 skipped; live DB hash unchanged (`f6f901656e4f…`). Not done: live 07b replay and
+  benchmark (no paid calls allowed); the emergency evidence summary still cuts each
+  passage at 500 characters — Claude (Sonnet 5.5) worker.
 
 ## Review log
 

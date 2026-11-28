@@ -166,8 +166,8 @@ def test_datasheet_wire_keeps_all_reviewed_ability_identities(guilliman):
         ])
     result = get_datasheet(source['unit_id'], db_path=db)
     wire = _render_loop_message({'role': 'tool', 'name': 'get_datasheet', 'content': result})['content']
-    assert '中间省略' in wire
-    head = wire.split('中间省略', 1)[0]
+    assert '中间省略' not in wire
+    head = wire.split('[兵牌技能证据]\n', 1)[0]
     assert all(row['name_en'] in head for row in source['english_abilities'])
     assert '圣典权威' in head and '战争之主' in head
     evidence = json.loads(wire.split('[兵牌技能证据]\n', 1)[1])

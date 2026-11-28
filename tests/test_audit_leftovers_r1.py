@@ -290,19 +290,18 @@ class TestRulesFloorSurvivesEmptyMerge:
                                    bm25_retriever=None, reranker=None) == []
 
 
-# ── R1-L1：工具返回截断要保尾（数值多在尾部）────────────────────────
+# ── R1-L1：工具返回按完整值打包，不在字符边界截断 ────────────────
 
-class TestToolResultTruncationKeepsTail:
-    """不修会怎样：get_datasheet 叠加中文层后整包超 4000 字，只留前 4000 字，
-    而武器表/点数/同名消歧披露都在尾部——答案本身被切掉。"""
+class TestToolResultPackingKeepsTail:
+    """Opaque string results remain intact because no passage boundary is available."""
 
-    def test_tail_is_preserved(self):
+    def test_opaque_string_is_not_cut_inside_an_unknown_record(self):
         from agent.llm_client import _render_loop_message as _to_api_message
-        payload = "头" * 5000 + "【尾部关键数值】"      # 必须真的超过 4000 字才会触发截断
+        payload = "头" * 5000 + "【尾部关键数值】"
         msg = _to_api_message({"role": "tool", "name": "get_datasheet",
                                "content": payload})
-        assert "【尾部关键数值】" in msg["content"]
-        assert "中间省略" in msg["content"]
+        assert msg["content"].endswith(payload)
+        assert "中间省略" not in msg["content"]
 
     def test_short_content_untouched(self):
         from agent.llm_client import _render_loop_message as _to_api_message
