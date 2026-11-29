@@ -174,6 +174,8 @@ def pin_inputs(
     status = {"status": "failed_incomplete" if pending_pipeline else "pinning_inputs",
               "phase": "pinning_inputs", "publication": False,
               "pipeline_run": False, "started_at": datetime.now(timezone.utc).isoformat()}
+    if pending_pipeline:
+        status["promotable"] = False
     entries = []
     try:
         _write_json(stage / "run-status.json", status)
@@ -233,20 +235,6 @@ def pin_inputs(
     return stage
 
 
-# Executable dependencies of update's existing offline stages, including lazy
-# imports. Data defaults are pinned alongside their owning modules; the child
-# additionally rejects any project import/read that escapes this closure.
-_AUTHORITY_MODULES = (
-    "__init__", "update", "build", "schema", "source_archive", "blacklibrary",
-    "enhancements", "fp_errata", "fp_rules", "source_reconcile", "mfm",
-    "mfm_sync", "mfm_source", "mfm_context", "mfm_history", "point_tiers",
-    "official_zh_apply", "official_zh", "dsl_apply",
-    "aliases", "community_aliases", "zh_weapons", "active_units", "crosscheck",
-    "downloads", "blacklibrary_identity", "blacklibrary_scope", "ability_localization", "staged_update",
-    "file_publish",
-)
-
-
 def _verify_retained(stage: Path, selected: list[SnapshotInput]) -> None:
     ledger = json.loads((stage / "input-manifest.json").read_text(encoding="utf-8"))
     for row in ledger["files"]:
@@ -263,6 +251,16 @@ def _verify_retained(stage: Path, selected: list[SnapshotInput]) -> None:
                       for p in _files(stage / "baseline"))
     if baseline != sorted(row["path"] for row in ledger["files"]):
         raise ValueError("Retained baseline membership drift")
+
+
+def _demote_pipeline_result(stage: Path, reason: str) -> None:
+    path = stage / "pipeline-result.json"
+    if not path.exists():
+        return
+    result = json.loads(path.read_text(encoding="utf-8"))
+    result.update(ok=False, promotable=False, failure_reason=reason,
+                  publication=False, pending_review=True)
+    _write_json(path, result)
 
 
 def _database_rows(path: Path) -> dict:
@@ -313,8 +311,8 @@ def _review_diff(before: dict, after: dict) -> dict:
 
 def _authority_worker(stage: Path) -> None:
     """Run only within the copied interpreter import root (called by -I child)."""
-    from db_compile import update
-    from db_compile.mfm_source import load_snapshot, verify_ledger
+    from db_compile import authority_rebuild, retained_metadata, update
+    from db_compile.mfm_source import load_snapshot
     from db_compile.mfm_sync import operational_factions
     from db_compile.downloads import DocEntry, diff_category
 
@@ -325,6 +323,8 @@ def _authority_worker(stage: Path) -> None:
         for k, v in spec["config"].items()
     })
     results = []
+    failure_reason = "Copied offline authority pipeline failed; inspect retained stage evidence"
+    aborted_at = None
     try:
         capture = json.loads((stage / "capture-result.json").read_text(encoding="utf-8"))
         # Parse raw bytes again, rather than trusting the captured cache's
@@ -354,30 +354,39 @@ def _authority_worker(stage: Path) -> None:
             "rows": sum(len(p["rows"]) for p in snapshot["pages"].values()),
             "captured_at": snapshot["fetched_at"], "effective_date": None,
             "new_capture": capture["new_capture"], "publication": False})
-        before = _database_rows(stage / "baseline/db/wh40k.sqlite")
-        build = update.stage_build(cfg)
-        results.append(asdict(build))
-        _write_json(stage / "pipeline-progress.json", {"stages": results})
-        if not build.ok or build.detail.get("csv_unreconciled"):
-            raise RuntimeError("Copied build failed")
-        restoration = update.restore_authority_layers(cfg)
-        results.extend(asdict(r) for r in restoration.stages)
-        _write_json(stage / "pipeline-progress.json", {
-            "stages": results, "aborted_at": restoration.aborted_at})
-        if not restoration.ok:
+        prior = stage / "baseline/db/wh40k.sqlite"
+        before = _database_rows(prior)
+        bundle = None
+        if spec["retained_bundle"] is None:
+            retention = authority_rebuild.retention_from_local_prior(prior)
+        else:
+            failure_reason = "Retained authority bundle does not match the staged baseline"
+            bundle = retained_metadata._json((trial / spec["retained_bundle"]).read_text(encoding="utf-8"))
+            retained_metadata.validate_retained_bundle(bundle, plan=bundle["plan"])
+            # The source bundle may refer to a prior on another filesystem.
+            # Keep its database and table hashes and bind them to our copied prior.
+            retention = {**bundle["plan"], "prior_path": str(prior)}
+            bundle = {**bundle, "plan": retention}
+        plan = authority_rebuild.make_plan(cfg, retention=retention, current_snapshot=raw)
+        failure_reason = "Copied private authority rebuild failed; inspect retained stage evidence"
+        rebuild = authority_rebuild.rebuild_with_authorities(cfg, plan=plan, retained_bundle=bundle)
+        results.append(asdict(update.build_stage_result(cfg, rebuild.build)))
+        results.extend(asdict(r) for r in rebuild.restoration.stages)
+        aborted_at = rebuild.restoration.aborted_at
+        _write_json(stage / "pipeline-progress.json", {"stages": results, "aborted_at": aborted_at})
+        if any(not row["ok"] and row["name"] in ("mfm_apply", "stage_mfm_apply") for row in results):
+            failure_reason = "mfm_apply failed or rolled back; the staged database cannot be promoted"
+            raise RuntimeError(failure_reason)
+        if not rebuild.ok or not rebuild.published:
             raise RuntimeError("Copied authority restoration failed")
+        failure_reason = "Copied BSData or freshness review failed; inspect retained stage evidence"
         crosscheck = update.stage_crosscheck(cfg)
         results.append(asdict(crosscheck))
         if not crosscheck.ok or crosscheck.detail.get("skipped_files"):
             raise RuntimeError("Copied BSData check failed")
-        # The full snapshot check verifies convergence with exact conditional
-        # and missing/extra tier accounting. Legacy low-count warnings are kept.
-        check = update.stage_mfm_check(cfg)
-        results.append(asdict(check))
-        if not verify_ledger(cfg.db, snapshot)["equal"]:
-            raise ValueError("Complete MFM ledger differs")
-        if check.detail.get("diffs") or check.detail.get("db_unparsed"):
-            raise ValueError("MFM prices did not converge")
+        # Keep the legacy warning for review. The shared rebuild already checks
+        # complete ledger, chapter-aware tiers, markers and context convergence.
+        results.append(asdict(update.stage_mfm_check(cfg)))
         after = _database_rows(cfg.db)
         _write_json(stage / "database-diff.json", _review_diff(before, after))
         # Retained observation, stage-local baseline; this is not a new fetch
@@ -404,10 +413,22 @@ def _authority_worker(stage: Path) -> None:
             "body_certification": False, "publication": False, "pending_review": True})
         _write_json(stage / "pipeline-result.json", {
             "ok": True, "stages": results, "publication": False, "pending_review": True,
-            "restoration_run": True, "freshness_run": True})
+            "promotable": True, "restoration_run": True, "freshness_run": True,
+            "authority_verification": rebuild.verification, "authority_plan_sha256": rebuild.plan_sha256,
+            "retained_bundle_sha256": rebuild.bundle_sha256})
     except BaseException as error:
+        if isinstance(error, authority_rebuild.MFMConvergenceError):
+            if error.build is not None:
+                results.append(asdict(update.build_stage_result(cfg, error.build)))
+            if error.restoration is not None:
+                results.extend(asdict(r) for r in error.restoration.stages)
+                aborted_at = error.restoration.aborted_at
+            _write_json(stage / "pipeline-progress.json", {
+                "stages": results, "aborted_at": aborted_at})
+            failure_reason = str(error)
         _write_json(stage / "pipeline-result.json", {
-            "ok": False, "stages": results, "error_type": type(error).__name__,
+            "ok": False, "stages": results, "aborted_at": aborted_at, "error_type": type(error).__name__,
+            "failure_reason": failure_reason, "promotable": False,
             "publication": False, "pending_review": True})
         raise
 
@@ -577,6 +598,7 @@ _CAPTURE_WORKER = (_AUTHORITY_WORKER
 def run_staged_update(
     cfg, *, project_root: Path, stage_dir: Path, mfm_raw: Path | None = None,
     downloads_catalogue: Path | None = None, protected_paths: Iterable[Path] = (),
+    retained_bundle: Path | None = None,
 ) -> Path:
     """Rebuild, restore and review retained inputs in an offline private copy.
 
@@ -590,6 +612,9 @@ def run_staged_update(
         raise ValueError("Offline staged update requires raw MFM and catalogue inputs")
     if not cfg.offline and (mfm_raw is not None or downloads_catalogue is not None):
         raise ValueError("Fresh staged update cannot substitute retained capture inputs")
+    from db_compile.authority_rebuild import authority_code_paths
+    from db_compile.mfm_history import DEFAULT_SNAPSHOT
+
     code_root = Path(__file__).resolve().parents[1]
     path_fields = {
         "db": "db/wh40k.sqlite", "csv_dir": "db_sources/wahapedia",
@@ -601,14 +626,31 @@ def run_staged_update(
         "blacklibrary_cache": "db_sources/blacklibrary/units.json",
         "blacklibrary_details": "db_sources/blacklibrary/details.json",
         "manifest": "db_sources/downloads/manifest.json",
-        "source_reconcile_manifest": "db_compile/source_reconcile_patches.json",
     }
-    selected = []
-    for name, destination in path_fields.items():
+    selected = [SnapshotInput(destination, getattr(cfg, name))
+                for name, destination in path_fields.items()]
+    for name, filename in (("source_reconcile_manifest", "source-reconcile.json"),
+                           ("source_reconcile_bootstrap_manifest", "source-bootstrap.json")):
         path = getattr(cfg, name)
-        if path is None:
-            path = code_root / destination
-        selected.append(SnapshotInput(destination, Path(path)))
+        if path is not None:
+            destination = f"authority-inputs/{filename}"
+            path_fields[name] = destination
+            selected.append(SnapshotInput(destination, path))
+    history_root = "authority-inputs/historical-mfm"
+    history = cfg.historical_mfm_snapshot
+    if history is None:
+        candidate = project_root / DEFAULT_SNAPSHOT
+        history = candidate if candidate.exists() or candidate.is_symlink() else None
+    history_evidence = ({"path": history_root, "status": "pinned"}
+                       if history is not None else
+                       {"path": None, "status": "historical snapshot not present at pin time"})
+    if history is not None:
+        selected.append(SnapshotInput(history_root, history))
+        path_fields["historical_mfm_snapshot"] = history_root
+    bundle_destination = None
+    if retained_bundle is not None:
+        bundle_destination = "authority-inputs/retained-bundle.json"
+        selected.append(SnapshotInput(bundle_destination, retained_bundle))
     bsdata = _absolute(cfg.bsdata)
     catalogue_paths = sorted(bsdata.glob("*.cat"))
     selected.extend(SnapshotInput(f"db_sources/bsdata/{p.name}", p) for p in catalogue_paths)
@@ -625,20 +667,17 @@ def run_staged_update(
         SnapshotInput("db_sources/blacklibrary/aliases_history.json",
                       cfg.blacklibrary_cache.with_name("aliases_history.json")),
     ])
-    names = [f"db_compile/{m}.py" for m in _AUTHORITY_MODULES]
-    names.extend(("wiki_compile/__init__.py", "wiki_compile/canonical.py", "wiki_compile/extract.py",
-                  "corpus_policy.py", "corpus_policy.json", "scripts/fetch_blacklibrary_snapshot.py",
-                  "engines/__init__.py", "engines/simulator/__init__.py", "engines/simulator/dsl.py",
-                  "engines/simulator/contracts.py", "engines/simulator/sequence.py",
-                  "engines/simulator/_spike_allocation.py", "engines/simulator/parse.py",
-                  "engines/simulator/effect_params.py"))
+    code = authority_code_paths(code_root) | {
+        code_root / "db_compile/staged_update.py", code_root / "scripts/fetch_blacklibrary_snapshot.py"}
     bound = {i.destination for i in selected}
-    names.extend(p.relative_to(code_root).as_posix() for p in sorted((code_root / "db_compile").glob("*.json"))
-                 if p.relative_to(code_root).as_posix() not in bound)
-    selected.extend(SnapshotInput(name, code_root / name) for name in names)
+    for path in sorted(code):
+        name = path.relative_to(code_root).as_posix()
+        if name not in bound:
+            selected.append(SnapshotInput(name, path))
     stage = pin_inputs(selected, project_root=project_root, stage_dir=stage_dir,
                        protected_paths=protected_paths, pending_pipeline=True)
     status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
+    status["historical_snapshot"] = history_evidence
     # An OS kill cannot execute a Python finally block. Keep every transient
     # whole-pipeline status failed/incomplete until final evidence is bound;
     # phase provides progress without certifying a killed caller as success.
@@ -666,7 +705,8 @@ def run_staged_update(
         config.update(path_fields)
         config.update(bsdata="db_sources/bsdata", offline=True, fetch_mfm=False, check_downloads=False)
         _write_json(stage / "trial-config.json", {
-            "config": config, "path_fields": list(path_fields) + ["bsdata"]})
+            "config": config, "path_fields": list(path_fields) + ["bsdata"],
+            "retained_bundle": bundle_destination, "historical_snapshot": history_evidence})
         if not cfg.offline:
             status.update(phase="capturing_private_sources", pipeline_run=False)
             _write_json(stage / "run-status.json", status)
@@ -699,13 +739,27 @@ def run_staged_update(
             if trace["denied_paths"]:
                 reason = "Copied offline authority pipeline reported denied paths in access-trace.json"
                 status["failure_reason"] = reason
+                _demote_pipeline_result(stage, reason)
                 raise RuntimeError(reason)
         if status["worker_exit_code"] != 0:
+            path = stage / "pipeline-result.json"
+            if path.exists():
+                failure = json.loads(path.read_text(encoding="utf-8"))
+                if not failure.get("ok"):
+                    status["failure_reason"] = failure.get(
+                        "failure_reason", "Copied offline authority pipeline failed")
+                else:
+                    reason = ("Copied offline authority worker exited after a successful report; "
+                              "publication is blocked")
+                    status["failure_reason"] = reason
+                    _demote_pipeline_result(stage, reason)
+            else:
+                status["failure_reason"] = "Copied offline authority pipeline failed"
             raise RuntimeError("Copied offline authority pipeline failed; inspect retained stage evidence")
         result = json.loads((stage / "pipeline-result.json").read_text(encoding="utf-8"))
         status["warnings"] = [{"stage": row["name"], "warning": row["warning"]}
                               for row in result["stages"] if row["warning"]]
-        if not result["ok"]:
+        if not result["ok"] or not result["promotable"]:
             raise ValueError("Incomplete copied authority result")
         _verify_retained(stage, selected)
         if sorted(bsdata.glob("*.cat")) != catalogue_paths:
@@ -728,7 +782,7 @@ def run_staged_update(
                                                 "publication": False, "pending_review": True})
         status.update(status="complete_pending_review", restoration_run=True, freshness_run=True,
                       original_inputs_preserved=True, new_capture=not cfg.offline,
-                      phase="finalized", output_manifest_complete=True)
+                      phase="finalized", output_manifest_complete=True, promotable=True)
         _write_json(stage / "output-manifest.json", _output_manifest(stage, status))
         _write_json(stage / "run-status.json", status)
     except BaseException as error:
@@ -736,7 +790,7 @@ def run_staged_update(
             process.kill()
             process.wait()
         status.update(status="failed_incomplete", error_type=type(error).__name__)
-        status.update(phase="failed", output_manifest_complete=False)
+        status.update(phase="failed", output_manifest_complete=False, promotable=False)
         try:
             _verify_retained(stage, selected)
             if sorted(bsdata.glob("*.cat")) != catalogue_paths:

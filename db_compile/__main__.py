@@ -147,6 +147,12 @@ def main() -> None:
     u.add_argument("--fp-errata", default="db_compile/fp_errata_patches.json")
     u.add_argument("--fp-rules", default="db_compile/fp_rules_patches.json")
     u.add_argument("--source-reconcile-manifest", default=None)
+    u.add_argument("--source-reconcile-bootstrap-manifest", type=Path,
+                   help="Reviewed first revision for an ordered source reconciliation manifest")
+    u.add_argument("--historical-mfm-snapshot", type=Path,
+                   help="Retained historical MFM raw snapshot for build-time price recovery")
+    u.add_argument("--retained-bundle", type=Path,
+                   help="Optional F1 metadata bundle for --stage-only; must match the retained DB")
     u.add_argument("--official-zh-map", default="db_compile/official_zh_names.json")
     u.add_argument("--dsl-payloads", default="dsl_payloads")
     u.add_argument("--blacklibrary-cache", default="db_sources/blacklibrary/units.json")
@@ -608,7 +614,9 @@ def main() -> None:
         from db_compile.update import UpdateConfig, run_update
 
         if not args.stage_only and any((args.project_root, args.stage_dir, args.mfm_raw,
-                                       args.downloads_catalogue)):
+                                       args.downloads_catalogue, args.retained_bundle,
+                                       args.source_reconcile_bootstrap_manifest,
+                                       args.historical_mfm_snapshot)):
             ap.error("Stage paths require --stage-only")
         if args.stage_only:
             if args.no_fetch_mfm or args.no_check_downloads:
@@ -624,6 +632,8 @@ def main() -> None:
             fp_errata=Path(args.fp_errata), fp_rules=Path(args.fp_rules),
             source_reconcile_manifest=Path(args.source_reconcile_manifest)
                 if args.source_reconcile_manifest else None,
+            source_reconcile_bootstrap_manifest=args.source_reconcile_bootstrap_manifest,
+            historical_mfm_snapshot=args.historical_mfm_snapshot,
             official_zh_map=Path(args.official_zh_map), dsl_payloads=Path(args.dsl_payloads),
             blacklibrary_cache=Path(args.blacklibrary_cache),
             blacklibrary_details=Path(args.blacklibrary_details),
@@ -644,7 +654,8 @@ def main() -> None:
                 result = run_staged_update(
                     cfg, project_root=project, stage_dir=stage,
                     mfm_raw=Path(args.mfm_raw) if args.mfm_raw else None,
-                    downloads_catalogue=Path(args.downloads_catalogue) if args.downloads_catalogue else None)
+                    downloads_catalogue=Path(args.downloads_catalogue) if args.downloads_catalogue else None,
+                    retained_bundle=args.retained_bundle)
             except Exception as error:
                 # HTTP exception text can include credentials; the retained
                 # status/trace supplies review evidence without printing it.

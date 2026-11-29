@@ -80,14 +80,23 @@ def inputs(source):
     os.utime(cfg.blacklibrary_details, (1700000000, 1700000000))
     catalogue = write(source / "inputs/catalogue.json", {"fetched_at": "2026-10-04T01:00:00+00:00",
         "documents": [{"title": "Core rules", "filename": "new.pdf", "url": "https://example.com/new.pdf"}]})
+    from db_compile.build import EXPECTED_CSV
+
+    for filename in EXPECTED_CSV:
+        path = cfg.csv_dir / filename
+        if not path.exists():
+            path.write_text("id|name|\n", encoding="utf-8")
+    # F1 requires an exact starting identity inventory. Leave mirror prices and
+    # unpatched text in the prior so the staged run still has reviewable changes.
+    assert stage_build(cfg).ok
     return source, cfg, raw, catalogue
 
 
-def run(inputs, name="full"):
+def run(inputs, name="full", **kwargs):
     root, cfg, raw, catalogue = inputs
     return run_staged_update(cfg, project_root=root,
         stage_dir=root / "db_sources/staged-update-owned" / name,
-        mfm_raw=raw, downloads_catalogue=catalogue)
+        mfm_raw=raw, downloads_catalogue=catalogue, **kwargs)
 
 
 def test_full_actual_restoration_and_review_on_copied_inputs(inputs):
@@ -120,7 +129,7 @@ def test_full_actual_restoration_and_review_on_copied_inputs(inputs):
     assert all(str(stage / "trial") in p for p in trace["project_modules"].values())
     assert trace["denied_paths"] == []
     diff = json.loads((stage / "database-diff.json").read_text(encoding="utf-8"))
-    assert diff["tables"]["units"]["removed_rows"][0]["id"] == "retained"
+    assert diff["tables"]["units"]["removed_rows"][0]["version"] is None
     assert diff["tables"]["unit_zh_detail"]["added_rows"]
     status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
     assert status["status"] == "complete_pending_review" and not status["publication"]
@@ -143,6 +152,7 @@ def test_staged_alias_history_matches_direct_restoration(inputs, tmp_path):
         "pairs": [[alias, name] for alias, name, _, _ in removed],
     })
 
+    assert stage_build(cfg).ok
     stage = run(inputs)
     direct = replace(cfg, db=tmp_path / "direct.sqlite")
     shutil.copyfile(cfg.db, direct.db)
@@ -157,6 +167,138 @@ def test_staged_alias_history_matches_direct_restoration(inputs, tmp_path):
     assert staged_aliases == aliases(direct.db)
     assert expected <= staged_aliases
     assert (stage / "baseline" / history).read_bytes() == source_history.read_bytes()
+
+
+def test_external_authority_inputs_are_read_only_inside_stage(inputs, tmp_path, monkeypatch):
+    from db_compile import staged_update
+
+    root, cfg, _, _ = inputs
+    bootstrap = {"source_date": "2026-09-14", "patches": []}
+    target = json.loads(cfg.source_reconcile_manifest.read_bytes())
+    target["source_date"] = "2026-09-30"
+    write(cfg.source_reconcile_manifest, {"revisions": [bootstrap, target]})
+    cfg.source_reconcile_bootstrap_manifest = write(tmp_path / "bootstrap.json", bootstrap)
+    cfg.historical_mfm_snapshot = tmp_path / "historical"
+    write(cfg.historical_mfm_snapshot / "manifest.json", {"fixture": "no historical identities"})
+    (cfg.historical_mfm_snapshot / "space-marines.html").write_text("<html/>")
+    bootstrap_hash = hashlib.sha256(cfg.source_reconcile_bootstrap_manifest.read_bytes()).hexdigest()
+    # Substitute the independently pinned synthetic bootstrap fingerprint. All
+    # actual parsing, file rebinding and hash checks happen in the copied worker.
+    monkeypatch.setattr(staged_update, "_AUTHORITY_WORKER", staged_update._AUTHORITY_WORKER.replace(
+        "    _authority_worker(stage)",
+        "    from db_compile import authority_rebuild\n"
+        f"    authority_rebuild._BOOTSTRAP_SHA256 = {bootstrap_hash!r}\n"
+        "    _authority_worker(stage)",
+    ))
+    before = inventory(root)
+    stage = run(inputs)
+    assert_outside_stage_unchanged(root, stage, before)
+    trace = json.loads((stage / "access-trace.json").read_bytes())
+    read_paths = {Path(path) for path in trace["reads"]}
+    assert not trace["denied_paths"]
+    assert all(stage in path.parents for path in read_paths)
+    assert {"db_compile.authority_rebuild", "db_compile.retained_metadata", "db_compile.source_coverage",
+            "db_compile.mfm_history"} <= trace["project_modules"].keys()
+    manifest = json.loads((stage / "input-manifest.json").read_bytes())
+    destinations = {Path(row["source"]): row["path"] for row in manifest["files"]}
+    for original in (cfg.source_reconcile_bootstrap_manifest, cfg.source_reconcile_manifest,
+                     cfg.historical_mfm_snapshot / "manifest.json",
+                     cfg.historical_mfm_snapshot / "space-marines.html"):
+        assert stage / "trial" / destinations[original] in read_paths
+    verify_outputs(stage)
+
+
+def test_staged_rebuild_matches_direct_with_retained_coverage(inputs, tmp_path):
+    from db_compile import authority_rebuild, source_coverage
+    from db_compile.staged_update import _database_rows
+    from tests.test_authority_rebuild import prior_plan
+    from tests.test_source_coverage import manifest, record
+
+    _, cfg, raw, _ = inputs
+    assert restore_authority_layers(cfg).ok
+    snapshot = load_snapshot(raw)
+    page = snapshot["pages"]["space-marines"]
+    declaration = record(status="source_only_price")
+    declaration["identity"]["name_en"] = "Price Only Record"
+    declaration["reviewed_on"] = "2026-10-04"
+    evidence = {"url": page["url"], "sha256": page["sha256"], "kind": "web", "page": None,
+                "source_date": None, "captured_at": snapshot["fetched_at"]}
+    declaration["body"]["sources"] = declaration["points"]["sources"] = [evidence]
+    with closing(sqlite3.connect(cfg.db)) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        source_coverage.apply_coverage(conn, manifest(declaration), expected_records=[None])
+
+    direct = replace(cfg, db=tmp_path / "direct.sqlite")
+    shutil.copy2(cfg.db, direct.db)
+    plan = authority_rebuild.make_plan(direct, retention=prior_plan(direct.db), current_snapshot=raw)
+    result = authority_rebuild.rebuild_with_authorities(direct, plan=plan)
+    assert result.ok
+    stage = run(inputs)
+    candidate = stage / "trial/db/wh40k.sqlite"
+    assert _database_rows(candidate) == _database_rows(direct.db)
+    with closing(sqlite3.connect(candidate)) as conn:
+        assert source_coverage.resolve_coverage(
+            conn, name_en="Price Only Record", faction_slug="space-marines") == declaration
+    verify_outputs(stage)
+
+
+@pytest.mark.parametrize("failure", ["rollback", "post_apply_drift"])
+def test_mfm_failure_blocks_cli_publication(inputs, monkeypatch, failure):
+    import sys
+    from db_compile import staged_update
+    from db_compile.__main__ import main
+    from tests.test_staged_cli import arguments
+
+    root, cfg, _, _ = inputs
+    stage = root / "db_sources/staged-update-owned" / failure
+    before = inventory(root)
+    if failure == "rollback":
+        injection = "    mfm_sync.verify_ledger = lambda *a, **kw: {'equal': False}\n"
+    else:
+        injection = '''    apply_snapshot = mfm_sync.apply_snapshot
+    def apply_then_drift(path, snapshot):
+        import sqlite3
+        from contextlib import closing
+        result = apply_snapshot(path, snapshot)
+        with closing(sqlite3.connect(path)) as conn, conn:
+            conn.execute("UPDATE units SET points_json = json_set(points_json, '$.mfm.current', json('false'))")
+        return result
+    mfm_sync.apply_snapshot = apply_then_drift
+'''
+    worker = staged_update._AUTHORITY_WORKER.replace(
+        "    _authority_worker(stage)",
+        "    from db_compile import mfm_sync\n" + injection + "    _authority_worker(stage)",
+    )
+    monkeypatch.setattr(staged_update, "_AUTHORITY_WORKER", worker)
+    monkeypatch.setattr(sys, "argv", ["db_compile", "update", "--stage-only", *arguments(inputs, stage)])
+    with pytest.raises(SystemExit) as result:
+        main()
+    assert result.value.code == 1
+    status = json.loads((stage / "run-status.json").read_bytes())
+    pipeline = json.loads((stage / "pipeline-result.json").read_bytes())
+    assert not status["promotable"] and not pipeline["promotable"]
+    assert status["failure_reason"] == pipeline["failure_reason"]
+    assert ("mfm_apply" if failure == "rollback" else "marker/capture drift") in status["failure_reason"]
+    assert not (stage / "database-diff.json").exists()
+    mfm_rows = [row for row in pipeline["stages"] if row["name"] in {"mfm_apply", "stage_mfm_apply"}]
+    assert len(mfm_rows) == 1
+    assert mfm_rows[0]["ok"] is (failure == "post_apply_drift")
+    progress = json.loads((stage / "pipeline-progress.json").read_bytes())
+    assert progress["stages"] == pipeline["stages"]
+    assert (stage / "trial/db/wh40k.sqlite").read_bytes() == cfg.db.read_bytes()
+    assert_outside_stage_unchanged(root, stage, before)
+    verify_outputs(stage)
+
+
+def test_absent_historical_snapshot_is_explicitly_recorded(inputs):
+    stage = run(inputs, "absent-history")
+    spec = json.loads((stage / "trial-config.json").read_bytes())
+    assert spec["config"]["historical_mfm_snapshot"] is None
+    assert spec["historical_snapshot"] == {
+        "path": None, "status": "historical snapshot not present at pin time"}
+    status = json.loads((stage / "run-status.json").read_bytes())
+    assert status["historical_snapshot"] == spec["historical_snapshot"]
+    verify_outputs(stage)
 
 
 @pytest.mark.parametrize("escape", ["read", "write", "baseline", "network", "timestamp"])
@@ -190,25 +332,32 @@ def test_worker_denies_real_default_leaks_and_baseline_mutation(inputs, monkeypa
     verify_outputs(stage)
 
 
-def test_denied_access_trace_fails_parent_trial(inputs, monkeypatch):
+@pytest.mark.parametrize("exit_code", [0, 1])
+def test_denied_access_trace_fails_parent_trial(inputs, monkeypatch, exit_code):
     import db_compile.staged_update as module
 
     root, cfg, raw, catalogue = inputs
     stage = root / "db_sources/staged-update-owned/denied-trace"
     before = inventory(root)
+    injected = ("    denied.add(str(stage.parent / 'outside-denied'))\n"
+                if exit_code == 0 else "")
     worker = module._AUTHORITY_WORKER.replace(
         "    _authority_worker(stage)\n    code = 0",
-        "    _authority_worker(stage)\n    denied.add(str(stage.parent / 'outside-denied'))\n    code = 0",
+        f"    _authority_worker(stage)\n{injected}    code = {exit_code}",
     )
     monkeypatch.setattr(module, "_AUTHORITY_WORKER", worker)
-    with pytest.raises(RuntimeError, match="denied paths"):
+    reason = "denied paths" if exit_code == 0 else "worker exited after a successful report"
+    with pytest.raises(RuntimeError, match="Copied offline authority"):
         run_staged_update(cfg, project_root=root, stage_dir=stage,
                           mfm_raw=raw, downloads_catalogue=catalogue)
     assert_outside_stage_unchanged(root, stage, before)
     status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
     assert status["status"] == "failed_incomplete"
-    assert status["worker_exit_code"] == 0
-    assert "denied paths in access-trace.json" in status["failure_reason"]
+    assert status["worker_exit_code"] == exit_code
+    assert reason in status["failure_reason"]
+    pipeline = json.loads((stage / "pipeline-result.json").read_bytes())
+    assert not pipeline["ok"] and not pipeline["promotable"]
+    assert pipeline["failure_reason"] == status["failure_reason"]
     verify_outputs(stage)
 
 
