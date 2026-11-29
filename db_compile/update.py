@@ -173,6 +173,11 @@ def stage_build(cfg: UpdateConfig) -> StageResult:
     history = ({"historical_mfm_snapshot": cfg.historical_mfm_snapshot}
                if cfg.historical_mfm_snapshot is not None else {})
     rep = build_database(cfg.csv_dir, cfg.db, cfg.terms, **history)
+    return build_stage_result(cfg, rep)
+
+
+def build_stage_result(cfg: UpdateConfig, rep) -> StageResult:
+    """Describe the CSV build report for both update entry points."""
     if not rep.row_counts:
         return StageResult("build", False,
                            f"重建 0 行——检查 {cfg.csv_dir} 是否有 CSV",

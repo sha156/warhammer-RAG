@@ -22,6 +22,10 @@ from db_compile.file_publish import replace_with_retry
 _BOOTSTRAP_SHA256 = "29b0838504b1e5e1486646f6dcb4466c46d2c68513bcd06e963e4ed174ae34f7"
 
 
+class MFMConvergenceError(ValueError):
+    """An official price, marker, capture or ledger verification failed."""
+
+
 @dataclasses.dataclass
 class RebuildResult:
     ok: bool
@@ -47,25 +51,25 @@ def _tree(path: Path, pattern: str) -> list[str]:
     return sorted(str(p.resolve()) for p in path.glob(pattern) if p.is_file())
 
 
-def _input_contract(cfg, current_snapshot: Path) -> tuple[set[Path], dict[str, Any]]:
-    """Explicit consumed filesystem membership, including optional absences.
-
-    The bounded module/JSON package closure is intentionally conservative. It
-    includes executable authority/parser dependencies without editing the staged
-    updater; the staged caller may supply a tighter separately reviewed closure.
-    """
-    root = Path(__file__).resolve().parent.parent
+def authority_code_paths(root: Path) -> set[Path]:
+    """Bounded executable and policy closure for direct and staged rebuilds."""
     package = root / "db_compile"
-    files = {cfg.terms, cfg.mfm_json, cfg.fp_errata, cfg.fp_rules, cfg.official_zh_map,
-             cfg.blacklibrary_cache, cfg.blacklibrary_details,
-             cfg.blacklibrary_cache.with_name("aliases_history.json"),
-             cfg.blacklibrary_details.with_name("weapon_names_history.json"),
-             root / "corpus_policy.py", root / "corpus_policy.json", root / "corpus_manifest.json"}
-    files.update(package.glob("*.json"))
-    files.update(p for p in package.glob("*.py") if p.name != "staged_update.py")
+    paths = {root / name for name in ("corpus_policy.py", "corpus_policy.json",
+                                     "corpus_manifest.json", "engines/__init__.py")}
+    paths.update(package.glob("*.json"))
+    paths.update(p for p in package.glob("*.py") if p.name != "staged_update.py")
     for subdir in ("wiki_compile", "engines/simulator"):
-        files.update((root / subdir).glob("*.py"))
-    files.add(root / "engines/__init__.py")
+        paths.update((root / subdir).glob("*.py"))
+    return paths
+
+
+def _input_contract(cfg, current_snapshot: Path) -> tuple[set[Path], dict[str, Any]]:
+    """Explicit consumed filesystem membership, including optional absences."""
+    files = authority_code_paths(Path(__file__).resolve().parent.parent)
+    files.update({cfg.terms, cfg.mfm_json, cfg.fp_errata, cfg.fp_rules, cfg.official_zh_map,
+                  cfg.blacklibrary_cache, cfg.blacklibrary_details,
+                  cfg.blacklibrary_cache.with_name("aliases_history.json"),
+                  cfg.blacklibrary_details.with_name("weapon_names_history.json")})
     for path in (cfg.source_reconcile_manifest, cfg.source_reconcile_bootstrap_manifest):
         if path is not None:
             files.add(path)
@@ -138,6 +142,18 @@ def make_plan(cfg, *, retention: dict[str, Any] | None,
             "coverage_delta": None}
 
 
+def retention_from_local_prior(path: Path) -> dict[str, Any]:
+    """Bind the observed inventory of a quiescent local prior."""
+    path = path.resolve(strict=True)
+    digest = rm.file_digest(path)
+    expected = _read(path, lambda c: {table: None if (image := rm._image(c, table)) is None
+                                      else rm.table_digest(image) for table in rm.TABLE_COLUMNS})
+    if rm.file_digest(path) != digest:
+        raise ValueError("Retained prior changed while recording its inventory")
+    return {"schema_version": 1, "prior_path": str(path), "prior_sha256": digest,
+            "expected_tables": expected}
+
+
 def default_plan(cfg) -> dict[str, Any] | None:
     """Return the local pinned plan, or None for a pre-snapshot MFM cache.
 
@@ -162,12 +178,7 @@ def default_plan(cfg) -> dict[str, Any] | None:
                 matches.append(manifest.parent)
     if len(matches) != 1:
         raise ValueError("Unique current MFM raw snapshot required; supply an explicit authority plan")
-    retention = None
-    if cfg.db.exists():
-        expected = _read(cfg.db, lambda c: {t: None if (i := rm._image(c, t)) is None
-                                            else rm.table_digest(i) for t in rm.TABLE_COLUMNS})
-        retention = {"schema_version": 1, "prior_path": str(cfg.db.resolve()),
-                     "prior_sha256": rm.file_digest(cfg.db), "expected_tables": expected}
+    retention = retention_from_local_prior(cfg.db) if cfg.db.exists() else None
     return make_plan(cfg, retention=retention, current_snapshot=matches[0])
 
 
@@ -310,7 +321,7 @@ def _verify_final(conn, cfg, snapshot, manifests, build, prior_contract, *, deri
             raise ValueError(f"Derived detachment ability drift: {uid}")
     ledger = verify_ledger(cfg.db, snapshot, connection=conn)
     if not ledger["equal"] or ledger["source_rows"] == 0:
-        raise ValueError("Complete current MFM ledger/source/capture drift")
+        raise MFMConvergenceError("Complete current MFM ledger/source/capture drift")
     factions = mfm_sync.operational_factions(snapshot)
     prices = mfm.check_points(cfg.db, factions, connection=conn, source_snapshot=snapshot)
     unexpected = [row for row in prices["context_unmatched"]
@@ -318,10 +329,10 @@ def _verify_final(conn, cfg, snapshot, manifests, build, prior_contract, *, deri
     if (prices["diffs"] or prices["db_missing_tiers"] or prices["db_extra_tiers"]
             or prices["db_unparsed"] or prices["db_context_diffs"] or unexpected
             or prices["compared"] == 0):
-        raise ValueError("Current MFM projection did not converge")
+        raise MFMConvergenceError("Current MFM projection did not converge")
     enhancement = mfm_sync._enhancements(conn, snapshot)
     if enhancement["changes"]:
-        raise ValueError("Current enhancement ledger projection drift")
+        raise MFMConvergenceError("Current enhancement ledger projection drift")
     # Reuse the exact independently approved matcher, including chapter and
     # conditional price handling, to compute the complete current marker set.
     selected, _, _ = mfm._canonical_rows(conn, factions, snapshot)
@@ -332,11 +343,11 @@ def _verify_final(conn, cfg, snapshot, manifests, build, prior_contract, *, deri
         marker = data.get("mfm", {}).get("current")
         capture_key = "fetched_at" if uid in matched else "checked_at"
         if marker is not (uid in matched) or data.get("mfm", {}).get(capture_key) != snapshot["fetched_at"]:
-            raise ValueError("Current MFM marker/capture drift: " + uid)
+            raise MFMConvergenceError("Current MFM marker/capture drift: " + uid)
         if uid in matched:
             tiers = [{"tier": tier, "models": models, "cost": cost} for tier, models, cost in matched[uid]]
             if data["mfm"].get("tiers") != tiers:
-                raise ValueError("Current MFM complete tiers drift: " + uid)
+                raise MFMConvergenceError("Current MFM complete tiers drift: " + uid)
     bindings = rm._json(mfm_history.BINDINGS.read_text("utf-8"))
     historical = build.historical_prices
     reviewed = {binding["canonical"]["id"]: binding for binding in bindings["records"]}
@@ -344,21 +355,21 @@ def _verify_final(conn, cfg, snapshot, manifests, build, prior_contract, *, deri
     restored, newer = set(historical["restored"]), set(historical["newer_current"])
     if present:
         if mfm_history._verified_source(cfg.historical_mfm_snapshot or mfm_history.DEFAULT_SNAPSHOT, bindings) is None:
-            raise ValueError("Historical MFM receipts unavailable")
+            raise MFMConvergenceError("Historical MFM receipts unavailable")
         if historical["status"] != "verified" or restored & newer or restored | newer != present:
-            raise ValueError("Historical MFM required restoration unavailable")
+            raise MFMConvergenceError("Historical MFM required restoration unavailable")
     elif restored or newer or historical["status"] != "not_applicable":
-        raise ValueError("Historical MFM report has no matching canonical rows")
+        raise MFMConvergenceError("Historical MFM report has no matching canonical rows")
     for uid in present:
         actual = mfm_history._identity(conn, reviewed[uid])
         if uid in newer:
             if uid not in matched:
-                raise ValueError("Historical MFM newer projection missing from current snapshot: " + uid)
+                raise MFMConvergenceError("Historical MFM newer projection missing from current snapshot: " + uid)
         else:
             expected = mfm_history._historical_payload(reviewed[uid])
             expected["mfm"]["checked_at"] = snapshot["fetched_at"]
             if actual != expected:
-                raise ValueError("Historical price/identity projection drift: " + uid)
+                raise MFMConvergenceError("Historical price/identity projection drift: " + uid)
     if prior_contract is not None:
         actual = _prior_contract(conn)
         if actual != prior_contract:
