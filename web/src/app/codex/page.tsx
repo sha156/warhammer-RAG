@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { latestRequest } from "@/lib/latest-request";
 
 import { Datasheet } from "@/components/chat/Datasheet";
@@ -46,24 +46,25 @@ const TAB_CONTEXT: Partial<Record<CodexTab, string>> = {
   points: "图鉴 · 官方点数",
 };
 
+function subscribeToHashChange(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
+
 /**
  * 图鉴页（Stage 4）：阵营 → 单位列表 → 兵牌（复用 Datasheet 组件）。
  * 数据只读自 L3 结构库（/codex/*），零 LLM。
  */
 export default function CodexPage() {
-  const [tab, setTab] = useState<CodexTab>("units");
+  const [selectedTab, setTab] = useState<CodexTab>("units");
+  const hash = useSyncExternalStore(subscribeToHashChange, () => window.location.hash, () => "");
+  const ruleTarget = /^#rule-(\d{2}-[a-z0-9-]+)-(\d{2}\.\d{2})$/.exec(hash);
+  const tab = ruleTarget ? "rules" : selectedTab;
   // 词条/分队页签首次打开才挂载（不看的人不该白拉一次索引），之后常驻：
   // 用 hidden 切换而非卸载，来回切页签不丢已选阵营/已展开的反查清单
   const [keywordsMounted, setKeywordsMounted] = useState(false);
   const [detachmentsMounted, setDetachmentsMounted] = useState(false);
   const [rulesMounted, setRulesMounted] = useState(false);
-  // 词条页「查看正文」的落点。nonce 是为了同一节连点两次也能重挂组件（key 变了才重挂），
-  // 否则第二次点击什么都不会发生——而用户看到的是"按钮坏了"
-  const [ruleTarget, setRuleTarget] = useState<{
-    slug: string;
-    section: string;
-    nonce: number;
-  } | null>(null);
   const [changelogMounted, setChangelogMounted] = useState(false);
   const [factions, setFactions] = useState<FactionRow[]>([]);
   const [factionId, setFactionId] = useState<string | null>(null);
@@ -143,6 +144,8 @@ export default function CodexPage() {
   };
 
   const selectTab = (t: CodexTab) => {
+    if (t === tab) return;
+    if (ruleTarget) window.location.assign("#");
     setTab(t);
     if (t === "keywords") setKeywordsMounted(true);
     if (t === "detachments") setDetachmentsMounted(true);
@@ -152,13 +155,6 @@ export default function CodexPage() {
 
   // 词条/分队详情取数失败时复用同一条后端提示；保持引用稳定，免得它日后进 effect 依赖里反复重拉
   const onBackendError = useCallback(() => setError(BACKEND_HINT), []);
-
-  // 武器词条 → 核心规则正文：切页签 + 记落点。落点靠 key 重挂 CoreRulesBrowser 生效
-  const openRule = useCallback((slug: string, section: string) => {
-    setRuleTarget((cur) => ({ slug, section, nonce: (cur?.nonce ?? 0) + 1 }));
-    setRulesMounted(true);
-    setTab("rules");
-  }, []);
 
   const toggleLang = () => {
     const next: CodexLang = lang === "zh" ? "en" : "zh";
@@ -341,7 +337,7 @@ export default function CodexPage() {
 
         {keywordsMounted ? (
           <div className={tab === "keywords" ? "" : "hidden"}>
-            <KeywordIndex onError={onBackendError} onOpenRule={openRule} />
+            <KeywordIndex onError={onBackendError} />
           </div>
         ) : null}
 
@@ -355,16 +351,16 @@ export default function CodexPage() {
 
         {/* 核心规则与规则变更都只吃 wiki 产物（/codex/rules、/codex/changelog），
             与阵营清单、传承开关都无关，故不传 factions */}
-        {rulesMounted ? (
+        {rulesMounted || ruleTarget ? (
           <div className={tab === "rules" ? "" : "hidden"}>
             {/* key 变 = 重挂：词条页跳过来时用 React 自己的"按 props 重置状态"手法，
                 组件内部就不必在 effect 里 setState（那条 lint 规则正好拦它）。
                 代价是重取一次目录，24 行的目录不值得为它加一层受控状态 */}
             <CoreRulesBrowser
-              key={ruleTarget ? `jump-${ruleTarget.nonce}` : "root"}
+              key={ruleTarget ? hash : "root"}
               onError={onBackendError}
-              initialSlug={ruleTarget?.slug ?? null}
-              initialSection={ruleTarget?.section ?? null}
+              initialSlug={ruleTarget?.[1] ?? null}
+              initialSection={ruleTarget?.[2] ?? null}
             />
           </div>
         ) : null}

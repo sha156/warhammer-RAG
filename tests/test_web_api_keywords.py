@@ -138,6 +138,20 @@ def test_rule_link_survives_legacy_payload_omission(client: TestClient, tmp_path
 
 
 @needs_payload
+def test_numbered_keyword_link_requires_its_exact_section(client: TestClient, tmp_path, monkeypatch):
+    p = tmp_path / "numbered-keywords.json"
+    payload = json.loads(_payload("blast"))
+    payload["items"][0].update(section="24.99", ruleSection="24.99", ruleSlug="24-core-abilities")
+    p.write_text(json.dumps(payload), encoding="utf-8")
+    monkeypatch.setattr(kw, "PAYLOAD_PATH", p)
+    summary, = client.get("/codex/keywords").json()["items"]
+    detail = client.get("/codex/keywords/blast").json()
+    for item in (summary, detail):
+        assert item["section"] == "24.99"
+        assert (item["ruleSection"], item["ruleSlug"]) == (None, None)
+
+
+@needs_payload
 def test_unit_specific_keyword_has_no_rule_link(client: TestClient) -> None:
     """单位特有词条诚实留空，不许拿 rulePage 或章节页凑一个链接出来。"""
     detail = client.get("/codex/keywords/ctan-power").json()

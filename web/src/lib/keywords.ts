@@ -6,8 +6,7 @@
  * 请求时后端不读 sqlite 也不碰 PDF（容器只挂 wiki/、db/、opt/、local_vector_store/ 只读卷，
  * data/ 压根没挂，任何"临时算一下"的实现上线即空）。
  *
- * 唯一的例外是 ruleSection / ruleSlug：它们指向核心规则正文，取决于当下 wiki 卷里
- * 有哪些章节页，故由后端请求期现查（写死进离线载荷会在卷没挂全时给出死链）。
+ * ruleSection / ruleSlug 记录生成时的正文落点，后端会按挂载的章节页复核。
  */
 
 const API_BASE =
@@ -24,7 +23,7 @@ export interface KeywordSummary {
   base: string;
   nameZh: string;
   group: KeywordGroup;
-  /** 速查表节号，如 "24.30"；速查表漏印时为 null——显示成「—」，不许补号 */
+  /** 官方节号，如 "24.30"；没有节号时为 null */
   section: string | null;
   /** 速查表译名，与 nameZh 不同时展示「另译」 */
   quickrefZh: string | null;
@@ -35,9 +34,7 @@ export interface KeywordSummary {
   /** 规则正文页路径（"core-rules/rapid-fire.md"），无页为 null */
   rulePage: string | null;
   /**
-   * 「规则正文在核心规则的哪一节」——与 section 不是一回事：section 是速查表印的号
-   * （可能漏印），这两个是后端照着 wiki/core-rules 现查到的、**确实翻得到正文**的落点。
-   * 成对出现或成对缺失（实测 33/46 有，缺的 13 条全是单位特有词条）。
+   * 正文实际可打开时返回的节号。与 ruleSlug 成对出现，旧载荷可按官方英文名补配落点。
    */
   ruleSection: string | null;
   /** 核心规则章节页 slug（"24-core-abilities"），配 ruleSection 定位到具体一节 */

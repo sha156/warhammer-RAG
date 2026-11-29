@@ -10,6 +10,11 @@ import {
   type KeywordSummary,
   type KeywordWeapon,
 } from "@/lib/keywords";
+import { coreRuleAnchor } from "@/lib/wiki";
+
+function ruleHref({ ruleSlug, ruleSection }: KeywordSummary): string | null {
+  return ruleSlug && ruleSection ? `#${coreRuleAnchor(ruleSlug, ruleSection)}` : null;
+}
 
 /** 三组分区的顺序与口径说明：只讲词条从哪来，规则正文留给后续的规则页 PR */
 const GROUPS: ReadonlyArray<{ id: KeywordGroup; title: string; note: string }> = [
@@ -86,12 +91,10 @@ function EngineTag({ engine }: { engine: string }) {
 interface DetailBodyProps {
   summary: KeywordSummary;
   detail: KeywordDetail | null;
-  /** 跳到核心规则页签的那一节；父页没给（比如日后单独嵌用）就只显示节号不给按钮 */
-  onOpenRule?: (ruleSlug: string, ruleSection: string) => void;
 }
 
 /** 展开区：反查清单（武器 —— 携带单位）+ 规则正文入口 */
-function DetailBody({ summary, detail, onOpenRule }: DetailBodyProps) {
+function DetailBody({ summary, detail }: DetailBodyProps) {
   if (!detail) {
     return (
       <p className="border-t border-panel-line bg-[#0a1214] px-3 py-2 font-mono text-[11.5px] text-sage">
@@ -100,9 +103,8 @@ function DetailBody({ summary, detail, onOpenRule }: DetailBodyProps) {
     );
   }
   const weapons: KeywordWeapon[] = detail.weapons;
-  // 先取成局部常量，TS 才认得住「两个都非 null」这个窄化（写在 JSX 里得用 ! 断言）
-  const ruleSection = detail.ruleSection;
-  const ruleSlug = detail.ruleSlug;
+  const href = ruleHref(detail);
+  const ruleSection = detail.section ?? detail.ruleSection;
   return (
     <div className="border-t border-panel-line bg-[#0a1214] px-3 py-2.5">
       <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 font-mono text-[11.5px] text-[#8fa19b]">
@@ -116,17 +118,13 @@ function DetailBody({ summary, detail, onOpenRule }: DetailBodyProps) {
           <b className="font-cond text-[13px] text-bone">{detail.currentUnits}</b>
           <span className="text-[#5c6f6a]">（全库 {detail.totalUnits}）</span>
         </span>
-        {/* 规则正文页已经有了（图鉴 · 核心规则页签），所以这里是真跳转而不是路径文本。
-            判据是后端现查到的 ruleSection/ruleSlug——它俩成对给，缺一个就没有落点，
-            此时照实说没有，绝不拿 rulePage 拼一个链接出来（那是 wiki md 路径，不是路由） */}
-        {ruleSection && ruleSlug && onOpenRule ? (
-          <button
-            type="button"
-            onClick={() => onOpenRule(ruleSlug, ruleSection)}
+        {href ? (
+          <a
+            href={href}
             className="border border-[#2b423d] px-2 py-[1px] text-[#a9bcb6] hover:border-tau hover:text-bone"
           >
-            核心规则 {detail.ruleSection} · 查看正文 →
-          </button>
+            核心规则 {ruleSection} · 查看正文 →
+          </a>
         ) : (
           <span className="text-[#5c6f6a]">
             {ruleSection
@@ -179,15 +177,13 @@ function DetailBody({ summary, detail, onOpenRule }: DetailBodyProps) {
 interface KeywordIndexProps {
   /** 后端错误横幅由 /codex 页统一渲染（BACKEND_HINT 文案只留一份，不在组件里复制） */
   onError: () => void;
-  /** 「查看正文」：切到核心规则页签并滚到那一节。页签切换归 /codex 页管，故往上抛 */
-  onOpenRule?: (ruleSlug: string, ruleSection: string) => void;
 }
 
 /**
  * 图鉴 · 武器词条页签：46 个词条按通用 / 过渡期 / 单位特有 分区，
  * 点行展开该词条的武器反查清单（详情单独取，索引不驮 364KB 的 weapons）。
  */
-export function KeywordIndex({ onError, onOpenRule }: KeywordIndexProps) {
+export function KeywordIndex({ onError }: KeywordIndexProps) {
   const [items, setItems] = useState<KeywordSummary[] | null>(null);
   const [query, setQuery] = useState("");
   const [openSlug, setOpenSlug] = useState<string | null>(null);
@@ -315,64 +311,72 @@ export function KeywordIndex({ onError, onOpenRule }: KeywordIndexProps) {
                 <ul>
                   {g.rows.map((k) => {
                     const open = openSlug === k.slug;
+                    const href = ruleHref(k);
+                    const section = k.section ?? k.ruleSection;
                     return (
                       <li key={k.slug} className="border-b border-[#1a2624] last:border-b-0">
-                        <button
-                          type="button"
-                          onClick={() => toggle(k.slug)}
-                          aria-expanded={open}
-                          className={`${COLS} w-full py-1.5 text-left hover:bg-[#14262a] ${
-                            open ? "bg-[#16303550]" : ""
-                          }`}
-                        >
-                          <span className="min-w-0 truncate text-[13.5px] text-bone">
-                            {k.nameZh}
-                            {k.quickrefZh && k.quickrefZh !== k.nameZh ? (
-                              <span
-                                className="ml-1.5 text-[11px] text-[#6f827c]"
-                                title={`速查表另译：${k.quickrefZh}`}
-                              >
-                                另译 {k.quickrefZh}
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className="min-w-0 truncate font-cond text-[12.5px] tracking-[1px] text-[#a9bcb6] uppercase">
-                            {k.base}
-                          </span>
-                          {/* 速查表漏印节号的词条为 null：显示破折号，不许凭空补号 */}
-                          <span className="font-mono text-[11.5px] text-[#8fa19b]">
-                            {k.section ?? "—"}
-                          </span>
-                          <span className="flex min-w-0 flex-wrap gap-1">
-                            {k.params.length === 0 ? (
-                              <span className="font-mono text-[11.5px] text-[#5c6f6a]">
-                                无参
-                              </span>
-                            ) : (
-                              sortParams(k.params).map((p) => (
+                        <div className={`${COLS} hover:bg-[#14262a] ${open ? "bg-[#16303550]" : ""}`}>
+                          <button
+                            type="button"
+                            onClick={() => toggle(k.slug)}
+                            aria-expanded={open}
+                            className="col-span-full col-start-1 row-start-1 grid grid-cols-subgrid items-center py-1.5 text-left"
+                          >
+                            <span className="min-w-0 truncate text-[13.5px] text-bone">
+                              {k.nameZh}
+                              {k.quickrefZh && k.quickrefZh !== k.nameZh ? (
                                 <span
-                                  key={p}
-                                  className="border border-[#2b423d] px-1 font-cond text-[11px] text-[#c7d2cd]"
+                                  className="ml-1.5 text-[11px] text-[#6f827c]"
+                                  title={`速查表另译：${k.quickrefZh}`}
                                 >
-                                  {p}
+                                  另译 {k.quickrefZh}
                                 </span>
-                              ))
-                            )}
-                          </span>
-                          <span className="font-mono text-[11.5px] text-[#8fa19b]">
-                            <b className="font-cond text-[13.5px] text-bone">
-                              {k.currentWeapons}
-                            </b>
-                            <span className="text-[#5c6f6a]"> / {k.totalWeapons}</span>
-                          </span>
-                          <EngineTag engine={k.engine} />
-                        </button>
+                              ) : null}
+                            </span>
+                            <span className="min-w-0 truncate font-cond text-[12.5px] tracking-[1px] text-[#a9bcb6] uppercase">
+                              {k.base}
+                            </span>
+                            <span className="font-mono text-[11.5px] text-[#8fa19b]">
+                              {href ? null : section ?? "—"}
+                            </span>
+                            <span className="flex min-w-0 flex-wrap gap-1">
+                              {k.params.length === 0 ? (
+                                <span className="font-mono text-[11.5px] text-[#5c6f6a]">
+                                  无参
+                                </span>
+                              ) : (
+                                sortParams(k.params).map((p) => (
+                                  <span
+                                    key={p}
+                                    className="border border-[#2b423d] px-1 font-cond text-[11px] text-[#c7d2cd]"
+                                  >
+                                    {p}
+                                  </span>
+                                ))
+                              )}
+                            </span>
+                            <span className="font-mono text-[11.5px] text-[#8fa19b]">
+                              <b className="font-cond text-[13.5px] text-bone">
+                                {k.currentWeapons}
+                              </b>
+                              <span className="text-[#5c6f6a]"> / {k.totalWeapons}</span>
+                            </span>
+                            <EngineTag engine={k.engine} />
+                          </button>
+                          {href ? (
+                            <a
+                              href={href}
+                              className="z-10 col-start-3 row-start-1 justify-self-start font-mono text-[11.5px] text-tau underline hover:text-bone"
+                            >
+                              {section}
+                            </a>
+                          ) : null}
+                        </div>
 
                         {open ? (
                           <DetailBody
                             summary={k}
                             detail={details[k.slug] ?? null}
-                            onOpenRule={onOpenRule}
                           />
                         ) : null}
                       </li>

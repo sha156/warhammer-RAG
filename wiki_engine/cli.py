@@ -212,6 +212,8 @@ def main() -> None:
                   rep["keywords"], rep["groups"].get("universal", 0),
                   rep["groups"].get("transitional", 0), rep["groups"].get("unit-specific", 0),
                   rep["current_weapon_names"], rep["path"]))
+        print("核心规则节号：{} 条已链接，{} 条未找到章节".format(
+            rep["section_links"], rep["missing_section_links"]))
 
     elif args.cmd == "lint":
         refined = Path(args.refined) if Path(args.refined).is_dir() else None

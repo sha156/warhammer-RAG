@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Blocks } from "@/components/codex/Blocks";
 import {
+  coreRuleAnchor,
   fetchRuleChapter,
   fetchRuleChapters,
   WikiApiError,
@@ -39,7 +40,7 @@ function apiHint(e: unknown, what: string): string {
  * 而序号会随生成器重跑漂移。
  */
 function anchorId(slug: string, section: { number: string | null }, i: number): string {
-  return `rule-${slug}-${section.number ?? i}`;
+  return coreRuleAnchor(slug, section.number ?? i);
 }
 
 interface CoreRulesBrowserProps {

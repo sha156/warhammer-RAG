@@ -358,18 +358,13 @@ class KeywordSummary(_CamelModel):
     base: str                       # 英文基础词条（大写，已剥掉档位参数）
     name_zh: str = Field(alias="nameZh")
     group: KeywordGroup
-    # 速查表确有条目漏印节号（实测「连击 SUSTAINED HITS」），此时为 null——
-    # 不按顺序推断补全：推出来的号码看着像真的，其实是我们编的
+    # 官方核心规则节号。没有节号时为 null。
     section: Optional[str] = None
     quickref_zh: Optional[str] = Field(default=None, alias="quickrefZh")
     params: List[str] = []          # 档位变体（"2" / "4+" / "D6+3"），无参为 []
     engine: str                     # 数值建模 / 仅标注 / 未纳入（诚实披露，不吹）
     rule_page: Optional[str] = Field(default=None, alias="rulePage")
-    # 核心规则正文的落点，请求期由 `keyword_refs.rule_link` 算（**不进离线载荷**：
-    # 载荷是 wiki 生成物，而这两个值取决于当下磁盘上有哪些核心规则章节页）。
-    # 与上面的 `section` 的区别：`section` 是速查表印的号（可能漏印、也可能指向
-    # 一节我们并没有正文的规则），这两个是**确实能翻到正文**的那一节。
-    # 同样成对出现或成对缺失——只有节号没有章节页的话链接无处可去。
+    # 正文落点成对出现，生成时记录，由 `keyword_refs.rule_link` 按当前章节页复核。
     rule_section: Optional[str] = Field(default=None, alias="ruleSection")
     rule_slug: Optional[str] = Field(default=None, alias="ruleSlug")
     current_weapons: int = Field(alias="currentWeapons")

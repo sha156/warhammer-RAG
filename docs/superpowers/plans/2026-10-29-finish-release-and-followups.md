@@ -931,6 +931,8 @@ Tasks:
   the remaining source gaps upstream (`scripts/fetch_blacklibrary_details.py`).
 - Fix benchmark #41 (Ork Boyz, partial).
 - In the keyword index, link "规则页 NN.NN" to the core-rules section pages.
+  Implemented on `feat/f6-keyword-rule-links`. The generated Markdown and Codex link all
+  37 numbered entries to verified sections. The 13 unit-specific entries have no section number.
 - Review finding 8: move roster and price arithmetic tests to synthetic fixtures. Keep
   a few real-data canaries that compare against the official ledger rather than
   literal prices.
@@ -1034,6 +1036,8 @@ Tasks:
 - 2026-11-28 — Status table brought up to date: F1, F9, F10, F11, F15 and F16 marked done with their merge commits; F2.1–F2.5 merged (#80, #83) and the weekly task re-enabled for F2.6 — the rows still showed pre-merge states — Claude (Opus 5.5).
 
 - 2026-11-28 — F7.1–F7.2 done: Docker Desktop `AutoStart` set true (was false), runbook added for the hung-backend and stale-socket failures; F7.3 stays open — engine was found hung (`ipc/time` timeouts since 17:13Z) and recovered by a Desktop restart, which is not a reboot — Claude (Opus 5.5).
+
+- 2026-11-28 — F6 keyword section links added to the generated index and Codex — all 37 numbered entries resolve to published rule sections — Codex worker.
 
 ## Review log
 

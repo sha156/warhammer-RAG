@@ -131,6 +131,11 @@ export function fetchDetachmentDetail(
 
 /* ── 核心规则全文（GET /codex/rules[/{slug}]）───────────────────────── */
 
+/** DOM anchor shared by the Codex rule headings and inbound links. */
+export function coreRuleAnchor(slug: string, section: string | number): string {
+  return `rule-${slug}-${section}`;
+}
+
 export interface CoreRuleChapterSummary {
   slug: string;
   /** 官方章号，两位前导零（"01".."24"）——它同时是排序键，别 parseInt 再拼回去 */
