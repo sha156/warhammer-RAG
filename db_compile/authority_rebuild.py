@@ -25,6 +25,11 @@ _BOOTSTRAP_SHA256 = "29b0838504b1e5e1486646f6dcb4466c46d2c68513bcd06e963e4ed174a
 class MFMConvergenceError(ValueError):
     """An official price, marker, capture or ledger verification failed."""
 
+    def __init__(self, message: str, *, build=None, restoration=None):
+        super().__init__(message)
+        self.build = build
+        self.restoration = restoration
+
 
 @dataclasses.dataclass
 class RebuildResult:
@@ -355,7 +360,9 @@ def _verify_final(conn, cfg, snapshot, manifests, build, prior_contract, *, deri
     restored, newer = set(historical["restored"]), set(historical["newer_current"])
     if present:
         if mfm_history._verified_source(cfg.historical_mfm_snapshot or mfm_history.DEFAULT_SNAPSHOT, bindings) is None:
-            raise MFMConvergenceError("Historical MFM receipts unavailable")
+            suffix = (": historical snapshot not present at pin time"
+                      if cfg.historical_mfm_snapshot is None else "")
+            raise MFMConvergenceError("Historical MFM receipts unavailable" + suffix)
         if historical["status"] != "verified" or restored & newer or restored | newer != present:
             raise MFMConvergenceError("Historical MFM required restoration unavailable")
     elif restored or newer or historical["status"] != "not_applicable":
@@ -464,6 +471,10 @@ def rebuild_with_authorities(cfg, *, plan, retained_bundle=None) -> RebuildResul
                 source_coverage._check_identity(conn, record)
             _verify_final(conn, private, snapshot, effective, build, prior_contract, derived=derived)
             conn.commit()
+        except MFMConvergenceError as error:
+            error.build = build
+            error.restoration = restoration
+            raise
         finally:
             rm._close(conn)
         rm._quiescent(candidate)

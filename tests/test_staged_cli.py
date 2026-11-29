@@ -77,6 +77,52 @@ def test_invalid_stage_options_cannot_fall_through_to_live(inputs, args):
     assert inventory(root) == before
 
 
+@pytest.mark.parametrize("flag", ["--source-reconcile-bootstrap-manifest", "--historical-mfm-snapshot"])
+def test_direct_update_rejects_private_authority_inputs(inputs, tmp_path, flag):
+    root, *_ = inputs
+    path = tmp_path / "authority-input"
+    path.write_text("{}", encoding="utf-8")
+    before = inventory(root)
+    args = arguments(inputs, root / "unused", offline=False)[4:]
+    result = cli(root, ["--offline", *args, flag, str(path)])
+    assert result.returncode == 2
+    assert "Stage paths require --stage-only" in result.stderr
+    assert inventory(root) == before
+
+
+@pytest.mark.parametrize("mismatch", [False, True])
+def test_cli_retained_bundle_rebind_and_prior_guard(inputs, tmp_path, mismatch):
+    import hashlib
+    import shutil
+
+    from db_compile import retained_metadata as rm
+    from tests.test_authority_rebuild import prior_plan
+
+    root, cfg, _, _ = inputs
+    original = tmp_path / "other-checkout.sqlite"
+    shutil.copy2(cfg.db, original)
+    bundle = rm.freeze_retained_metadata(prior_plan(original))
+    original.unlink()
+    if mismatch:
+        bundle["plan"]["prior_sha256"] = "a" * 64
+    bundle_path = tmp_path / "retained-bundle.json"
+    bundle_path.write_bytes(rm.bundle_bytes(bundle))
+    stage = root / "db_sources/staged-update-owned/bundle"
+    before = inventory(root)
+    result = cli(root, ["--stage-only", *arguments(inputs, stage), "--retained-bundle", str(bundle_path)])
+    assert result.returncode == int(mismatch), result.stdout + result.stderr
+    pipeline = json.loads((stage / "pipeline-result.json").read_bytes())
+    assert pipeline["promotable"] is not mismatch
+    if mismatch:
+        assert "Retained authority bundle" in pipeline["failure_reason"]
+        assert (stage / "trial/db/wh40k.sqlite").read_bytes() == cfg.db.read_bytes()
+    else:
+        bundle["plan"]["prior_path"] = str(stage / "baseline/db/wh40k.sqlite")
+        assert pipeline["retained_bundle_sha256"] == hashlib.sha256(rm.bundle_bytes(bundle)).hexdigest()
+    assert_outside_stage_unchanged(root, stage, before)
+    verify_outputs(stage)
+
+
 def test_direct_cli_still_dispatches_existing_update_offline(inputs):
     root, cfg, _, _ = inputs
     before = cfg.db.read_bytes()

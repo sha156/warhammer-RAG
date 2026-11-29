@@ -253,6 +253,16 @@ def _verify_retained(stage: Path, selected: list[SnapshotInput]) -> None:
         raise ValueError("Retained baseline membership drift")
 
 
+def _demote_pipeline_result(stage: Path, reason: str) -> None:
+    path = stage / "pipeline-result.json"
+    if not path.exists():
+        return
+    result = json.loads(path.read_text(encoding="utf-8"))
+    result.update(ok=False, promotable=False, failure_reason=reason,
+                  publication=False, pending_review=True)
+    _write_json(path, result)
+
+
 def _database_rows(path: Path) -> dict:
     """Read every actual table/column/row, including tables without a PK."""
     result = {}
@@ -408,7 +418,14 @@ def _authority_worker(stage: Path) -> None:
             "retained_bundle_sha256": rebuild.bundle_sha256})
     except BaseException as error:
         if isinstance(error, authority_rebuild.MFMConvergenceError):
-            failure_reason = "MFM convergence checks failed; the staged database cannot be promoted"
+            if error.build is not None:
+                results.append(asdict(update.build_stage_result(cfg, error.build)))
+            if error.restoration is not None:
+                results.extend(asdict(r) for r in error.restoration.stages)
+                aborted_at = error.restoration.aborted_at
+            _write_json(stage / "pipeline-progress.json", {
+                "stages": results, "aborted_at": aborted_at})
+            failure_reason = str(error)
         _write_json(stage / "pipeline-result.json", {
             "ok": False, "stages": results, "aborted_at": aborted_at, "error_type": type(error).__name__,
             "failure_reason": failure_reason, "promotable": False,
@@ -620,10 +637,16 @@ def run_staged_update(
             path_fields[name] = destination
             selected.append(SnapshotInput(destination, path))
     history_root = "authority-inputs/historical-mfm"
-    history = cfg.historical_mfm_snapshot or project_root / DEFAULT_SNAPSHOT
-    if cfg.historical_mfm_snapshot is not None or history.exists() or history.is_symlink():
+    history = cfg.historical_mfm_snapshot
+    if history is None:
+        candidate = project_root / DEFAULT_SNAPSHOT
+        history = candidate if candidate.exists() or candidate.is_symlink() else None
+    history_evidence = ({"path": history_root, "status": "pinned"}
+                       if history is not None else
+                       {"path": None, "status": "historical snapshot not present at pin time"})
+    if history is not None:
         selected.append(SnapshotInput(history_root, history))
-    path_fields["historical_mfm_snapshot"] = history_root
+        path_fields["historical_mfm_snapshot"] = history_root
     bundle_destination = None
     if retained_bundle is not None:
         bundle_destination = "authority-inputs/retained-bundle.json"
@@ -654,6 +677,7 @@ def run_staged_update(
     stage = pin_inputs(selected, project_root=project_root, stage_dir=stage_dir,
                        protected_paths=protected_paths, pending_pipeline=True)
     status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
+    status["historical_snapshot"] = history_evidence
     # An OS kill cannot execute a Python finally block. Keep every transient
     # whole-pipeline status failed/incomplete until final evidence is bound;
     # phase provides progress without certifying a killed caller as success.
@@ -682,7 +706,7 @@ def run_staged_update(
         config.update(bsdata="db_sources/bsdata", offline=True, fetch_mfm=False, check_downloads=False)
         _write_json(stage / "trial-config.json", {
             "config": config, "path_fields": list(path_fields) + ["bsdata"],
-            "retained_bundle": bundle_destination})
+            "retained_bundle": bundle_destination, "historical_snapshot": history_evidence})
         if not cfg.offline:
             status.update(phase="capturing_private_sources", pipeline_run=False)
             _write_json(stage / "run-status.json", status)
@@ -715,12 +739,22 @@ def run_staged_update(
             if trace["denied_paths"]:
                 reason = "Copied offline authority pipeline reported denied paths in access-trace.json"
                 status["failure_reason"] = reason
+                _demote_pipeline_result(stage, reason)
                 raise RuntimeError(reason)
         if status["worker_exit_code"] != 0:
             path = stage / "pipeline-result.json"
             if path.exists():
                 failure = json.loads(path.read_text(encoding="utf-8"))
-                status["failure_reason"] = failure["failure_reason"]
+                if not failure.get("ok"):
+                    status["failure_reason"] = failure.get(
+                        "failure_reason", "Copied offline authority pipeline failed")
+                else:
+                    reason = ("Copied offline authority worker exited after a successful report; "
+                              "publication is blocked")
+                    status["failure_reason"] = reason
+                    _demote_pipeline_result(stage, reason)
+            else:
+                status["failure_reason"] = "Copied offline authority pipeline failed"
             raise RuntimeError("Copied offline authority pipeline failed; inspect retained stage evidence")
         result = json.loads((stage / "pipeline-result.json").read_text(encoding="utf-8"))
         status["warnings"] = [{"stage": row["name"], "warning": row["warning"]}

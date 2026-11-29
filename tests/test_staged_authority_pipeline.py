@@ -278,10 +278,26 @@ def test_mfm_failure_blocks_cli_publication(inputs, monkeypatch, failure):
     pipeline = json.loads((stage / "pipeline-result.json").read_bytes())
     assert not status["promotable"] and not pipeline["promotable"]
     assert status["failure_reason"] == pipeline["failure_reason"]
-    assert ("mfm_apply" if failure == "rollback" else "MFM convergence") in status["failure_reason"]
+    assert ("mfm_apply" if failure == "rollback" else "marker/capture drift") in status["failure_reason"]
     assert not (stage / "database-diff.json").exists()
+    mfm_rows = [row for row in pipeline["stages"] if row["name"] in {"mfm_apply", "stage_mfm_apply"}]
+    assert len(mfm_rows) == 1
+    assert mfm_rows[0]["ok"] is (failure == "post_apply_drift")
+    progress = json.loads((stage / "pipeline-progress.json").read_bytes())
+    assert progress["stages"] == pipeline["stages"]
     assert (stage / "trial/db/wh40k.sqlite").read_bytes() == cfg.db.read_bytes()
     assert_outside_stage_unchanged(root, stage, before)
+    verify_outputs(stage)
+
+
+def test_absent_historical_snapshot_is_explicitly_recorded(inputs):
+    stage = run(inputs, "absent-history")
+    spec = json.loads((stage / "trial-config.json").read_bytes())
+    assert spec["config"]["historical_mfm_snapshot"] is None
+    assert spec["historical_snapshot"] == {
+        "path": None, "status": "historical snapshot not present at pin time"}
+    status = json.loads((stage / "run-status.json").read_bytes())
+    assert status["historical_snapshot"] == spec["historical_snapshot"]
     verify_outputs(stage)
 
 
@@ -316,25 +332,32 @@ def test_worker_denies_real_default_leaks_and_baseline_mutation(inputs, monkeypa
     verify_outputs(stage)
 
 
-def test_denied_access_trace_fails_parent_trial(inputs, monkeypatch):
+@pytest.mark.parametrize("exit_code", [0, 1])
+def test_denied_access_trace_fails_parent_trial(inputs, monkeypatch, exit_code):
     import db_compile.staged_update as module
 
     root, cfg, raw, catalogue = inputs
     stage = root / "db_sources/staged-update-owned/denied-trace"
     before = inventory(root)
+    injected = ("    denied.add(str(stage.parent / 'outside-denied'))\n"
+                if exit_code == 0 else "")
     worker = module._AUTHORITY_WORKER.replace(
         "    _authority_worker(stage)\n    code = 0",
-        "    _authority_worker(stage)\n    denied.add(str(stage.parent / 'outside-denied'))\n    code = 0",
+        f"    _authority_worker(stage)\n{injected}    code = {exit_code}",
     )
     monkeypatch.setattr(module, "_AUTHORITY_WORKER", worker)
-    with pytest.raises(RuntimeError, match="denied paths"):
+    reason = "denied paths" if exit_code == 0 else "worker exited after a successful report"
+    with pytest.raises(RuntimeError, match="Copied offline authority"):
         run_staged_update(cfg, project_root=root, stage_dir=stage,
                           mfm_raw=raw, downloads_catalogue=catalogue)
     assert_outside_stage_unchanged(root, stage, before)
     status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
     assert status["status"] == "failed_incomplete"
-    assert status["worker_exit_code"] == 0
-    assert "denied paths in access-trace.json" in status["failure_reason"]
+    assert status["worker_exit_code"] == exit_code
+    assert reason in status["failure_reason"]
+    pipeline = json.loads((stage / "pipeline-result.json").read_bytes())
+    assert not pipeline["ok"] and not pipeline["promotable"]
+    assert pipeline["failure_reason"] == status["failure_reason"]
     verify_outputs(stage)
 
 

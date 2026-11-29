@@ -614,7 +614,9 @@ def main() -> None:
         from db_compile.update import UpdateConfig, run_update
 
         if not args.stage_only and any((args.project_root, args.stage_dir, args.mfm_raw,
-                                       args.downloads_catalogue, args.retained_bundle)):
+                                       args.downloads_catalogue, args.retained_bundle,
+                                       args.source_reconcile_bootstrap_manifest,
+                                       args.historical_mfm_snapshot)):
             ap.error("Stage paths require --stage-only")
         if args.stage_only:
             if args.no_fetch_mfm or args.no_check_downloads:
