@@ -1044,6 +1044,8 @@ Tasks:
   35 exact priors match the release copy and replay/rollback preserve its bytes —
   Codex worker.
 
+- 2026-11-28 — added a literal official-anchor test for the F5.1 delta (Light of the Emperor 2CP; Plague Marines Bolt Pistol S5 AP-1; Blightlord Close Combat Weapon S5, read from the hash-pinned Sept 30 v1.3 packs) — review Medium: the existing tests only checked the fixture against itself — Claude (Opus 5.5).
+
 ## Review log
 
 The adversarial review was done inline, without a sub-agent, against completeness,
