@@ -693,3 +693,129 @@ DB retains SHA-256 `f6f901656e4fe70b2b94f965a1ea0e2ad79e8dfad5bd9867971533ffaae4
   model keys and the Sentinel chronology are historical c7 failures. Main already
   has the separately reviewed engine support and the compile check uses the
   explicit Sentinel anchor.
+
+## November 28 — Thousand Sons and Imperial Agents reconciliation
+
+**Preparation complete for this pair. Not promoted.** The numeric section above
+stopped with 56 text, keyword and FAQ records open. Those decisions are now
+complete. The decision files from `gnhf/objective-finish-onl-ce6398` are kept
+read-only in
+`db_sources/official-field-audit-owned/completion-20261001/batch-04-ts-ia-complete/final-04/`:
+`finite-pair-decision-coverage.json`, `remaining-16-decision-ledger.json`,
+`pair-delta-from-255.json` and `cumulative-provisional-revision.json`.
+That branch's worktree was not modified. The coverage file still records
+`independent_final_semantic_approval: false`, so the final promotion review
+remains open.
+
+| Overlay | Source records | Changed decisions | Guarded rows / cells | Pinned official source (Sept 30 frozen set) |
+| --- | ---: | ---: | ---: | --- |
+| Thousand Sons | 40 | 5 text/profile + 2 numeric groups | 37 / 43 | English Faction Pack v1.3, SHA-256 `5fdaea58…049a` |
+| Imperial Agents | 20 | 2 text/keyword/profile + 2 numeric groups | 6 / 8 | English Faction Pack v1.2, SHA-256 `baa95417…6192` |
+| **Pair** | **60** (56 decisions + 4 numeric groups) | **7 + 4** | **43 / 51** | `release-check-20260930/official/english-pdfs/` |
+
+The pinned PDFs are the copies under
+`db_sources/release-check-20260930/official/english-pdfs/`. The files with the
+same names under `data/` are the September 13 releases. Do not use them to check
+this ledger.
+
+**Changed and guarded.**
+
+- **Numeric slice (35 rows).**
+  - Thousand Sons: 22 weapon profiles get S5: six Inferno bolt pistols, the
+    Inferno boltgun, eight Inferno combi-bolters, six Inferno combi-weapons and
+    the Rubric Marines close combat weapon. The six pistols also get AP -2.
+  - Thousand Sons: 10 model Toughness values.
+  - Imperial Agents: two Storm bolters get S5 AP -1, and Grey Knights
+    Terminators get T6.
+- **Imperial Agents.**
+  - Corvus Blackstar: M becomes 14", and the AIRCRAFT keyword is removed, with
+    no other keyword changes (p10).
+  - Ensnaring Trap `000009758007`: the no-Charge-bonus clause is removed (p3).
+- **Thousand Sons.**
+  - Umbralefic Crystal `000010193004`: the description is replaced (p9).
+  - Infernal Fusillade `000010206004`: costs 1CP (p9).
+  - Unwavering Phalanx `000010206007`: the effect body changes (p9).
+  - Twisted Mirage `000010202007`: 9" becomes 8" (p10).
+  - Kairos's Infernal Gateway `000004123_w2`: A becomes D3+6 (p10). This was
+    decided against the full profiles, and it is the only cell guarded on top of
+    a unit with an earlier revision (2026-09-14).
+
+**Decided without a patch.**
+
+- **Unchanged or scoped (31 records).** The source agrees with the stored fields,
+  within the scope recorded for each record.
+- **Clarification only, no new field.** TS FAQ 01, 02 and 04–07, and one IA FAQ.
+- **Source only, no carrier.**
+  - `ia-amendment-12/14/18`: the structured leader roster or core ability carrier
+    is missing.
+  - `ts-amendment-19`: Rhino Firing Deck.
+  - `ts-faq-03`: the leader carrier is missing.
+- **Unresolved titles.** The candidate bodies agree, but these titles are not
+  confirmed: `ia-amendment-16` (Dead Shot), `ts-amendment-21` (Aetherstride) and
+  `ts-amendment-25/27/32`.
+- **Unresolved body scope.** `ts-amendment-13`: Bray Lord's full body is not
+  confirmed.
+
+**Fixture and source metadata.** The sealed delta is the
+[preparation test fixture](../../../tests/data/ts_agents_field_delta.json), stored
+with LF line endings, SHA-256
+`b2ef769ff185469a61d0e1b501d5fe251eebacd7036a5e7922875b82ed87014a`. It has 43
+patches, 51 cells and 18 translation-revision targets, all at `source_date`
+2026-09-30.
+
+Eight rows that came from the remaining-decision ledger had no `title` or `kind`
+in their source record. These were copied from rows that cite the same PDF
+SHA-256. No values, pages or guards changed. With and without this fix, the
+positive rehearsal database produces the same bytes.
+
+`tests/test_ts_agents_field_preparation.py` tests:
+
+- compilation separate from the active manifest
+- exact apply and byte-identical replay
+- rollback of a wrong late `000004123_w2` prior
+- five literal official anchors read from the pinned PDFs
+- the Corvus keyword set
+- the Unwavering Phalanx fingerprint gate
+
+**Rehearsal on a copy of the release DB.** The release copy was `f6f90165`.
+
+| Check | Result |
+| --- | --- |
+| Compilation | 390 active chains, 433 combined |
+| First apply | 43 applied, 390 already, 0 inserted |
+| Replay | 0 applied, 433 already, file bytes identical |
+| Positive copy | SHA-256 `fb31b56229251729bbaaeebb62b2e79f23cc80c8405d380fffd5d5063d57e7fe` |
+| Translation revisions | All 18 units at `2026-09-30` |
+| Late prior | A wrong final prior on `000004123_w2` raised `Official patch prior-value mismatch: weapons/{'id': '000004123_w2'}` and rolled back byte-for-byte |
+
+All 43 `from` guards matched the release copy exactly. The live release DB still
+has SHA-256 `f6f901656e4fe70b2b94f965a1ea0e2ad79e8dfad5bd9867971533ffaae4ffe1`.
+The receipt is in `D:/Project/f-scratch/f5ts/rehearsal-receipt.json`.
+
+Verification on the branch worktree: full native `tests/` run, 5,521 passed / 0 failed /
+0 errors / 482 skipped (junit `db_sources/release-check-20260930/host/finish/F5/ts-agents/full.xml`).
+All 482 skips report absent local assets (`db/wh40k.sqlite`, retained PDFs under `data/`,
+generated wiki sections), because the worktree holds no gitignored assets. They are not a
+zero-skip acceptance. All 11 F5.1/F5.2 preparation tests pass. `wiki_engine lint`: 0 errors /
+1 warning / 711 info.
+
+### Open for later F5 stages (Thousand Sons / Imperial Agents)
+
+- **DSL.** Unwavering Phalanx `000010206007` is encoded with effects. Its
+  provenance matches the old body and not the new one (new fingerprint
+  `546c4717…7da3`), so it must be re-encoded before promotion. Four other
+  changed entries have `not_modeled` payloads whose provenance matches neither
+  body: `000009758007`, `000010206004`, `000010202007` and `000010193004`.
+- **Chinese projection.** The Chinese findings from the numeric section still
+  apply. The changed weapon rows without a Chinese fingerprint match stay in
+  English. The new text bodies have no reviewed Chinese counterpart.
+- **Canonical storage.** The source-only records and the unresolved titles and
+  bodies listed above need a stored carrier or a confirmed title before they can
+  change any field.
+- **Integration.** All four preparation pairs are now prepared. Next:
+  1. Combine the full ledger.
+  2. Re-verify it against the current official sources using F3's triage.
+  3. Run the guarded full promotion rehearsal.
+
+  The four c7 holds stay with their own factions: the three blank CSM model keys
+  and the Sentinel `000000759` chronology.
