@@ -460,6 +460,21 @@ def stage_zh_details(cfg: UpdateConfig) -> StageResult:
 
 
 @_writes_db
+def stage_retired_aliases(cfg: UpdateConfig) -> StageResult:
+    """Restore reviewed identity aliases after source retirement and clean names."""
+    from db_compile.retired_aliases import apply_retired_identity_projection
+
+    rep = apply_retired_identity_projection(cfg.db)
+    return StageResult(
+        "retired_aliases", True,
+        f"恢复退役来源的单位别名 {rep['inserted']}（清理旧投影 {rep['deleted']}，"
+        f"显示名清理 {rep['name_changes'] + rep['detail_name_changes']}）",
+        detail=rep,
+        warning=("未确认目标单位：" + "、".join(rep["unmatched"]) if rep["unmatched"] else None),
+    )
+
+
+@_writes_db
 def stage_zh_weapons(cfg: UpdateConfig) -> StageResult:
     """中文武器名投影：黑图中文兵牌 × 库内英文武器，按数值指纹离线配对落 weapons.name_zh。
 
@@ -584,6 +599,7 @@ _PIPELINE = [
     ("补黑图书馆中英别名", stage_aliases_blackforum, False),
     ("补社区俗名层", stage_aliases_community, False),
     ("灌黑图书馆中文 datasheet 层", stage_zh_details, False),
+    ("恢复退休身份别名", stage_retired_aliases, False),
     ("配中文武器名（数值指纹）", stage_zh_weapons, False),
     ("交叉校验 BSData ↔ 库", stage_crosscheck, False),
     ("校验分数收敛", stage_mfm_check, False),

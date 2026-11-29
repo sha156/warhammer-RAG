@@ -21,7 +21,7 @@ ASSETS = Path(os.environ.get("WH40K_ASSETS", ROOT))
 DB = ASSETS / "db/wh40k.sqlite"
 MFM_CACHE = ASSETS / "db_sources/mfm/mfm_points.json"
 
-# Frozen-baseline values (DB f6f90165..., MFM capture 2026-10-03). The cache
+# Frozen-baseline values (DB f298bb6a..., MFM capture 2026-10-03). The cache
 # comparisons only prove that the DB and the cache agree with each other; these
 # literals catch both drifting together. A deliberate data refresh re-pins them.
 TITAN_POINTS = {"战犬泰坦": 1100, "掠夺者泰坦": 2200, "天罚战争使者泰坦": 2600, "战将泰坦": 3500}

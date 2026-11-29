@@ -1,6 +1,6 @@
 ---
 id: '000000631'
-name_zh: 幻影泰坦（疑似删除）
+name_zh: 幻影泰坦
 name_en: Phantom Titan
 faction: 艾达灵族
 type: unit

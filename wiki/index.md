@@ -4695,7 +4695,7 @@
 | unit | [天行者术士](factions/艾达灵族/units/warlock-skyrunners.md) |  | 2026-10-03 |
 | unit | [巴哈罗斯](factions/艾达灵族/units/baharroth.md) |  | 2026-10-03 |
 | unit | [帷幕奔行者](factions/艾达灵族/units/shroud-runners.md) |  | 2026-10-03 |
-| unit | [幻影泰坦（疑似删除）](factions/艾达灵族/units/phantom-titan.md) |  | 2026-10-03 |
+| unit | [幻影泰坦](factions/艾达灵族/units/phantom-titan.md) |  | 2026-10-03 |
 | unit | [幽冥之刃](factions/艾达灵族/units/wraithblades.md) |  | 2026-10-03 |
 | unit | [幽冥护卫](factions/艾达灵族/units/wraithguard.md) |  | 2026-10-03 |
 | unit | [幽冥领主](factions/艾达灵族/units/wraithlord.md) |  | 2026-10-03 |

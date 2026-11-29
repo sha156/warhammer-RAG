@@ -67,7 +67,7 @@
 - [[factions/艾达灵族/units/warlock-skyrunners|天行者术士]]
 - [[factions/艾达灵族/units/baharroth|巴哈罗斯]]
 - [[factions/艾达灵族/units/shroud-runners|帷幕奔行者]]
-- [[factions/艾达灵族/units/phantom-titan|幻影泰坦（疑似删除）]]
+- [[factions/艾达灵族/units/phantom-titan|幻影泰坦]]
 - [[factions/艾达灵族/units/wraithblades|幽冥之刃]]
 - [[factions/艾达灵族/units/wraithguard|幽冥护卫]]
 - [[factions/艾达灵族/units/wraithlord|幽冥领主]]

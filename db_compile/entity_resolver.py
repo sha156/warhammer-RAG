@@ -146,6 +146,7 @@ class EntityResolver:
                  db_path: Optional[Path] = None):
         self.db_path = Path(db_path) if db_path is not None else None
         self._zh_to_id: Dict[str, str] = {}
+        self._retired_alias_targets: Dict[str, List[str]] = {}
         self._id_to_en: Dict[str, str] = {}
         self._en_to_id: Dict[str, str] = {}
         # 同名跨阵营碰撞消歧（评审 #25：4 个阵营各有 Helbrute，setdefault 静默取先入者，
@@ -190,12 +191,15 @@ class EntityResolver:
                 if conn.execute("SELECT 1 FROM sqlite_master WHERE name='factions'").fetchone():
                     for fid, full_name in conn.execute("SELECT id,name FROM factions"):
                         self._faction_names.setdefault(fid, {fid.casefold()}).add(full_name.casefold())
-            # 中文别名层：aliases 表的「中文名 → canonical_id」（data_refined 等来源）。
-            # terms.json 的 zh 优先（先入 _zh_to_id 的不被覆盖）。
-            from db_compile.aliases import load_zh_aliases
+            # Preserve existing term and alias precedence outside the reviewed
+            # restoration, which carries its own exact candidate sets.
+            from db_compile.aliases import load_retired_aliases, load_zh_aliases
 
             for alias, cid in load_zh_aliases(db_path).items():
                 self._zh_to_id.setdefault(alias, cid)
+            self._retired_alias_targets = {
+                _sep_normalized(alias): cids for alias, cids in load_retired_aliases(db_path).items()
+            }
 
         # 归一索引在两条中文来源（terms.json 的 zh + aliases 表）都灌完之后统一建，
         # 保证它与 `_zh_to_id` 的最终内容一致；键冲突（不同实体归一后同名）记 None。
@@ -252,6 +256,16 @@ class EntityResolver:
         en, _, faction = self._unit_meta.get(cid, (None, None, None))
         return "{} ({})".format(self._id_to_en.get(cid) or en or cid,
                                 self._id_to_faction.get(cid) or faction or "?")
+
+    def resolve_retired_alias(self, name: str) -> Optional[ResolveResult]:
+        """Resolve a reviewed spelling using the identities stored by F12."""
+        ids = self._retired_alias_targets.get(_sep_normalized(name.strip()))
+        if not ids:
+            return None
+        if len(ids) == 1:
+            cid = ids[0]
+            return ResolveResult(cid, self._id_to_en.get(cid), "exact")
+        return ResolveResult(None, None, "ambiguous", [self._unit_label(cid) for cid in ids])
 
     def _resolve_unit_zh_bucket(self, ids: List[str]) -> ResolveResult:
         """One row ⇒ exact. Several rows of one faction with exactly one active
@@ -330,7 +344,10 @@ class EntityResolver:
             return None
 
         key = base.upper()
-        if key in self._en_buckets:
+        retired_ids = self._retired_alias_targets.get(_sep_normalized(base))
+        if retired_ids:
+            ids = retired_ids
+        elif key in self._en_buckets:
             ids = self._en_buckets[key]
             # Preserve the original exact re-query for existing faction codes.
             for cid in ids:
@@ -374,6 +391,10 @@ class EntityResolver:
         seen = set()
         while True:
             name = name.strip()
+
+            retired_alias = self.resolve_retired_alias(name)
+            if retired_alias is not None:
+                return retired_alias
 
             cid = self._zh_to_id.get(name)
             if cid:

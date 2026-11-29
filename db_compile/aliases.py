@@ -140,17 +140,42 @@ def populate_blackforum_aliases(db_path, pairs: List[Tuple[str, str]]) -> Dict[s
 
 
 def load_zh_aliases(db_path) -> Dict[str, str]:
-    """从 aliases 表读所有中文别名 → canonical_id（供 entity_resolver 装载）。"""
+    """从 aliases 表读既有中文别名层 → canonical_id。"""
+    from db_compile.retired_aliases import SOURCE_PREFIX
+
     if not Path(db_path).exists():
         return {}
     conn = sqlite3.connect(str(db_path))
     try:
         try:
             rows = conn.execute(
-                "SELECT alias, canonical_id FROM aliases WHERE lang = 'zh'").fetchall()
+                "SELECT alias, canonical_id FROM aliases "
+                "WHERE lang = 'zh' AND source NOT GLOB ?", (SOURCE_PREFIX + "*",)).fetchall()
         except sqlite3.OperationalError:
             return {}
         return {alias: cid for alias, cid in rows}
+    finally:
+        conn.close()
+
+
+def load_retired_aliases(db_path) -> Dict[str, List[str]]:
+    """Load the reviewed identity projection, preserving all its targets."""
+    from db_compile.retired_aliases import SOURCE_PREFIX
+
+    if not Path(db_path).exists():
+        return {}
+    conn = sqlite3.connect(str(db_path))
+    try:
+        try:
+            rows = conn.execute(
+                "SELECT DISTINCT alias, canonical_id FROM aliases WHERE lang = 'zh' "
+                "AND source GLOB ? ORDER BY alias, canonical_id", (SOURCE_PREFIX + "*",)).fetchall()
+        except sqlite3.OperationalError:
+            return {}
+        candidates: Dict[str, List[str]] = {}
+        for alias, cid in rows:
+            candidates.setdefault(alias, []).append(cid)
+        return candidates
     finally:
         conn.close()
 
@@ -166,6 +191,8 @@ def load_alias_expansions(db_path, min_alias_len: int = 3) -> Dict[str, str]:
     - 跳过长度 < min_alias_len 的别名：2 字别名子串误匹配风险高，且多为库内规范名自指。
     - 多个别名指向同一 id 时 setdefault 保留首个，不覆盖。
     """
+    from db_compile.retired_aliases import SOURCE_PREFIX
+
     if not Path(db_path).exists():
         return {}
     conn = sqlite3.connect(str(db_path))
@@ -174,7 +201,10 @@ def load_alias_expansions(db_path, min_alias_len: int = 3) -> Dict[str, str]:
             rows = conn.execute(
                 "SELECT a.alias, u.name_zh, u.name_en "
                 "FROM aliases a JOIN units u ON a.canonical_id = u.id "
-                "WHERE a.lang = 'zh'"
+                "WHERE a.lang = 'zh' AND a.alias NOT IN ("
+                "SELECT alias FROM aliases WHERE lang = 'zh' AND source GLOB ? "
+                "GROUP BY alias HAVING COUNT(DISTINCT canonical_id) > 1)",
+                (SOURCE_PREFIX + "*",),
             ).fetchall()
         except sqlite3.OperationalError:
             return {}
