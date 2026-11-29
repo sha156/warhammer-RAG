@@ -1,0 +1,800 @@
+{
+  "source_date": "2026-09-30",
+  "patches": [
+    {
+      "table": "stratagems",
+      "key": {
+        "id": "000009038003"
+      },
+      "from": {
+        "cp_cost": "1"
+      },
+      "to": {
+        "cp_cost": "2"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_adepta_sororitas-zdvzxpr2rq-aljwir7fcg.pdf",
+        "sha256": "374073ef136463494e01ca7b0ad11a08fe6b63ef13203d4f632de862988177f8",
+        "page": 13,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Adepta Sororitas"
+      }
+    },
+    {
+      "table": "stratagems",
+      "key": {
+        "id": "000009038005"
+      },
+      "from": {
+        "text_zh": "<b>WHEN:</b> Your opponent's Shooting phase or the Fight phase, just after an enemy unit has selected its targets.<br><br><b>TARGET:</b> One <span class=\"kwb\">ADEPTA</span> <span class=\"kwb\">SORORITAS</span> unit from your army that was selected as the target of one or more of the attacking unit's attacks, or one friendly ADEPTA SORORITAS JUMP PACK unit within 3\" of such a unit.<br><br><b>EFFECT:</b> Until the end of the phase, each time an attack targets your unit, subtract 1 from the Hit roll. If you targeted an <span class=\"kwb\">ADEPTA</span> <span class=\"kwb\">SORORITAS</span> <span class=\"kwb\">JUMP</span> <span class=\"kwb\">PACK</span> unit from your army with this Stratagem, then until the end of the phase, while a friendly <span class=\"kwb\">ADEPTA</span> <span class=\"kwb\">SORORITAS</span> unit is unit is within 3\" of your unit, each time an attack targets that unit, subtract 1 from the Hit roll."
+      },
+      "to": {
+        "text_zh": "<b>WHEN:</b> Your opponent's Shooting phase or the Fight phase, just after an enemy unit has selected its targets.<br><br><b>TARGET:</b> One <span class=\"kwb\">ADEPTA</span> <span class=\"kwb\">SORORITAS</span> <span class=\"kwb\">INFANTRY</span> unit from your army that was selected as the target of one or more of the attacking unit's attacks, or one friendly ADEPTA SORORITAS JUMP PACK unit within 3\" of such a unit.<br><br><b>EFFECT:</b> Until the end of the phase, each time an attack targets your unit, subtract 1 from the Hit roll. If you targeted an <span class=\"kwb\">ADEPTA</span> <span class=\"kwb\">SORORITAS</span> <span class=\"kwb\">JUMP</span> <span class=\"kwb\">PACK</span> unit from your army with this Stratagem, then until the end of the phase, while a friendly <span class=\"kwb\">ADEPTA</span> <span class=\"kwb\">SORORITAS</span> <span class=\"kwb\">INFANTRY</span> unit is unit is within 3\" of your unit, each time an attack targets that unit, subtract 1 from the Hit roll."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_adepta_sororitas-zdvzxpr2rq-aljwir7fcg.pdf",
+        "sha256": "374073ef136463494e01ca7b0ad11a08fe6b63ef13203d4f632de862988177f8",
+        "page": 13,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Adepta Sororitas"
+      }
+    },
+    {
+      "table": "abilities",
+      "key": {
+        "id": "000002771_a2"
+      },
+      "from": {
+        "text_zh": "You can target this unit with the Heroic Intervention Stratagem for 0CP, and can do so even if you have already targeted a different unit with that Stratagem this phase."
+      },
+      "to": {
+        "text_zh": "You can target this unit with the Heroic Intervention stratagem, regardless of any other uses of that stratagem this phase. If you do: ▪That use is -1 CP. ▪That use does not prevent any uses of that stratagem on other units this phase."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_adepta_sororitas-zdvzxpr2rq-aljwir7fcg.pdf",
+        "sha256": "374073ef136463494e01ca7b0ad11a08fe6b63ef13203d4f632de862988177f8",
+        "page": 14,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Adepta Sororitas"
+      }
+    },
+    {
+      "table": "abilities",
+      "key": {
+        "id": "000000909_a2"
+      },
+      "from": {
+        "text_zh": "Once per turn, when an enemy unit ends a Normal, Advance or Fall Back move within 9\" of this unit, if this unit is not within Engagement Range of one or more enemy units, it can make a Normal move of up to D6\"."
+      },
+      "to": {
+        "text_zh": "In your opponent's Movement phase, if an enemy unit ends a move within 8” of this unit, if this unit is not within Engagement Range of one or more enemy units it can make a Normal move of up to D6”."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_adepta_sororitas-zdvzxpr2rq-aljwir7fcg.pdf",
+        "sha256": "374073ef136463494e01ca7b0ad11a08fe6b63ef13203d4f632de862988177f8",
+        "page": 14,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Adepta Sororitas"
+      }
+    },
+    {
+      "table": "abilities",
+      "key": {
+        "id": "000002064_a1"
+      },
+      "from": {
+        "text_zh": "While this model is leading a unit, each time an attack targets that unit, subtract 1 from the Hit roll."
+      },
+      "to": {
+        "text_zh": "▪This unit has Stealth. ▪Melee attacks that target this unit have ‑1 to hit rolls."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_adepta_sororitas-zdvzxpr2rq-aljwir7fcg.pdf",
+        "sha256": "374073ef136463494e01ca7b0ad11a08fe6b63ef13203d4f632de862988177f8",
+        "page": 14,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Adepta Sororitas"
+      }
+    },
+    {
+      "table": "units",
+      "key": {
+        "id": "000001199"
+      },
+      "from": {
+        "keywords_json": "{\"keywords\": [\"Repressor\", \"Imperium\", \"Vehicle\", \"Smoke\", \"Transport\", \"Dedicated Transport\"], \"faction_keywords\": [\"Adepta Sororitas\"]}"
+      },
+      "to": {
+        "keywords_json": "{\"keywords\": [\"Repressor\", \"Imperium\", \"Vehicle\", \"Smoke\", \"Transport\", \"Dedicated Transport\", \"FRAME\"], \"faction_keywords\": [\"Adepta Sororitas\"]}"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_adepta_sororitas-zdvzxpr2rq-aljwir7fcg.pdf",
+        "sha256": "374073ef136463494e01ca7b0ad11a08fe6b63ef13203d4f632de862988177f8",
+        "page": 17,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Adepta Sororitas"
+      }
+    },
+    {
+      "table": "units",
+      "key": {
+        "id": "000002068"
+      },
+      "from": {
+        "keywords_json": "{\"keywords\": [\"Battle Sanctum\", \"Towering\", \"Imperium\", \"Fortification\"], \"faction_keywords\": [\"Adepta Sororitas\"]}"
+      },
+      "to": {
+        "keywords_json": "{\"keywords\": [\"Battle Sanctum\", \"Towering\", \"Imperium\", \"Fortification\", \"FRAME\"], \"faction_keywords\": [\"Adepta Sororitas\"]}"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_adepta_sororitas-zdvzxpr2rq-aljwir7fcg.pdf",
+        "sha256": "374073ef136463494e01ca7b0ad11a08fe6b63ef13203d4f632de862988177f8",
+        "page": 19,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Adepta Sororitas"
+      }
+    },
+    {
+      "table": "detachments",
+      "key": {
+        "id": "000010122"
+      },
+      "from": {
+        "rule_text": "If you control an objective marker at the end of your Command phase and a Death Guard unit from your army (excluding Battle-shocked units) is within range of that objective marker, that objective marker remains under your control until your opponent’s Level of Control over that objective marker is greater than yours at the end of a phase. In addition, until you lose control of that objective marker, it has the Nurgle’s Gift ability as if it were a <span class=\"kwb\">DEATH</span> <span class=\"kwb\">GUARD</span> model from your army."
+      },
+      "to": {
+        "rule_text": "At the end of your Command phase, if a friendly DEATH GUARD unit is controlling an objective, that objective is secured. Until you lose control of that objective, while an enemy unit is within range of that objective, that enemy unit is Afflicted (pg 71)."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "abilities",
+      "key": {
+        "id": "det000010122"
+      },
+      "from": {
+        "text_zh": "If you control an objective marker at the end of your Command phase and a Death Guard unit from your army (excluding Battle-shocked units) is within range of that objective marker, that objective marker remains under your control until your opponent’s Level of Control over that objective marker is greater than yours at the end of a phase. In addition, until you lose control of that objective marker, it has the Nurgle’s Gift ability as if it were a <span class=\"kwb\">DEATH</span> <span class=\"kwb\">GUARD</span> model from your army."
+      },
+      "to": {
+        "text_zh": "At the end of your Command phase, if a friendly DEATH GUARD unit is controlling an objective, that objective is secured. Until you lose control of that objective, while an enemy unit is within range of that objective, that enemy unit is Afflicted (pg 71)."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001044_w3"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001369_w1"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001055_w1"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000002750_w1"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001044_w2"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001372_w2"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001049_w1"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001050_w1"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000002461_w1"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001047_w1"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001046_w1"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001372_w3"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001049_w2"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001050_w2"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000002461_w2"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001047_w2"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001372_w7"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001367_w2"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001370_w3"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000002750_w2"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001368_w3"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001044_w13"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "abilities",
+      "key": {
+        "id": "000001371_a2"
+      },
+      "from": {
+        "text_zh": "Each time this unit is set up on the battlefield using the Deep Strike ability, it can be set up anywhere on the battlefield that is more than 6\" horizontally away from all Afflicted enemy units, and more than 8\" horizontally away from all other enemy units."
+      },
+      "to": {
+        "text_zh": "In your Movement phase, each time this unit is set up on the battlefield using the Deep Strike ability, it can be set up anywhere on the battlefield that is more than 6\" horizontally away from all Afflicted enemy units, and more than 8\" horizontally away from all other enemy units."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "abilities",
+      "key": {
+        "id": "000001377_a3"
+      },
+      "from": {
+        "text_zh": "Just after an enemy unit ends a Normal, Advance or Fall Back move within 9\" of a friendly Death Guard unit that is within 6\" of this model, if that <span class=\"kwb\">DEATH</span> <span class=\"kwb\">GUARD</span> unit is not within Engagement Range of one or more enemy units, it can make a Normal move of up to 5\"."
+      },
+      "to": {
+        "text_zh": "Just after an enemy unit ends a Normal, Advance or Fall Back move within 8\" of a friendly DEATH GUARD unit that is within 6\" of this model, if that DEATH GUARD unit is not within Engagement Range of one or more enemy units, it can make a Normal move of up to 5\"."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 7,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "abilities",
+      "key": {
+        "id": "000001377_a5"
+      },
+      "from": {
+        "text_zh": "In your opponent’s Shooting phase, when a friendly <span class=\"kwb\">DEATH</span> <span class=\"kwb\">GUARD</span> unit within 6\" of this model is selected as the target of an attack, this model can use this ability. If it does, after the attacking unit has finished making its attacks, that Death Guard unit can shoot as if it were your Shooting phase, but when resolving those attacks it can only target that enemy unit (and only if it is an eligible target)."
+      },
+      "to": {
+        "text_zh": "In your opponent’s Shooting phase, when a friendly DEATH GUARD unit within 6\" of this model is selected as the target of an attack, this model can use this ability. If it does, after the attacking unit has finished making its attacks, that DEATH GUARD unit can shoot as if it were your Shooting phase, but when resolving those attacks, worsen the BS characteristic of that attack by 1 and it can only target that enemy unit (and only if it is an eligible target)."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+        "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+        "page": 8,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Death Guard"
+      }
+    },
+    {
+      "table": "enhancements",
+      "key": {
+        "id": "000009029005"
+      },
+      "from": {
+        "description": "CANONESS, PALATINE or MINISTORUM PRIEST model only. The bearer gains the PENITENT keyword and, during the Declare Battle Formations step, can be attached to a REPENTIA SOUAD unit."
+      },
+      "to": {
+        "description": "CANONESS, PALATINE or MINISTORUM PRIEST model only. The bearer gains the PENITENT keyword."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_adepta_sororitas-zdvzxpr2rq-aljwir7fcg.pdf",
+        "sha256": "374073ef136463494e01ca7b0ad11a08fe6b63ef13203d4f632de862988177f8",
+        "page": 13,
+        "version": "1.3",
+        "source_date": "2026-09-30",
+        "kind": "official-faction-pack",
+        "title": "Faction Pack: Adepta Sororitas"
+      }
+    }
+  ],
+  "invalidate_translation_for": [
+    "000000909",
+    "000001044",
+    "000001046",
+    "000001047",
+    "000001049",
+    "000001050",
+    "000001055",
+    "000001199",
+    "000001367",
+    "000001368",
+    "000001369",
+    "000001370",
+    "000001371",
+    "000001372",
+    "000001377",
+    "000002064",
+    "000002068",
+    "000002461",
+    "000002750",
+    "000002771"
+  ]
+}
