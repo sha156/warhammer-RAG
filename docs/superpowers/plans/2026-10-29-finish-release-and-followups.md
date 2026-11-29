@@ -37,7 +37,7 @@ and will overwrite the database again.
 | F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | todo |
 | F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | todo |
 | F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | todo |
-| F7 | Docker restart durability | R7 | anything | default | S | todo |
+| F7 | Docker restart durability | R7 | anything | default | S | F7.1 start-on-login enabled 2026-11-28; F7.2 runbook `docs/operations/docker-restart.md`; F7.3 waits for the next natural reboot |
 | F8 | Repo hygiene + CLAUDE.md trim | R9; F1, F2, F5 for their worktrees | — | default | M | todo |
 | F9 | Card/chat abilities keep English rows; stop counting the faction heading (Captain, R7 chat 06) | R9 | F1–F7 | default | M | done — merged in PR #76 (`f459b096c`) |
 | F10 | 07b Core-Rules coverage: section-aware retrieval (§05.04 with p.16–17), passage-aware packing instead of the 2,600/1,200 character cut, keep retrieved evidence when the step budget ends instead of `_fallback` replacing it | R9 | F1–F9 | strongest | M | done — merged in PR #82 (`96c227fda`); open: live 07b replay/benchmark not run, 500-character emergency summary cut, natural-language 07b query 1/5 |
@@ -1032,6 +1032,8 @@ Tasks:
   passage at 500 characters — Claude (Sonnet 5.5) worker.
 
 - 2026-11-28 — Status table brought up to date: F1, F9, F10, F11, F15 and F16 marked done with their merge commits; F2.1–F2.5 merged (#80, #83) and the weekly task re-enabled for F2.6 — the rows still showed pre-merge states — Claude (Opus 5.5).
+
+- 2026-11-28 — F7.1–F7.2 done: Docker Desktop `AutoStart` set true (was false), runbook added for the hung-backend and stale-socket failures; F7.3 stays open — engine was found hung (`ipc/time` timeouts since 17:13Z) and recovered by a Desktop restart, which is not a reboot — Claude (Opus 5.5).
 
 ## Review log
 
