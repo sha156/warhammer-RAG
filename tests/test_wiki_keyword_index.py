@@ -8,12 +8,15 @@
 """
 from __future__ import annotations
 
+import json
 import re
+from urllib.parse import unquote
 from pathlib import Path
 
 import pytest
 
-from wiki_engine.keyword_index import (DEFAULT_PDF, classify, collect,
+from wiki_engine.keyword_index import (DEFAULT_PDF, KeywordStat, QuickRefEntry,
+                                       build_payload, classify, collect, render_index,
                                        engine_status, generate, load_glossary,
                                        normalize_keyword, parse_quickref,
                                        _rule_page, _zh_base)
@@ -133,6 +136,33 @@ def test_rule_page_follows_alias_not_only_slug():
     assert _rule_page("BUBBLECHUKKA", WIKI, "泡泡炮") is None   # 无页就是无页，不造红链
 
 
+def test_numbered_keyword_links_to_published_section():
+    stats = {"BLAST": KeywordStat("BLAST")}
+    quickref = {"BLAST": QuickRefEntry("BLAST", "爆炸", "24.05")}
+    text = render_index(stats, quickref, {}, WIKI)
+    assert "[24.05](../core-rules/sections/24-core-abilities.md#爆炸-2405)" in text
+    item = build_payload(stats, quickref, {}, WIKI)["items"][0]
+    assert (item["ruleSection"], item["ruleSlug"]) == ("24.05", "24-core-abilities")
+
+
+def test_numbered_keyword_stays_plain_when_section_missing(tmp_path):
+    # Keep the real chapter and its folded English headings, but remove the
+    # top-level numbered heading for BLAST so it no longer has a section target.
+    rel = Path("core-rules/sections/24-core-abilities.md")
+    chapter = tmp_path / rel
+    chapter.parent.mkdir(parents=True)
+    text = (WIKI / rel).read_text(encoding="utf-8")
+    chapter.write_text(text.replace("## [爆炸] 24.05", "### [爆炸] 24.05", 1),
+                       encoding="utf-8")
+    stats = {"BLAST": KeywordStat("BLAST")}
+    quickref = {"BLAST": QuickRefEntry("BLAST", "爆炸", "24.05")}
+    text = render_index(stats, quickref, {}, tmp_path)
+    assert " | BLAST | 24.05 | " in text
+    item = build_payload(stats, quickref, {}, tmp_path)["items"][0]
+    assert item["section"] == "24.05"
+    assert (item["ruleSection"], item["ruleSlug"]) == (None, None)
+
+
 # ── 真库端到端 ────────────────────────────────────────────────────
 
 @needs_db
@@ -165,6 +195,37 @@ def test_generate_index_is_complete_and_linked(tmp_path):
     # 索引里出现的每一个链接目标都必须真实存在（生成物不进 lint 断链扫描）
     for target in set(re.findall(r"\[\[([^\]|\\]+)", text)):
         assert (WIKI / target).exists(), "索引里有断链：{}".format(target)
+
+
+def test_published_keyword_section_links_reconcile():
+    from web_api.core_rules_browse import chapter_detail
+
+    index = WIKI / "indexes" / "keywords.md"
+    items = json.loads(index.with_suffix(".json").read_text(encoding="utf-8"))["items"]
+    rows = [line for line in index.read_text(encoding="utf-8").splitlines()
+            if line.startswith("| ") and " | " in line]
+    markdown_targets = {}
+    for row in rows:
+        _, base, cell, *_ = row.split(" | ")
+        match = re.fullmatch(r"\[(\d{2}\.\d{2})\]\(([^#]+)#([^)]*)\)", cell)
+        if match:
+            markdown_targets[base] = match.groups()
+
+    linked = {item["base"]: item for item in items if item.get("ruleSlug")}
+    assert len(linked) == len(markdown_targets) == 37
+    assert set(linked) == set(markdown_targets)
+    assert len(items) - len(linked) == 13
+    for base, item in linked.items():
+        number, href, fragment = markdown_targets[base]
+        assert item["section"] == item["ruleSection"] == number
+        assert href == "../core-rules/sections/{}.md".format(item["ruleSlug"])
+        assert (index.parent / href).is_file()
+        chapter = chapter_detail(item["ruleSlug"])
+        section, = [section for section in chapter.sections if section.number == number]
+        # All currently linked headings have only letters, spacing, square
+        # brackets and a numbered suffix (with one source footer exception).
+        expected = "".join(c for c in section.title.lower() if c.isalnum() or c in " _-")
+        assert unquote(fragment) == expected.replace(" ", "-")
 
 
 @needs_db

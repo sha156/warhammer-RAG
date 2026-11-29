@@ -36,7 +36,7 @@ and will overwrite the database again.
 | F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | todo |
 | F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | todo |
 | F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | F5.1 prepared on `feat/f5-sororitas-dg-reconcile`; F5.2–F5.5 pending |
-| F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | finding 8 implemented on F6 branch; other tasks open |
+| F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | keyword section links merged in PR #87 (`53b189760`); finding 8 (synthetic price fixtures) on `feat/f6-synthetic-price-fixtures`; other tasks open |
 | F7 | Docker restart durability | R7 | anything | default | S | F7.1 start-on-login enabled 2026-11-28; F7.2 runbook `docs/operations/docker-restart.md`; F7.3 waits for the next natural reboot |
 | F8 | Repo hygiene + CLAUDE.md trim | R9; F1, F2, F5 for their worktrees | — | default | M | todo |
 | F9 | Card/chat abilities keep English rows; stop counting the faction heading (Captain, R7 chat 06) | R9 | F1–F7 | default | M | done — merged in PR #76 (`f459b096c`) |
@@ -936,6 +936,8 @@ Tasks:
   the remaining source gaps upstream (`scripts/fetch_blacklibrary_details.py`).
 - Fix benchmark #41 (Ork Boyz, partial).
 - In the keyword index, link "规则页 NN.NN" to the core-rules section pages.
+  Implemented on `feat/f6-keyword-rule-links`. The generated Markdown and Codex link all
+  37 numbered entries to verified sections. The 13 unit-specific entries have no section number.
 - Review finding 8: move roster and price arithmetic tests to synthetic fixtures. Keep
   a few real-data canaries that compare against the official ledger rather than
   literal prices. **Implemented on `feat/f6-synthetic-price-fixtures`:** temporary SQLite
@@ -1048,6 +1050,8 @@ Tasks:
   Codex worker.
 
 - 2026-11-28 — added a literal official-anchor test for the F5.1 delta (Light of the Emperor 2CP; Plague Marines Bolt Pistol S5 AP-1; Blightlord Close Combat Weapon S5, read from the hash-pinned Sept 30 v1.3 packs) — review Medium: the existing tests only checked the fixture against itself — Claude (Opus 5.5).
+
+- 2026-11-28 — F6 keyword section links added to the generated index and Codex — all 37 numbered entries resolve to published rule sections — Codex worker.
 
 - 2026-11-28 — F6 finding 8: moved price arithmetic to synthetic SQLite fixtures and kept five ledger-based canaries — official refreshes should not change arithmetic test expectations — Codex worker
 

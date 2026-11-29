@@ -354,14 +354,13 @@ def _section_for(item: Dict[str, Any]) -> Optional[_Section]:
     return by_no.get(number) if number else None
 
 
-def rule_link(base: str) -> Tuple[Optional[str], Optional[str]]:
-    """官方英文基名 → (官方节号, 核心规则章节页 slug)。查不到 → (None, None)。
+def rule_link(item: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
+    """Resolve the index's displayed section number against the mounted wiki.
 
-    给词条索引页用（它只有英文基名，不需要中英对照表那一步）。成对返回：
-    只有节号而没有章节页的链接无处可去，宁可两个都不给。
+    Legacy rows without a section number can still resolve by English name.
     """
-    item = _index().get(_norm_en(base))
-    section = _section_for(item) if item else None
+    number = item.get("section")
+    section = _sections()[0].get(number) if number else _section_for(item)
     return (section.number, section.chapter_slug) if section else (None, None)
 
 
