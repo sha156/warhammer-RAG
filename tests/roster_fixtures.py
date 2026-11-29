@@ -46,8 +46,14 @@ def roster_db(tmp_path):
             (RAIL_TEAM, "Rail Team", "T'au", [], [(1, 80)]),
             (ASSAULT, "Assault Squad", "SM", [], [(5, 100)]),
         ]:
-            points = {"items": [{"desc": f"{count} {'model' if count == 1 else 'models'}",
-                                 "cost": cost} for count, cost in tiers]}
+            labels = [(f"{count} {'model' if count == 1 else 'models'}", cost) for count, cost in tiers]
+            # Same shape as live units: the roster engine prices through mfm.tiers
+            # (_official_cost), and only falls back to items when no official block exists.
+            points = {"points": tiers[0][1],
+                      "items": [{"desc": desc, "cost": cost} for desc, cost in labels],
+                      "mfm": {"current": True, "source_url": "fixture",
+                              "tiers": [{"tier": "YOUR UNIT COSTS", "models": desc, "cost": cost}
+                                        for desc, cost in labels]}}
             faction_keywords = ["Adeptus Astartes"] if faction == "SM" else []
             insert_unit(conn, uid, name, faction, faction_keywords, points=points, keywords=keywords)
         conn.executemany(
