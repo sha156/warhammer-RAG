@@ -199,6 +199,84 @@ class TestGetEntity:
         assert _is_empty_result("get_entity", result) is False
 
 
+BOYZ_PAGE = """---
+id: '000000016'
+name_zh: 小子
+name_en: Boyz
+type: unit
+faction: 兽人
+version:
+  source: official-db
+---
+
+## 技能
+- **【阵营技能】:WAAAGH!**
+- **肌肉绿潮**：在近战阶段中，近战攻击拥有（致命一击）
+
+## 武器
+"""
+
+
+def _official_abilities_db(tmp_path, rows):
+    import sqlite3
+
+    db = tmp_path / "wh40k.sqlite"
+    conn = sqlite3.connect(str(db))
+    conn.execute("CREATE TABLE abilities(id TEXT, owner_id TEXT, name_zh TEXT,"
+                 " name_en TEXT, text_zh TEXT)")
+    conn.executemany("INSERT INTO abilities VALUES(?,?,?,?,?)", rows)
+    conn.commit()
+    conn.close()
+    return db
+
+
+class TestEntityPageOfficialAbilities:
+    """#41: a unit page's 技能 section can come wholly from the community layer
+    (from_db's count-only guard) and omit official abilities; an exact
+    get_entity hit must still hand the model the official rows."""
+
+    ROWS = [("000000016_a1", "000000016", None, "Get Da Good Bitz", "Objective stays yours."),
+            ("000000016_a2", "000000016", None, "BODYGUARD", "Attach up to two Leaders.")]
+
+    def test_page_missing_official_abilities_discloses_them(self, tmp_path):
+        from wiki_engine.models import WikiPage
+
+        db = _official_abilities_db(tmp_path, self.ROWS)
+        page = WikiPage.from_markdown(BOYZ_PAGE)
+
+        out = agent_tools._entity_page_result(page, None, db)
+
+        names = [row["name_en"] for row in out["official_abilities"]]
+        assert names == ["Get Da Good Bitz", "BODYGUARD"]
+        assert out["official_abilities"][1]["text"] == "Attach up to two Leaders."
+        assert "official_abilities" in out["official_abilities_note"]
+        assert "不得据此省略" in out["official_abilities_note"]
+        # Appended after every pre-existing field so packing keeps them first.
+        assert list(out)[-2:] == ["official_abilities_note", "official_abilities"]
+
+    def test_page_naming_every_official_ability_is_unchanged(self, tmp_path):
+        from wiki_engine.models import WikiPage
+
+        db = _official_abilities_db(tmp_path, [
+            ("000000016_a1", "000000016", "抢好东西去", "Get Da Good Bitz", "x"),
+            ("000000016_a2", "000000016", None, "Bodyguard", "y")])
+        page = WikiPage.from_markdown(BOYZ_PAGE.replace(
+            "- **肌肉绿潮**", "- **抢好东西去**：x\n- **【官方英文】BODYGUARD**"))
+
+        out = agent_tools._entity_page_result(page, None, db)
+
+        assert "official_abilities" not in out
+        assert "official_abilities_note" not in out
+
+    def test_non_unit_and_missing_db_paths_are_unchanged(self, tmp_path):
+        from wiki_engine.models import WikiPage
+
+        page = WikiPage.from_markdown(BOYZ_PAGE)
+        assert "official_abilities" not in agent_tools._entity_page_result(page, None, None)
+        assert "official_abilities" not in agent_tools._entity_page_result(
+            page, None, tmp_path / "absent.sqlite")
+
+
 class TestGetKeywordDefinition:
     def test_matches_by_filename_slug(self, tmp_path):
         core_dir = _write_core_rules_fixture(tmp_path)
