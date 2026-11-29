@@ -291,12 +291,49 @@ def _entity_page_result(page: WikiPage, resolved_via: Any,
         import sqlite3
         from db_compile.coverage_notes import coverage_note
 
+        from db_compile.datasheet import load_abilities
+
         with closing(sqlite3.connect(str(db_path))) as conn:
             note = coverage_note(conn, unit_id=page.fm.id)
+            official = (load_abilities(conn, str(page.fm.id))
+                        if str(page.fm.id).isdigit() else [])
         if note:
             out["source_note"] = note
             out["note"] = note
+        _attach_official_abilities(out, page, official)
     return out
+
+
+# Why (benchmark #41, Boyz): the generated page's 技能 section prefers the
+# Black Library community layer, and wiki_engine/from_db.render_unit only drops
+# that layer when it has FEWER entries than the official rows. It never checks
+# identities, so Boyz' four community entries replaced its two official
+# abilities (Get Da Good Bitz, BODYGUARD) and an exact get_entity hit answered
+# without them. get_datasheet already keeps only identity-matched translations.
+# Disclose the official rows here instead of regenerating pages; appended last
+# so the packer keeps every earlier field exactly as before.
+_OFFICIAL_ABILITIES_NOTE = (
+    "本页「技能」段取自社区中文层，未逐条与官方能力核对，可能缺漏官方能力或混入其他版本条目。"
+    "official_abilities 是官方结构库中本单位的全部能力原文；回答技能问题时以它为准逐条覆盖，"
+    "社区中文只作对应条目的译名参考，不得据此省略或替换官方能力。")
+
+
+def _section(body: str, heading: str) -> str:
+    match = re.search(r"^## " + re.escape(heading) + r"[ \t]*\n(.*?)(?=^## |\Z)",
+                      body, re.S | re.M)
+    return match.group(1) if match else ""
+
+
+def _attach_official_abilities(out: Dict[str, Any], page: WikiPage,
+                               official: List[dict]) -> None:
+    section = _section(page.body or "", "技能").casefold()
+    missing = [row for row in official
+               if row["name_en"].casefold() not in section
+               and not (row.get("name_zh") and row["name_zh"].casefold() in section)]
+    if not missing:
+        return
+    out["official_abilities_note"] = _OFFICIAL_ABILITIES_NOTE
+    out["official_abilities"] = official
 
 
 def _title_has_enough_overlap(key: str, entry: WikiIndexEntry) -> bool:

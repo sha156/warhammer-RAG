@@ -1,0 +1,956 @@
+{
+  "source_date": "2026-09-30",
+  "patches": [
+    {
+      "table": "models",
+      "key": {
+        "unit_id": "000001035",
+        "name": "Scarab Occult Terminator"
+      },
+      "from": {
+        "t": "5"
+      },
+      "to": {
+        "t": "6"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "models",
+      "key": {
+        "unit_id": "000001035",
+        "name": "Scarab Occult Sorcerer"
+      },
+      "from": {
+        "t": "5"
+      },
+      "to": {
+        "t": "6"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "models",
+      "key": {
+        "unit_id": "000001017",
+        "name": "Sorcerer In Terminator Armour"
+      },
+      "from": {
+        "t": "5"
+      },
+      "to": {
+        "t": "6"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "models",
+      "key": {
+        "unit_id": "000001032",
+        "name": "Ahriman"
+      },
+      "from": {
+        "t": "4"
+      },
+      "to": {
+        "t": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "models",
+      "key": {
+        "unit_id": "000001033",
+        "name": "Exalted Sorcerer"
+      },
+      "from": {
+        "t": "4"
+      },
+      "to": {
+        "t": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "models",
+      "key": {
+        "unit_id": "000002755",
+        "name": "Exalted Sorcerer on Disc of Tzeentch"
+      },
+      "from": {
+        "t": "4"
+      },
+      "to": {
+        "t": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "models",
+      "key": {
+        "unit_id": "000002500",
+        "name": "Infernal Master"
+      },
+      "from": {
+        "t": "4"
+      },
+      "to": {
+        "t": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "models",
+      "key": {
+        "unit_id": "000001020",
+        "name": "Rubric Marine"
+      },
+      "from": {
+        "t": "4"
+      },
+      "to": {
+        "t": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "models",
+      "key": {
+        "unit_id": "000001020",
+        "name": "Aspiring Sorcerer"
+      },
+      "from": {
+        "t": "4"
+      },
+      "to": {
+        "t": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "models",
+      "key": {
+        "unit_id": "000001016",
+        "name": "Sorcerer"
+      },
+      "from": {
+        "t": "4"
+      },
+      "to": {
+        "t": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001020_w7"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001032_w1"
+      },
+      "from": {
+        "s": "4",
+        "ap": "-1"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-2"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001033_w2"
+      },
+      "from": {
+        "s": "4",
+        "ap": "-1"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-2"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000002755_w2"
+      },
+      "from": {
+        "s": "4",
+        "ap": "-1"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-2"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000002500_w1"
+      },
+      "from": {
+        "s": "4",
+        "ap": "-1"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-2"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001020_w1"
+      },
+      "from": {
+        "s": "4",
+        "ap": "-1"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-2"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001016_w1"
+      },
+      "from": {
+        "s": "4",
+        "ap": "-1"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-2"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001020_w2"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001025_w2"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000002501_w2"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001026_w2"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001022_w2"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001027_w3"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001021_w3"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001035_w3"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001017_w2"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001025_w3"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000002501_w3"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001026_w3"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001022_w3"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001027_w4"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000001017_w3"
+      },
+      "from": {
+        "s": "4"
+      },
+      "to": {
+        "s": "5"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "models",
+      "key": {
+        "unit_id": "000003813",
+        "name": "Grey Knights Terminator Squad"
+      },
+      "from": {
+        "t": "5"
+      },
+      "to": {
+        "t": "6"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_imperial_agents-130cvumlo4-kczf5knry6.pdf",
+        "sha256": "baa95417b0fa4148e982a520d7e0cb924edff416ceea12f8f0f6fce571b16192",
+        "page": 10,
+        "title": "Faction Pack: Imperial Agents",
+        "kind": "official-faction-pack",
+        "version": "1.2",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000003813_w4"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_imperial_agents-130cvumlo4-kczf5knry6.pdf",
+        "sha256": "baa95417b0fa4148e982a520d7e0cb924edff416ceea12f8f0f6fce571b16192",
+        "page": 10,
+        "title": "Faction Pack: Imperial Agents",
+        "kind": "official-faction-pack",
+        "version": "1.2",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000003830_w2"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_imperial_agents-130cvumlo4-kczf5knry6.pdf",
+        "sha256": "baa95417b0fa4148e982a520d7e0cb924edff416ceea12f8f0f6fce571b16192",
+        "page": 10,
+        "title": "Faction Pack: Imperial Agents",
+        "kind": "official-faction-pack",
+        "version": "1.2",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "models",
+      "key": {
+        "unit_id": "000003817",
+        "name": "Corvus Blackstar"
+      },
+      "from": {
+        "m": "20+\""
+      },
+      "to": {
+        "m": "14\""
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_imperial_agents-130cvumlo4-kczf5knry6.pdf",
+        "sha256": "baa95417b0fa4148e982a520d7e0cb924edff416ceea12f8f0f6fce571b16192",
+        "page": 10,
+        "title": "Faction Pack: Imperial Agents",
+        "kind": "official-faction-pack",
+        "version": "1.2",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "units",
+      "key": {
+        "id": "000003817"
+      },
+      "from": {
+        "keywords_json": "{\"keywords\": [\"Vehicle\", \"Deathwatch\", \"Aircraft\", \"Fly\", \"Corvus Blackstar\", \"Transport\", \"Imperium\", \"Ordo Xenos\", \"Retinue\"], \"faction_keywords\": [\"Agents of the Imperium\"]}"
+      },
+      "to": {
+        "keywords_json": "{\"keywords\": [\"Vehicle\", \"Deathwatch\", \"Fly\", \"Corvus Blackstar\", \"Transport\", \"Imperium\", \"Ordo Xenos\", \"Retinue\"], \"faction_keywords\": [\"Agents of the Imperium\"]}"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_imperial_agents-130cvumlo4-kczf5knry6.pdf",
+        "sha256": "baa95417b0fa4148e982a520d7e0cb924edff416ceea12f8f0f6fce571b16192",
+        "page": 10,
+        "title": "Faction Pack: Imperial Agents",
+        "kind": "official-faction-pack",
+        "version": "1.2",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "stratagems",
+      "key": {
+        "id": "000009758007"
+      },
+      "from": {
+        "text_zh": "<b>WHEN:</b> End of your opponent’s Charge phase.<br><br><b>TARGET:</b> One Agents of the Imperium Infantry unit from your army that is within 6\" of one or more enemy units and would be eligible to declare a charge against one or more of those enemy units.<br><br><b>EFFECT:</b> Your unit can declare a charge. When doing so, you must select one or more of those enemy units as the targets of that charge, and your unit does not receive a Charge bonus this turn. In addition, if it is a Callidus Assassin unit and it makes a Charge move as a result of this Stratagem, until the end of the turn, each time a model in your unit makes a melee attack, add 1 to the Wound roll."
+      },
+      "to": {
+        "text_zh": "<b>WHEN:</b> End of your opponent’s Charge phase.<br><br><b>TARGET:</b> One Agents of the Imperium Infantry unit from your army that is within 6\" of one or more enemy units and would be eligible to declare a charge against one or more of those enemy units.<br><br><b>EFFECT:</b> Your unit can declare a charge. When doing so, you must select one or more of those enemy units as the targets of that charge. In addition, if it is a Callidus Assassin unit and it makes a Charge move as a result of this Stratagem, until the end of the turn, each time a model in your unit makes a melee attack, add 1 to the Wound roll."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_imperial_agents-130cvumlo4-kczf5knry6.pdf",
+        "sha256": "baa95417b0fa4148e982a520d7e0cb924edff416ceea12f8f0f6fce571b16192",
+        "page": 3,
+        "title": "Faction Pack: Imperial Agents",
+        "kind": "official-faction-pack",
+        "version": "1.2",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "enhancements",
+      "key": {
+        "id": "000010193004"
+      },
+      "from": {
+        "description": "<span class=\"kwb\">THOUSAND</span> <span class=\"kwb\">SONS</span> model only. Once per battle, in your Command phase, if the bearer’s unit is not within Engagement Range of one or more enemy units, you can remove that unit from the battlefield and place it into Strategic Reserves. In the Reinforcements step of your next Movement phase, set that unit back up anywhere on the battlefield that is more than 9\" horizontally away from all enemy units."
+      },
+      "to": {
+        "description": "THOUSAND SONS model only. (Once per battle, per army) In your Command phase, if this unit is unengaged, you can use this ability. If you do:<br><ul><li>Place this unit in strategic reserves.</li><li>This unit has Deep Strike until the start of your next Shooting phase.</li><li>This unit must make an ingress move in your next Movement phase (including in your first turn).</li></ul>"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 9,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "stratagems",
+      "key": {
+        "id": "000010206004"
+      },
+      "from": {
+        "cp_cost": "2"
+      },
+      "to": {
+        "cp_cost": "1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 9,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "stratagems",
+      "key": {
+        "id": "000010206007"
+      },
+      "from": {
+        "text_zh": "<b>WHEN:</b> Your opponent’s Charge phase, just after an enemy unit ends a Charge move.<br><br><b>TARGET:</b> One Rubric Marines unit from your army within Engagement Range of that enemy unit.<br><br><b>EFFECT:</b> Until the end of the turn, each time an attack targets your unit, subtract 1 from the Wound roll."
+      },
+      "to": {
+        "text_zh": "<b>WHEN:</b> Your opponent’s Charge phase, just after an enemy unit ends a Charge move.<br><br><b>TARGET:</b> One Rubric Marines unit from your army within Engagement Range of that enemy unit.<br><br><b>EFFECT:</b> Until the end of the turn, attacks that target your unit with a S greater than your unit’s T have -1 to wound rolls."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 9,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "stratagems",
+      "key": {
+        "id": "000010202007"
+      },
+      "from": {
+        "text_zh": "<b>WHEN:</b> Reinforcements step of your Movement phase.<br><br><b>TARGET:</b> One Tzeentch Mutant unit from your army that is arriving from Strategic Reserves this phase.<br><br><b>EFFECT:</b> Your unit can be set up anywhere on the battlefield that is more than 6\" horizontally away from all enemy units, or anywhere on the battlefield that is more than 9\" horizontally away from all enemy units if it is a Monster unit. In either case, until the end of the turn, it is not eligible to declare a charge."
+      },
+      "to": {
+        "text_zh": "<b>WHEN:</b> Reinforcements step of your Movement phase.<br><br><b>TARGET:</b> One Tzeentch Mutant unit from your army that is arriving from Strategic Reserves this phase.<br><br><b>EFFECT:</b> Your unit can be set up anywhere on the battlefield that is more than 6\" horizontally away from all enemy units, or anywhere on the battlefield that is more than 8\" horizontally away from all enemy units if it is a Monster unit. In either case, until the end of the turn, it is not eligible to declare a charge."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000004123_w2"
+      },
+      "from": {
+        "a": "D6+6"
+      },
+      "to": {
+        "a": "D3+6"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+        "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+        "page": 10,
+        "title": "Faction Pack: Thousand Sons",
+        "kind": "official-faction-pack",
+        "version": "1.3",
+        "source_date": "2026-09-30"
+      }
+    }
+  ],
+  "invalidate_translation_for": [
+    "000001016",
+    "000001017",
+    "000001020",
+    "000001021",
+    "000001022",
+    "000001025",
+    "000001026",
+    "000001027",
+    "000001032",
+    "000001033",
+    "000001035",
+    "000002500",
+    "000002501",
+    "000002755",
+    "000003813",
+    "000003817",
+    "000003830",
+    "000004123"
+  ]
+}
