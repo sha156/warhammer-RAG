@@ -35,7 +35,7 @@ and will overwrite the database again.
 | F2 | Staged update + safe weekly job | R9 (F2.1–F2.3); F1 (rest) | F1 (F2.1–F2.3 only) | strongest | L | F2.1–F2.3 merged in PR #80 (`a9836e4b3`); F2.4–F2.5 merged in PR #83 (`ee3745be7`); F2.6 task re-enabled 2026-11-28 — exit waits on the 2026-11-29 04:00 scheduled run |
 | F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | todo |
 | F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | todo |
-| F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | todo |
+| F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | F5.1 prepared on `feat/f5-sororitas-dg-reconcile`; F5.2–F5.5 pending |
 | F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | todo |
 | F7 | Docker restart durability | R7 | anything | default | S | F7.1 start-on-login enabled 2026-11-28; F7.2 runbook `docs/operations/docker-restart.md`; F7.3 waits for the next natural reboot |
 | F8 | Repo hygiene + CLAUDE.md trim | R9; F1, F2, F5 for their worktrees | — | default | M | todo |
@@ -898,15 +898,20 @@ source; tests and lint are green.
 
 - The shared report is `docs/superpowers/reports/2026-10-01-official-field-preflight-acceptance.md`.
 - Daemons/Necrons is already integrated (`6552314b5`, `b30ad297d`).
-- Sororitas/Death Guard: branch `gnhf/objective-finish-eve-d1d51d` covers 33 + 19
-  decisions; the root semantic reconciliation is pending.
+- Sororitas/Death Guard: `feat/f5-sororitas-dg-reconcile` carries the 33 + 19
+  decisions from `gnhf/objective-finish-eve-d1d51d`. The preparation reconciles
+  35 rows / 54 cells against the current release copy and records the deferred
+  Chinese, DSL and storage findings in the shared report. Not promoted.
 - Thousand Sons/Agents: branch `gnhf/objective-finish-onl-ce6398` has 7 Thousand Sons
   decisions; the remaining Thousand Sons and Imperial Agents preparation is unfinished.
 - The goal is all 13 overlays.
 
 **Tasks**
 
-1. Reconcile Sororitas/Death Guard.
+1. Reconcile Sororitas/Death Guard. Preparation complete on the F5.1 branch:
+   exact pair guards verified against the release copy, with byte-stable replay
+   and late-prior rollback. The exact Plagueburst Crawler ability was found and
+   its FAQ remains a scoped, zero-patch decision. The fixture is confined to tests.
 2. Finish Thousand Sons/Agents.
 3. Combine all of them into the shared report.
 4. Re-verify against the current official PDFs. The sources were frozen on Sept 30;
@@ -1036,6 +1041,12 @@ Tasks:
 - 2026-11-28 — Status table brought up to date: F1, F9, F10, F11, F15 and F16 marked done with their merge commits; F2.1–F2.5 merged (#80, #83) and the weekly task re-enabled for F2.6 — the rows still showed pre-merge states — Claude (Opus 5.5).
 
 - 2026-11-28 — F7.1–F7.2 done: Docker Desktop `AutoStart` set true (was false), runbook added for the hung-backend and stale-socket failures; F7.3 stays open — engine was found hung (`ipc/time` timeouts since 17:13Z) and recovered by a Desktop restart, which is not a reboot — Claude (Opus 5.5).
+
+- 2026-11-28 — reconciled the 52 Sororitas/Death Guard decisions for F5.1 — all
+  35 exact priors match the release copy and replay/rollback preserve its bytes —
+  Codex worker.
+
+- 2026-11-28 — added a literal official-anchor test for the F5.1 delta (Light of the Emperor 2CP; Plague Marines Bolt Pistol S5 AP-1; Blightlord Close Combat Weapon S5, read from the hash-pinned Sept 30 v1.3 packs) — review Medium: the existing tests only checked the fixture against itself — Claude (Opus 5.5).
 
 - 2026-11-28 — F6 keyword section links added to the generated index and Codex — all 37 numbered entries resolve to published rule sections — Codex worker.
 
