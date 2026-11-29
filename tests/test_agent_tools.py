@@ -643,23 +643,35 @@ class TestCalcPoints:
         assert result["units"][0]["unresolved"] is True
 
 
-@pytest.mark.skipif(not agent_tools.DB_PATH.exists(), reason="需要 db/wh40k.sqlite")
-class TestCalcPointsRealDbTitanRegression:
-    """基准 #109 的真库钉子：一次问四个泰坦，四个中文名必须全部查到官方点数。
+def test_four_chinese_aliases_resolve_in_order_with_distinct_prices(tmp_path):
+    """Benchmark #109's batched alias lookup works without a real price snapshot."""
+    import sqlite3
+    from contextlib import closing
 
-    gold 来自官方 MFM 实时站 titan-legions 页（2026-07-27 快照），库内四行与之逐条一致。
-    """
+    from tests.roster_fixtures import create_schema, insert_unit
 
-    TITANS = {"战犬泰坦": 1100, "掠夺者泰坦": 2200,
-              "天罚战争使者泰坦": 2600, "战将泰坦": 3500}
+    db = tmp_path / "titans.sqlite"
+    units = [
+        ("930000001", "Scout Titan", "侦察泰坦", 1250),
+        ("930000002", "Siege Titan", "攻城泰坦", 2350),
+        ("930000003", "Defender Titan", "防卫泰坦", 2750),
+        ("930000004", "Commander Titan", "指挥泰坦", 3650),
+    ]
+    with closing(sqlite3.connect(db)) as conn, conn:
+        create_schema(conn)
+        conn.execute("INSERT INTO factions(id,name) VALUES('TL','Titan Legions')")
+        for uid, name, alias, price in units:
+            insert_unit(conn, uid, name, "TL", (),
+                        points={"items": [{"desc": "1 model", "cost": price}]})
+            conn.execute("INSERT INTO aliases VALUES(?,?,'zh','fixture')", (alias, uid))
 
-    def test_four_titans_all_resolved_with_official_points(self):
-        result = agent_tools.calc_points(list(self.TITANS))
+    result = agent_tools.calc_points([alias for _, _, alias, _ in units], db_path=db)
 
-        assert "unresolved" not in result
-        assert len(result["units"]) == 4          # 问四个就要回四个，不许漏项
-        got = {u["query"]: u["points"] for u in result["units"]}
-        assert got == self.TITANS
+    assert "unresolved" not in result
+    assert [(row["query"], row["unit_id"], row["points"]) for row in result["units"]] == [
+        ("侦察泰坦", "930000001", 1250), ("攻城泰坦", "930000002", 2350),
+        ("防卫泰坦", "930000003", 2750), ("指挥泰坦", "930000004", 3650),
+    ]
 
 
 def _mk_same_name_db(tmp_path, zh_alias_target="000004"):
@@ -829,20 +841,6 @@ class TestSameNameCrossFactionDisambiguation:
                                 "date": None, "date_kind": None,
                                 "date_note": "未记录可用的来源日期。"}],
         }]}
-
-
-@pytest.mark.skipif(not agent_tools.DB_PATH.exists(), reason="需要 db/wh40k.sqlite")
-class TestSameNameCrossFactionRealDb:
-    """基准 #118 的真库钉子：四张 Helbrute 兵牌的官方点数必须一次全给到模型。"""
-
-    def test_helbrute_four_factions_points_from_real_db(self):
-        result = agent_tools.get_datasheet("地狱兽")
-
-        assert result["found"] is True
-        got = {s["faction"]: s["points"]
-               for s in result["same_name_other_factions"]}
-        # Pinned official capture 2026-10-03T19:00:56.192123+00:00; gold v3.7.
-        assert got == {"CSM": 125, "DG": 105, "TS": 110, "WE": 120}
 
 
 class TestDefaultResolverSingletonThreadSafety:

@@ -275,37 +275,49 @@ def test_codex_card_lang_toggle():
     assert all(not any("一" <= ch <= "鿿" for ch in a.name) for a in en.abilities)
 
 
-@pytest.mark.skipif(not DB_PATH.exists(), reason="wh40k.sqlite 不存在")
-def test_codex_card_zh_loadout_composition_legend():
-    """Localize loadout, reject stale community composition, retain English legend."""
+def test_codex_card_zh_loadout_composition_legend(tmp_path):
+    """Localize loadout, reject a stale community price and retain the English legend."""
+    import json
     import sqlite3
     from contextlib import closing
 
+    from tests.roster_fixtures import create_schema, insert_unit
     from web_api import codex
 
-    zh = codex.unit_card(DB_PATH, "000000553", lang="zh")   # 毁灭炮艇
-    en = codex.unit_card(DB_PATH, "000000553", lang="en")
+    db = tmp_path / "card.sqlite"
+    uid = "940000001"
+    intro = [{"type": "h3", "content": "单位构成"},
+             {"type": "text", "content": [{"text": "1 艘浮空艇，95 分"}]}]
+    with closing(sqlite3.connect(db)) as conn, conn:
+        create_schema(conn)
+        conn.execute("INSERT INTO factions(id,name) VALUES('NEC','Necrons')")
+        insert_unit(conn, uid, "Fixture Barge", "NEC", (),
+                    points={"items": [{"desc": "1 model", "cost": 105}]})
+        conn.execute("UPDATE datasheets SET loadout=?, legend=? WHERE id=?", (
+            "This model is equipped with: gauss cannon; turret.", "The barge patrols at dusk.", uid))
+        conn.execute("INSERT INTO weapons(id,unit_id,name_en,name_zh,range,a,bs_ws,s,ap,d) "
+                     "VALUES('gauss',?, 'Gauss cannon','高斯炮','24\"','2','3+','4','-1','1')", (uid,))
+        conn.execute("""CREATE TABLE unit_zh_detail (
+            canonical_id TEXT PRIMARY KEY, name_zh TEXT, faction_zh TEXT,
+            stats_json TEXT, abilities_json TEXT, weapons_json TEXT, intro_json TEXT
+        )""")
+        conn.execute("INSERT INTO unit_zh_detail(canonical_id,name_zh,intro_json) VALUES (?,'浮空艇',?)",
+                     (uid, json.dumps(intro)))
+        assert codex._load_zh_composition(conn, uid, [{"desc": "1 model", "cost": 105}]) == []
+
+    zh = codex.unit_card(db, uid, lang="zh")
+    en = codex.unit_card(db, uid, lang="en")
     assert zh and en
-    assert zh.name_en == en.name_en == "Annihilation Barge"
-    assert zh.pts == en.pts == "100"
-    # 装备：前缀 + 武器名已翻，分号中文化
+    assert zh.name_en == en.name_en == "Fixture Barge"
+    assert zh.pts == en.pts == "105"
     assert zh.loadout.startswith("本模型装备：")
     assert "高斯炮" in zh.loadout and "；" in zh.loadout
     assert "gauss" not in zh.loadout.lower()
-    # Retained community intro still says one ship / 95; official tier is 100.
-    with closing(sqlite3.connect(str(DB_PATH))) as conn:
-        intro = conn.execute(
-            "SELECT intro_json FROM unit_zh_detail WHERE canonical_id='000000553'").fetchone()[0]
-        assert "艘" in intro and "95" in intro
-        assert codex._load_zh_composition(
-            conn, "000000553", [{"desc": "1 model", "cost": 100}]) == []
-    # The card must use the guarded canonical one-model / 100 fallback.
     comp0 = "".join(getattr(x, "s", "") for x in zh.composition[0])
-    assert comp0 == "1 个模型 — 100 分"
+    assert comp0 == "1 个模型 — 105 分"
     assert "95" not in comp0 and "艘" not in comp0
-    # 背景：zh 隐藏、en 保留
     assert zh.legend is None
-    assert en.legend and "Annihilation" in en.legend
+    assert en.legend == "The barge patrols at dusk."
 
 
 def test_localize_loadout_unmapped_names_stay_english():

@@ -5,20 +5,12 @@
 """
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from web_api.contract import RosterIn
 from web_api.roster import _to_loadout
 
-DB = Path(__file__).resolve().parent.parent / "db" / "wh40k.sqlite"
-needs_db = pytest.mark.skipif(not DB.exists(), reason="wh40k.sqlite 不存在")
-
-INTERCESSOR = "000001157"
-APOTHECARY = "000000060"
-DET_BASTION = "000001130"
-ENH = "Eye of the Primarch"
+from tests.roster_fixtures import DETACHMENT, ENHANCEMENT, LEADER, SQUAD, roster_db
 
 
 # ── 纯逻辑：loadout 收敛 ───────────────────────────────────────────
@@ -109,51 +101,64 @@ def _client():
     return TestClient(app)
 
 
+@pytest.fixture
+def roster_client(roster_db, monkeypatch):
+    from web_api import main
+
+    monkeypatch.setattr(main, "DB_PATH", roster_db)
+    client = _client()
+    try:
+        yield client
+    finally:
+        client.close()
+
+
 # ── 查询端点 ──────────────────────────────────────────────────────
 
-@needs_db
-def test_detachments_and_enhancements():
-    c = _client()
+def test_detachments_and_enhancements(roster_client):
+    c = roster_client
     r = c.get("/roster/detachments", params={"faction": "SM"})
-    assert r.status_code == 200 and len(r.json()["detachments"]) > 10
-    assert {"id", "name"} <= set(r.json()["detachments"][0].keys())
-    e = c.get("/roster/enhancements", params={"detachment": DET_BASTION})
-    names = {x["name"] for x in e.json()["enhancements"]}
-    assert ENH in names
+    assert r.status_code == 200
+    assert r.json()["detachments"] == [
+        {"id": "fixture-bastion", "name": "Bastion"},
+        {"id": DETACHMENT, "name": "Vanguard"},
+    ]
+    e = c.get("/roster/enhancements", params={"detachment": DETACHMENT})
+    assert e.status_code == 200
+    assert e.json()["enhancements"] == [
+        {"id": "scanner", "name": ENHANCEMENT, "cost": 15},
+        {"id": "armour", "name": "Reinforced Armour", "cost": 25},
+    ]
 
 
-@needs_db
-def test_weapons_endpoint_and_404():
-    c = _client()
-    assert len(c.get(f"/roster/units/{INTERCESSOR}/weapons").json()["weaponPool"]) > 0
+def test_weapons_endpoint_and_404(roster_client):
+    c = roster_client
+    assert c.get(f"/roster/units/{SQUAD}/weapons").json()["weaponPool"] == ["Bolt rifle"]
     assert c.get("/roster/units/999999999/weapons").status_code == 404
 
 
 # ── validate ──────────────────────────────────────────────────────
 
-@needs_db
-def test_validate_legal_and_camelcase():
-    c = _client()
+def test_validate_legal_and_camelcase(roster_client):
+    c = roster_client
     r = c.post("/roster/validate", json={
-        "factionId": "SM", "detachmentId": DET_BASTION, "size": "strike_force",
+        "factionId": "SM", "detachmentId": DETACHMENT, "size": "strike_force",
         "units": [
-            {"canonicalId": APOTHECARY, "nameEn": "Apothecary Biologis",
-             "models": 1, "isWarlord": True, "enhancement": ENH},
-            {"canonicalId": INTERCESSOR, "nameEn": "Intercessor Squad", "models": 5},
+            {"canonicalId": LEADER, "nameEn": "Field Medic",
+             "models": 1, "isWarlord": True, "enhancement": ENHANCEMENT},
+            {"canonicalId": SQUAD, "nameEn": "Line Squad", "models": 5},
         ]})
     b = r.json()
     assert r.status_code == 200 and b["legal"] is True
-    # October 3 official capture: 60 + 85 + Eye 10, including enhancement.
-    assert b["totalPoints"] == 155 and b["issues"] == []
+    assert b["totalPoints"] == 175 and b["issues"] == []
 
 
-@needs_db
-def test_validate_illegal_surfaces_issues():
-    c = _client()
+def test_validate_illegal_surfaces_issues(roster_client):
+    c = roster_client
     # 0 warlord + 错强化
     r = c.post("/roster/validate", json={
-        "factionId": "SM", "detachmentId": DET_BASTION,
-        "units": [{"canonicalId": APOTHECARY, "nameEn": "Apo", "models": 1,
+        "factionId": "SM", "detachmentId": DETACHMENT,
+        "units": [{"canonicalId": LEADER, "nameEn": "Field Medic", "models": 1,
                    "enhancement": "NotReal"}]})
     b = r.json()
     assert b["legal"] is False
@@ -165,39 +170,36 @@ def test_validate_illegal_surfaces_issues():
 
 # ── critique ──────────────────────────────────────────────────────
 
-@needs_db
-def test_critique_assessed_and_surfaced():
-    c = _client()
+def test_critique_assessed_and_surfaced(roster_client):
+    c = roster_client
     r = c.post("/roster/critique", json={
-        "factionId": "SM", "detachmentId": DET_BASTION,
+        "factionId": "SM", "detachmentId": DETACHMENT,
         "units": [
-            {"canonicalId": INTERCESSOR, "nameEn": "Intercessor Squad",
+            {"canonicalId": SQUAD, "nameEn": "Line Squad",
              "models": 5, "loadout": [["Bolt rifle", 5]]},
-            {"canonicalId": APOTHECARY, "nameEn": "Apothecary Biologis",
+            {"canonicalId": LEADER, "nameEn": "Field Medic",
              "models": 1, "isWarlord": True},          # 无 loadout
         ]})
     b = r.json()
-    # October 3 official capture: Intercessor 85 + Apothecary 60.
-    assert r.status_code == 200 and b["totalPoints"] == 145
+    assert r.status_code == 200 and b["totalPoints"] == 160
     by_name = {a["nameEn"]: a for a in b["assessments"]}
-    assert by_name["Intercessor Squad"]["assessed"] is True
-    assert len(by_name["Intercessor Squad"]["scores"]) == 4
-    assert "damagePer100" in by_name["Intercessor Squad"]["scores"][0]  # camelCase
-    assert by_name["Apothecary Biologis"]["assessed"] is False
+    assert by_name["Line Squad"]["assessed"] is True
+    assert len(by_name["Line Squad"]["scores"]) == 4
+    assert "damagePer100" in by_name["Line Squad"]["scores"][0]  # camelCase
+    assert by_name["Field Medic"]["assessed"] is False
     assert "notModeled" in b and len(b["notModeled"]) > 0
 
 
-@needs_db
-def test_critique_discarded_loadout_note_not_misattributed():
+def test_critique_discarded_loadout_note_not_misattributed(roster_client):
     # gnhf 审查模块 3 F5：非法 loadout 被整体丢弃后，note 不许说「未指定」——
     # 用户明明填了，归因要如实说「非法已丢弃」
-    c = _client()
+    c = roster_client
     r = c.post("/roster/critique", json={
-        "factionId": "SM", "detachmentId": DET_BASTION,
+        "factionId": "SM", "detachmentId": DETACHMENT,
         "units": [
-            {"canonicalId": INTERCESSOR, "nameEn": "Bad Loadout",
+            {"canonicalId": SQUAD, "nameEn": "Bad Loadout",
              "models": 5, "loadout": [["Bolt rifle", 0]]},   # 非正数 → 整体丢弃
-            {"canonicalId": APOTHECARY, "nameEn": "No Loadout",
+            {"canonicalId": LEADER, "nameEn": "No Loadout",
              "models": 1, "isWarlord": True},                # 真·未提供（负向成对）
         ]})
     by_name = {a["nameEn"]: a for a in r.json()["assessments"]}

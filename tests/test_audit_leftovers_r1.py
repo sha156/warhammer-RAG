@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.roster_fixtures import DETACHMENT, ENHANCEMENT, LEADER, roster_db
+
 DB = Path("db/wh40k.sqlite")
 needs_db = pytest.mark.skipif(not DB.exists(), reason="wh40k.sqlite 不存在")
 
@@ -106,29 +108,27 @@ class TestCritiqueTotalMatchesValidate:
     """不修会怎样：同一张军表在验表页显示 190、点评页显示 170（差额=强化点数），
     用户无从判断哪个对。判死刑的权威在 validate，点评页必须跟着它走。"""
 
-    @needs_db
-    def test_totals_agree_with_enhancement(self):
+    def test_totals_agree_with_enhancement(self, roster_db):
         from engines.roster import Roster, RosterUnit, validate
         from engines.roster.critique import critique
-        roster = Roster("SM", "000001130", "strike_force", (
-            RosterUnit("000000060", "Apothecary Biologis", 1, is_warlord=True,
-                       enhancement="Eye of the Primarch"),
+        roster = Roster("SM", DETACHMENT, "strike_force", (
+            RosterUnit(LEADER, "Field Medic", 1, is_warlord=True,
+                       enhancement=ENHANCEMENT),
         ))
-        v = validate(DB, roster)
-        c = critique(DB, roster, n=20, seed=1)
-        assert c.total_points == v.total_points, \
+        v = validate(roster_db, roster)
+        c = critique(roster_db, roster, n=20, seed=1)
+        assert c.total_points == v.total_points == 85, \
             "点评总分漏计强化点数 → 与验表页给出两个总分"
 
-    @needs_db
-    def test_unpriced_enhancement_is_surfaced_in_critique(self):
+    def test_unpriced_enhancement_is_surfaced_in_critique(self, roster_db):
         """无法定价的强化在点评页也要说出来，否则差额查无实据。"""
         from engines.roster import Roster, RosterUnit
         from engines.roster.critique import critique
-        roster = Roster("SM", "000001130", "strike_force", (
-            RosterUnit("000000060", "Apothecary Biologis", 1, is_warlord=True,
+        roster = Roster("SM", DETACHMENT, "strike_force", (
+            RosterUnit(LEADER, "Field Medic", 1, is_warlord=True,
                        enhancement="NotARealEnhancement"),
         ))
-        c = critique(DB, roster, n=20, seed=1)
+        c = critique(roster_db, roster, n=20, seed=1)
         assert any("未知" in s for s in c.summary)
 
 
