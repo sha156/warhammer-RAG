@@ -36,7 +36,7 @@ and will overwrite the database again.
 | F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | todo |
 | F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | todo |
 | F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | F5.1 prepared on `feat/f5-sororitas-dg-reconcile`; F5.2 prepared on `feat/f5-ts-agents-reconcile`; F5.3–F5.5 pending |
-| F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | keyword section links merged in PR #87 (`53b189760`); finding 8 (synthetic price fixtures) on `feat/f6-synthetic-price-fixtures`; other tasks open |
+| F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | keyword section links merged in PR #87 (`53b189760`); finding 8 (synthetic price fixtures) merged in PR #88 (`bfa22524c`); benchmark #41 (Ork Boyz official abilities) merged in PR #89 (`e6920424e`); other tasks open |
 | F7 | Docker restart durability | R7 | anything | default | S | F7.1 start-on-login enabled 2026-11-28; F7.2 runbook `docs/operations/docker-restart.md`; F7.3 waits for the next natural reboot |
 | F8 | Repo hygiene + CLAUDE.md trim | R9; F1, F2, F5 for their worktrees | — | default | M | todo |
 | F9 | Card/chat abilities keep English rows; stop counting the faction heading (Captain, R7 chat 06) | R9 | F1–F7 | default | M | done — merged in PR #76 (`f459b096c`) |
@@ -1062,6 +1062,7 @@ Tasks:
 
 - 2026-11-28 — F6 finding 8: moved price arithmetic to synthetic SQLite fixtures and kept five ledger-based canaries — official refreshes should not change arithmetic test expectations — Codex worker
 
+- 2026-11-28 — F6 benchmark #41: `get_entity` now appends the DB's official abilities when the wiki page's 技能 section is missing any (the count-only Black Library guard in `render_unit` had replaced Boyz's 2 official abilities with 4 Chinese entries) — #41 ✅ in two runs, anchors #109/#119 held, no per-question regressions against r8c — Codex worker
 - 2026-11-28 — F5.2 Thousand Sons/Imperial Agents prepared on `feat/f5-ts-agents-reconcile` (60 decisions, 43 rows / 51 cells, fixture `b2ef769f`) — release-copy rehearsal 43 applied / 390 already, byte-stable replay, late-prior rollback; not promoted — Claude (Sonnet 5.5).
 
 ## Review log
