@@ -201,15 +201,16 @@ def list_chapters() -> List[CoreRuleChapterSummary]:
                  for slug, number in _slugs())]
 
 
-def chapter_detail(slug: str) -> CoreRuleChapter:
+def chapter_detail(slug: str, *, sections_dir: Optional[Path] = None) -> CoreRuleChapter:
     """某章全文（导语 + 各节，每节含官方英文原文折叠块）。未知 slug → NotFound。"""
     m = _SLUG.match(slug or "")
     if m is None:
         # slug 形态先卡一道：这同时挡掉了目录穿越（`..`、分隔符都过不了这条正则），
         # 下面的 resolve 归属检查是第二道
         raise NotFound("核心规则章节不存在（slug={}）".format(slug))
-    target = (SECTIONS_DIR / (slug + ".md")).resolve()
-    if not target.is_relative_to(SECTIONS_DIR.resolve()) or not target.is_file():
+    sections_dir = SECTIONS_DIR if sections_dir is None else sections_dir
+    target = (sections_dir / (slug + ".md")).resolve()
+    if not target.is_relative_to(sections_dir.resolve()) or not target.is_file():
         raise NotFound("核心规则章节不存在（slug={}）".format(slug))
     ch = _read(target, slug, m.group(1))
     return CoreRuleChapter(

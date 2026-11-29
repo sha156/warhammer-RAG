@@ -277,14 +277,11 @@ def codex_unit(unit_id: str, lang: str = "zh") -> Dict[str, Any]:
 def _with_rule_link(item: Dict[str, Any]) -> Dict[str, Any]:
     """给一条词条补上「规则正文在哪一节」（ruleSection / ruleSlug）。
 
-    为什么在请求期算而不是写进离线载荷：载荷是 wiki 生成物，而这两个值取决于**当下
-    磁盘上有哪些核心规则章节页**——核心规则页是后来才有的，写死进载荷就会在 wiki 卷
-    没挂全时给出点进去 404 的链接。查不到就是 (None, None)，页面照实说「未挂规则页」。
-
-    返回新字典：`load_items` 给的是缓存对象本身，就地改会污染下一个请求。
+    离线载荷记录生成时的落点。请求时按当前挂载的章节复核，避免 wiki 卷不完整时出现死链。
+    返回新字典，保留 `load_items` 的缓存对象。
     """
     from web_api.keyword_refs import rule_link
-    section, slug = rule_link(str(item.get("base") or ""))
+    section, slug = rule_link(item)
     return {**item, "ruleSection": section, "ruleSlug": slug}
 
 
@@ -294,7 +291,7 @@ def codex_keywords() -> KeywordIndexResponse:
     """图鉴：武器词条（USR）索引。
 
     条目本体来自离线载荷 `wiki/indexes/keywords.json`（不查库、不读 PDF，容器没挂
-    data/）；只有「规则正文在哪一节」这两个字段是请求期照着 wiki/core-rules 现算的。
+    data/）；「规则正文在哪一节」这两个字段会按当前 wiki/core-rules 复核。
     返回的条目不带 weapons 反查表——那占载荷九成体积，索引页一把也用不上。
     """
     from web_api import keywords as kw

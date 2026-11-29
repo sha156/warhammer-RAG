@@ -936,6 +936,8 @@ Tasks:
   the remaining source gaps upstream (`scripts/fetch_blacklibrary_details.py`).
 - Fix benchmark #41 (Ork Boyz, partial).
 - In the keyword index, link "规则页 NN.NN" to the core-rules section pages.
+  Implemented on `feat/f6-keyword-rule-links`. The generated Markdown and Codex link all
+  37 numbered entries to verified sections. The 13 unit-specific entries have no section number.
 - Review finding 8: move roster and price arithmetic tests to synthetic fixtures. Keep
   a few real-data canaries that compare against the official ledger rather than
   literal prices.
@@ -1045,6 +1047,8 @@ Tasks:
   Codex worker.
 
 - 2026-11-28 — added a literal official-anchor test for the F5.1 delta (Light of the Emperor 2CP; Plague Marines Bolt Pistol S5 AP-1; Blightlord Close Combat Weapon S5, read from the hash-pinned Sept 30 v1.3 packs) — review Medium: the existing tests only checked the fixture against itself — Claude (Opus 5.5).
+
+- 2026-11-28 — F6 keyword section links added to the generated index and Codex — all 37 numbered entries resolve to published rule sections — Codex worker.
 
 ## Review log
 

@@ -12,42 +12,42 @@
 
 | 词条 | 英文 | 节号 | 档位 | 现役武器 | 现役单位 | 引擎 |
 |---|---|---|---|---|---|---|
-| [[core-rules/blast.md\|爆炸]] | BLAST | 24.05 | 1 | 273（359） | 294（563） | 数值建模 |
-| [[core-rules/devastating-wounds.md\|毁灭伤害]] | DEVASTATING WOUNDS | 24.10 | — | 218（268） | 310（510） | 数值建模 |
-| [[core-rules/twin-linked.md\|双联]] | TWIN-LINKED | 24.38 | — | 187（253） | 230（503） | 数值建模 |
-| [[core-rules/sustained-hits.md\|连击]] | SUSTAINED HITS | 24.36 | 1/2/3/D3 | 171（209） | 278（565） | 数值建模 |
-| [[core-rules/ignores-cover.md\|无视掩体]] | IGNORES COVER | 24.18 | — | 168（191） | 271（505） | 数值建模 |
-| [[core-rules/assault.md\|突击]] | ASSAULT | 24.04 | — | 154（169） | 161（215） | 仅标注 |
-| [[core-rules/rapid-fire.md\|速射]] | RAPID FIRE | 24.30 | 1/10/2/3/4/5/6/9/D3/D6/D6+3 | 144（161） | 291（592） | 数值建模 |
-| [[core-rules/torrent.md\|洪流]] | TORRENT | 24.37 | — | 141（166） | 268（508） | 数值建模 |
-| [[core-rules/psychic-attacks.md\|灵能]] | PSYCHIC | 24.29 | — | 140（168） | 100（144） | 数值建模 |
-| [[core-rules/lethal-hits.md\|致命一击]] | LETHAL HITS | 24.23 | — | 130（151） | 116（164） | 数值建模 |
-| [[core-rules/heavy.md\|重型]] | HEAVY | 24.16 | — | 124（158） | 104（218） | 数值建模 |
-| [[core-rules/precision.md\|精准]] | PRECISION | 24.28 | — | 119（136） | 114（158） | 仅标注 |
-| [[core-rules/anti.md\|针对步兵]] | ANTI-INFANTRY | 24.03 | 2+/3+/4+/5+ | 94（106） | 148（252） | 数值建模 |
-| [[core-rules/extra-attacks.md\|额外攻击]] | EXTRA ATTACKS | 24.11 | — | 84（100） | 101（147） | 仅标注 |
-| [[core-rules/hazardous.md\|危险]] | HAZARDOUS | 24.15 | — | 78（103） | 173（328） | 仅标注 |
-| [[core-rules/anti.md\|针对载具]] | ANTI-VEHICLE | 24.03 | 2+/3+/4+/5+ | 64（77） | 75（141） | 数值建模 |
-| [[core-rules/indirect-fire.md\|曲射]] | INDIRECT FIRE | 24.19 | — | 51（69） | 61（123） | 数值建模 |
-| [[core-rules/melta.md\|热熔]] | MELTA | 24.25 | 1/2/3/4/6 | 49（62） | 150（323） | 数值建模 |
-| [[core-rules/lance.md\|骑枪]] | LANCE | 24.21 | — | 36（41） | 38（50） | 数值建模 |
-| [[core-rules/anti.md\|针对怪物]] | ANTI-MONSTER | 24.03 | 2+/3+/4+/5+ | 34（37） | 33（39） | 数值建模 |
-| [[core-rules/anti.md\|针对飞行]] | ANTI-FLY | 24.03 | 2+/3+/4+ | 24（49） | 41（102） | 数值建模 |
-| [[core-rules/anti.md\|针对灵能者]] | ANTI-PSYKER | 24.03 | 2+/4+/5+ | 17（19） | 17（19） | 数值建模 |
-| [[core-rules/one-shot.md\|单发]] | ONE SHOT | 24.26 | — | 11（15） | 56（198） | 仅标注 |
-| [[core-rules/anti.md\|针对角色]] | ANTI-CHARACTER | 24.03 | 2+/3+/4+/5+ | 9（9） | 9（9） | 数值建模 |
-| [[core-rules/cleave.md\|劈砍]] | CLEAVE | 24.06 | 1 | 3（3） | 2（2） | 数值建模 |
-| [[core-rules/anti.md\|针对混沌]] | ANTI-CHAOS | 24.03 | 2+ | 2（2） | 2（2） | 数值建模 |
-| [[core-rules/anti.md\|针对非怪兽且非载具]] | ANTI-NON-MONSTER/VEHICLE | 24.03 | 2+/3+ | 2（2） | 1（1） | 数值建模 |
-| [[core-rules/anti.md\|针对泰坦]] | ANTI-TITANIC | 24.03 | 4+ | 2（2） | 3（3） | 数值建模 |
-| [[core-rules/pistol.md\|近距离]] | CLOSE-QUARTERS | 24.07 | — | 2（2） | 2（2） | 仅标注 |
-| [[core-rules/anti.md\|针对恶魔]] | ANTI-DAEMON | 24.03 | 2+/4+ | 1（3） | 1（2） | 数值建模 |
-| [[core-rules/anti.md\|针对史诗英雄]] | ANTI-EPIC HERO | 24.03 | 2+ | 1（1） | 1（1） | 数值建模 |
-| [[core-rules/anti.md\|针对怪兽或载具]] | ANTI-MONSTER/VEHICLE | 24.03 | 3+ | 1（1） | 1（1） | 数值建模 |
-| [[core-rules/anti.md\|针对步行者]] | ANTI-WALKER | 24.03 | 2+ | 1（1） | 1（1） | 数值建模 |
-| [[core-rules/devastating-wounds.md\|毁灭伤害：非怪兽且非载具]] | DEVASTATING WOUNDS: NON-MONSTER/VEHICLE | 24.10 | — | 1（1） | 1（1） | 数值建模 |
-| [[core-rules/lethal-hits.md\|致命一击：非怪兽且非载具]] | LETHAL HITS: NON-MONSTER/VEHICLE | 24.23 | — | 1（1） | 1（1） | 数值建模 |
-| [[core-rules/anti.md\|针对泰伦虫族]] | ANTI-TYRANIDS | 24.03 | 4+ | 0（3） | 0（1） | 数值建模 |
+| [[core-rules/blast.md\|爆炸]] | BLAST | [24.05](../core-rules/sections/24-core-abilities.md#爆炸-2405) | 1 | 273（359） | 294（563） | 数值建模 |
+| [[core-rules/devastating-wounds.md\|毁灭伤害]] | DEVASTATING WOUNDS | [24.10](../core-rules/sections/24-core-abilities.md#毁灭伤害-2410) | — | 218（268） | 310（510） | 数值建模 |
+| [[core-rules/twin-linked.md\|双联]] | TWIN-LINKED | [24.38](../core-rules/sections/24-core-abilities.md#双联-2438) | — | 187（253） | 230（503） | 数值建模 |
+| [[core-rules/sustained-hits.md\|连击]] | SUSTAINED HITS | [24.36](../core-rules/sections/24-core-abilities.md#连击-2436) | 1/2/3/D3 | 171（209） | 278（565） | 数值建模 |
+| [[core-rules/ignores-cover.md\|无视掩体]] | IGNORES COVER | [24.18](../core-rules/sections/24-core-abilities.md#无视掩体-2418) | — | 168（191） | 271（505） | 数值建模 |
+| [[core-rules/assault.md\|突击]] | ASSAULT | [24.04](../core-rules/sections/24-core-abilities.md#突击-2404) | — | 154（169） | 161（215） | 仅标注 |
+| [[core-rules/rapid-fire.md\|速射]] | RAPID FIRE | [24.30](../core-rules/sections/24-core-abilities.md#速射-2430) | 1/10/2/3/4/5/6/9/D3/D6/D6+3 | 144（161） | 291（592） | 数值建模 |
+| [[core-rules/torrent.md\|洪流]] | TORRENT | [24.37](../core-rules/sections/24-core-abilities.md#洪流-2437) | — | 141（166） | 268（508） | 数值建模 |
+| [[core-rules/psychic-attacks.md\|灵能]] | PSYCHIC | [24.29](../core-rules/sections/24-core-abilities.md#灵能-2429) | — | 140（168） | 100（144） | 数值建模 |
+| [[core-rules/lethal-hits.md\|致命一击]] | LETHAL HITS | [24.23](../core-rules/sections/24-core-abilities.md#致命一击-2423) | — | 130（151） | 116（164） | 数值建模 |
+| [[core-rules/heavy.md\|重型]] | HEAVY | [24.16](../core-rules/sections/24-core-abilities.md#重型-2416) | — | 124（158） | 104（218） | 数值建模 |
+| [[core-rules/precision.md\|精准]] | PRECISION | [24.28](../core-rules/sections/24-core-abilities.md#精准-2428) | — | 119（136） | 114（158） | 仅标注 |
+| [[core-rules/anti.md\|针对步兵]] | ANTI-INFANTRY | [24.03](../core-rules/sections/24-core-abilities.md#针对-2403) | 2+/3+/4+/5+ | 94（106） | 148（252） | 数值建模 |
+| [[core-rules/extra-attacks.md\|额外攻击]] | EXTRA ATTACKS | [24.11](../core-rules/sections/24-core-abilities.md#额外攻击-2411) | — | 84（100） | 101（147） | 仅标注 |
+| [[core-rules/hazardous.md\|危险]] | HAZARDOUS | [24.15](../core-rules/sections/24-core-abilities.md#危险-2415) | — | 78（103） | 173（328） | 仅标注 |
+| [[core-rules/anti.md\|针对载具]] | ANTI-VEHICLE | [24.03](../core-rules/sections/24-core-abilities.md#针对-2403) | 2+/3+/4+/5+ | 64（77） | 75（141） | 数值建模 |
+| [[core-rules/indirect-fire.md\|曲射]] | INDIRECT FIRE | [24.19](../core-rules/sections/24-core-abilities.md#曲射-2419) | — | 51（69） | 61（123） | 数值建模 |
+| [[core-rules/melta.md\|热熔]] | MELTA | [24.25](../core-rules/sections/24-core-abilities.md#热熔-2425) | 1/2/3/4/6 | 49（62） | 150（323） | 数值建模 |
+| [[core-rules/lance.md\|骑枪]] | LANCE | [24.21](../core-rules/sections/24-core-abilities.md#骑枪-2421) | — | 36（41） | 38（50） | 数值建模 |
+| [[core-rules/anti.md\|针对怪物]] | ANTI-MONSTER | [24.03](../core-rules/sections/24-core-abilities.md#针对-2403) | 2+/3+/4+/5+ | 34（37） | 33（39） | 数值建模 |
+| [[core-rules/anti.md\|针对飞行]] | ANTI-FLY | [24.03](../core-rules/sections/24-core-abilities.md#针对-2403) | 2+/3+/4+ | 24（49） | 41（102） | 数值建模 |
+| [[core-rules/anti.md\|针对灵能者]] | ANTI-PSYKER | [24.03](../core-rules/sections/24-core-abilities.md#针对-2403) | 2+/4+/5+ | 17（19） | 17（19） | 数值建模 |
+| [[core-rules/one-shot.md\|单发]] | ONE SHOT | [24.26](../core-rules/sections/24-core-abilities.md#单发-2426) | — | 11（15） | 56（198） | 仅标注 |
+| [[core-rules/anti.md\|针对角色]] | ANTI-CHARACTER | [24.03](../core-rules/sections/24-core-abilities.md#针对-2403) | 2+/3+/4+/5+ | 9（9） | 9（9） | 数值建模 |
+| [[core-rules/cleave.md\|劈砍]] | CLEAVE | [24.06](../core-rules/sections/24-core-abilities.md#劈砍-2406) | 1 | 3（3） | 2（2） | 数值建模 |
+| [[core-rules/anti.md\|针对混沌]] | ANTI-CHAOS | [24.03](../core-rules/sections/24-core-abilities.md#针对-2403) | 2+ | 2（2） | 2（2） | 数值建模 |
+| [[core-rules/anti.md\|针对非怪兽且非载具]] | ANTI-NON-MONSTER/VEHICLE | [24.03](../core-rules/sections/24-core-abilities.md#针对-2403) | 2+/3+ | 2（2） | 1（1） | 数值建模 |
+| [[core-rules/anti.md\|针对泰坦]] | ANTI-TITANIC | [24.03](../core-rules/sections/24-core-abilities.md#针对-2403) | 4+ | 2（2） | 3（3） | 数值建模 |
+| [[core-rules/pistol.md\|近距离]] | CLOSE-QUARTERS | [24.07](../core-rules/sections/24-core-abilities.md#近距离-2407) | — | 2（2） | 2（2） | 仅标注 |
+| [[core-rules/anti.md\|针对恶魔]] | ANTI-DAEMON | [24.03](../core-rules/sections/24-core-abilities.md#针对-2403) | 2+/4+ | 1（3） | 1（2） | 数值建模 |
+| [[core-rules/anti.md\|针对史诗英雄]] | ANTI-EPIC HERO | [24.03](../core-rules/sections/24-core-abilities.md#针对-2403) | 2+ | 1（1） | 1（1） | 数值建模 |
+| [[core-rules/anti.md\|针对怪兽或载具]] | ANTI-MONSTER/VEHICLE | [24.03](../core-rules/sections/24-core-abilities.md#针对-2403) | 3+ | 1（1） | 1（1） | 数值建模 |
+| [[core-rules/anti.md\|针对步行者]] | ANTI-WALKER | [24.03](../core-rules/sections/24-core-abilities.md#针对-2403) | 2+ | 1（1） | 1（1） | 数值建模 |
+| [[core-rules/devastating-wounds.md\|毁灭伤害：非怪兽且非载具]] | DEVASTATING WOUNDS: NON-MONSTER/VEHICLE | [24.10](../core-rules/sections/24-core-abilities.md#毁灭伤害-2410) | — | 1（1） | 1（1） | 数值建模 |
+| [[core-rules/lethal-hits.md\|致命一击：非怪兽且非载具]] | LETHAL HITS: NON-MONSTER/VEHICLE | [24.23](../core-rules/sections/24-core-abilities.md#致命一击-2423) | — | 1（1） | 1（1） | 数值建模 |
+| [[core-rules/anti.md\|针对泰伦虫族]] | ANTI-TYRANIDS | [24.03](../core-rules/sections/24-core-abilities.md#针对-2403) | 4+ | 0（3） | 0（1） | 数值建模 |
 
 ## 过渡期词条（1 条）
 
@@ -55,7 +55,7 @@
 
 | 词条 | 英文 | 节号 | 档位 | 现役武器 | 现役单位 | 引擎 |
 |---|---|---|---|---|---|---|
-| [[core-rules/pistol.md\|手枪]] | PISTOL | 24.27 | — | 127（148） | 338（527） | 仅标注 |
+| [[core-rules/pistol.md\|手枪]] | PISTOL | [24.27](../core-rules/sections/24-core-abilities.md#手枪-2427) | — | 127（148） | 338（527） | 仅标注 |
 
 ## 单位特有词条（13 条）
 

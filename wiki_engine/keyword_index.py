@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
 from wiki_engine._io import atomic_write_text
+from wiki_engine.core_rules import OUT_SUBDIR as RULE_SECTIONS_DIR
 from wiki_engine.models import slugify
 from wiki_engine.core_rules_zh import EN_PDF, ZH_PDF
 from wiki_engine.pdf_sections import PdfSection
@@ -311,6 +312,31 @@ def _rule_page(base: str, wiki_root: Path, zh: str = "") -> Optional[str]:
 
 # ── 渲染 ───────────────────────────────────────────────────────────
 
+SectionTargets = Dict[str, Tuple[str, str]]
+
+
+def _section_targets(wiki_root: Path, quickref: Dict[str, QuickRefEntry]) -> SectionTargets:
+    """Map numbered entries to verified chapter slugs and Markdown heading fragments."""
+    from web_api.core_rules_browse import chapter_detail
+    from web_api.wiki_browse import NotFound, WikiUnavailable
+
+    numbers = {entry.section for entry in quickref.values() if entry.section}
+    targets: SectionTargets = {}
+    sections_dir = wiki_root / RULE_SECTIONS_DIR
+    for chapter_number in sorted({number.split(".")[0] for number in numbers}):
+        for path in sorted(sections_dir.glob(chapter_number + "-*.md")):
+            try:
+                chapter = chapter_detail(path.stem, sections_dir=sections_dir)
+            except (NotFound, WikiUnavailable, UnicodeError):
+                continue
+            for section in chapter.sections:
+                if section.number is not None and section.number in numbers:
+                    # GitHub's heading IDs preserve Chinese letters and drop punctuation.
+                    anchor = re.sub(r"[^\w -]", "", section.title.lower()).replace(" ", "-")
+                    targets.setdefault(section.number, (chapter.slug, anchor))
+    return targets
+
+
 def classify(base: str, quickref: Dict[str, QuickRefEntry]) -> str:
     """通用 / 过渡期 / 单位特有。"""
     key = keyword_family(base)
@@ -332,7 +358,10 @@ _GROUP_TITLES = [
 
 
 def render_index(stats: Dict[str, KeywordStat], quickref: Dict[str, QuickRefEntry],
-                 gloss: Dict[str, str], wiki_root: Path) -> str:
+                 gloss: Dict[str, str], wiki_root: Path, *,
+                 targets: Optional[SectionTargets] = None) -> str:
+    if targets is None:
+        targets = _section_targets(wiki_root, quickref)
     L: List[str] = [
         "# 武器词条（USR）索引",
         "",
@@ -363,7 +392,10 @@ def render_index(stats: Dict[str, KeywordStat], quickref: Dict[str, QuickRefEntr
         for st in group:
             qr = quickref.get(keyword_family(st.base))
             zh = _zh_base(st.base, st.variants, gloss) or st.base
-            section = (qr.section if qr and qr.section else "—")
+            section = qr.section if qr and qr.section else "—"
+            if section in targets:
+                slug, anchor = targets[section]
+                section = "[{}](../{}/{}.md#{})".format(section, RULE_SECTIONS_DIR, slug, anchor)
             params = sorted({v[len(st.base):].strip() for v in st.variants
                              if v != st.base and v.startswith(st.base)})
             page = _rule_page(st.base, wiki_root, zh)
@@ -404,24 +436,31 @@ def render_index(stats: Dict[str, KeywordStat], quickref: Dict[str, QuickRefEntr
 
 
 def build_payload(stats: Dict[str, KeywordStat], quickref: Dict[str, QuickRefEntry],
-                  gloss: Dict[str, str], wiki_root: Path) -> Dict[str, object]:
+                  gloss: Dict[str, str], wiki_root: Path, *,
+                  targets: Optional[SectionTargets] = None) -> Dict[str, object]:
     """机器可读载荷（indexes/keywords.json）——web 层的唯一数据源。
 
     为什么不让 API 直接跑 collect()+parse_quickref()：容器只挂了 `wiki/`、`db/`、`opt/`、
     `local_vector_store/`，**没有挂 `data/`**（docker-compose.yml），线上读不到官方 PDF。
     离线算好落进 wiki/ 是唯一能同时满足「分类依据来自真源」和「线上读得到」的做法。
     """
+    if targets is None:
+        targets = _section_targets(wiki_root, quickref)
     items: List[Dict[str, object]] = []
     for base in sorted(stats):
         st = stats[base]
         qr = quickref.get(keyword_family(base))
         zh = _zh_base(base, st.variants, gloss)
+        section = qr.section if qr else None
+        target = targets.get(section) if section else None
         items.append({
             "slug": slugify(base),
             "base": base,
             "nameZh": zh,
             "group": classify(base, quickref),
-            "section": qr.section if qr else None,
+            "section": section,
+            "ruleSection": section if target else None,
+            "ruleSlug": target[0] if target else None,
             # Reserved legacy contract field: do not publish retired secondary
             # translations (the frontend labels this field as a quickref alias).
             "quickrefZh": None,
@@ -456,11 +495,12 @@ def generate(db_path: Path, wiki_root: Path,
     quickref = parse_quickref(pdf_path, zh_pdf_path)
     stats, tally = collect(db_path)
     gloss = load_glossary(db_path)
-    text = render_index(stats, quickref, gloss, wiki_root)
+    targets = _section_targets(wiki_root, quickref)
+    text = render_index(stats, quickref, gloss, wiki_root, targets=targets)
     target = out_root / INDEX_REL
     target.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(target, text)
-    payload = build_payload(stats, quickref, gloss, wiki_root)
+    payload = build_payload(stats, quickref, gloss, wiki_root, targets=targets)
     # newline="\n"：机器读的产物强制 LF。Windows 本机与 Linux CI/容器都会重跑生成器，
     # 行尾随平台漂移会让同样的数据每次产生 19687 行的整文件 diff。
     # 人读的 .md 不加这个参数——wiki 下 1800+ 页既有产物都是 CRLF，统一才不制造假 diff。
@@ -473,8 +513,12 @@ def generate(db_path: Path, wiki_root: Path,
         groups[classify(st.base, quickref)] += 1
     no_zh = sorted(st.base for st in stats.values()
                    if not _zh_base(st.base, st.variants, gloss))
+    numbered = [qr.section for st in stats.values()
+                if (qr := quickref.get(keyword_family(st.base))) and qr.section]
+    section_links = sum(number in targets for number in numbered)
     return {
         "path": str(target), "payload": str(out_root / PAYLOAD_REL),
+        "section_links": section_links, "missing_section_links": len(numbered) - section_links,
         "keywords": len(stats), "quickref_entries": len(quickref),
         "core_rules_entries": len(quickref),
         "groups": dict(groups), "pairs": tally["pairs"],
@@ -499,6 +543,8 @@ def main() -> None:
         rep["core_rules_entries"], rep["keywords"],
         rep["groups"].get("universal", 0), rep["groups"].get("transitional", 0),
         rep["groups"].get("unit-specific", 0)))
+    print("核心规则节号：{} 条已链接，{} 条未找到章节".format(
+        rep["section_links"], rep["missing_section_links"]))
     print("(武器行, 词条) 对 {}；去重 (词条, 武器名) 对 {}（现役 {}）".format(
         rep["pairs"], rep["distinct_weapon_names"], rep["current_weapon_names"]))
     if rep["orphan_rows"]:
