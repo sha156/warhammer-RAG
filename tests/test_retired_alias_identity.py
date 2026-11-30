@@ -212,6 +212,24 @@ def test_load_retired_aliases_does_not_create_a_missing_database(tmp_path):
     assert not missing.exists()
 
 
+def test_alias_loaders_keep_rows_when_the_table_has_no_source_column(tmp_path):
+    # Filtering on a missing column used to raise inside the loaders and drop
+    # every Chinese alias silently (four agent-tool tests caught it).
+    from db_compile.aliases import load_alias_expansions, load_retired_aliases, load_zh_aliases
+
+    db = tmp_path / "legacy.sqlite"
+    conn = sqlite3.connect(str(db))
+    conn.executescript(
+        "CREATE TABLE units(id TEXT,name_en TEXT,name_zh TEXT);"
+        "CREATE TABLE aliases(alias TEXT,canonical_id TEXT,lang TEXT);"
+        "INSERT INTO units VALUES('000010','Terminator Squad','终结者小队');"
+        "INSERT INTO aliases VALUES('终结者部队','000010','zh');")
+    conn.close()
+    assert load_zh_aliases(db) == {"终结者部队": "000010"}
+    assert load_alias_expansions(db) == {"终结者部队": "终结者小队 Terminator Squad"}
+    assert load_retired_aliases(db) == {}
+
+
 @pytest.fixture(scope="module")
 def filtered_resolver(tmp_path_factory, retirement_assets):
     from db_compile.aliases import populate_aliases
