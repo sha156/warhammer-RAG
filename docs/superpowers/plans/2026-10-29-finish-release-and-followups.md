@@ -35,7 +35,7 @@ and will overwrite the database again.
 | F2 | Staged update + safe weekly job | R9 (F2.1–F2.3); F1 (rest) | F1 (F2.1–F2.3 only) | strongest | L | F2.1–F2.3 merged in PR #80 (`a9836e4b3`); F2.4–F2.5 merged in PR #83 (`ee3745be7`); F2.6 task re-enabled 2026-11-28 — exit waits on the 2026-11-29 04:00 scheduled run |
 | F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | todo |
 | F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | todo |
-| F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | F5.1 prepared on `feat/f5-sororitas-dg-reconcile`; F5.2 prepared on `feat/f5-ts-agents-reconcile`; F5.3–F5.5 pending |
+| F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | F5.1 and F5.2 preparation merged (PRs #86 and #90). F5.3 consolidates 13 overlays (2 integrated, 11 prepared, 0 unstarted). F5.4 catalogue check complete. Literal PDF re-verification and F5.5 rehearsal/promotion remain open. |
 | F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | keyword section links merged in PR #87 (`53b189760`); finding 8 (synthetic price fixtures) merged in PR #88 (`bfa22524c`); benchmark #41 (Ork Boyz official abilities) merged in PR #89 (`e6920424e`); other tasks open |
 | F7 | Docker restart durability | R7 | anything | default | S | F7.1 start-on-login enabled 2026-11-28; F7.2 runbook `docs/operations/docker-restart.md`; F7.3 waits for the next natural reboot |
 | F8 | Repo hygiene + CLAUDE.md trim | R9; F1, F2, F5 for their worktrees | — | default | M | todo |
@@ -898,18 +898,16 @@ source; tests and lint are green.
 
 **Context**
 
-- The shared report is `docs/superpowers/reports/2026-10-01-official-field-preflight-acceptance.md`.
-- Daemons/Necrons is already integrated (`6552314b5`, `b30ad297d`).
-- Sororitas/Death Guard: `feat/f5-sororitas-dg-reconcile` carries the 33 + 19
-  decisions from `gnhf/objective-finish-eve-d1d51d`. The preparation reconciles
-  35 rows / 54 cells against the current release copy and records the deferred
-  Chinese, DSL and storage findings in the shared report. Not promoted.
-- Thousand Sons/Agents: `feat/f5-ts-agents-reconcile` carries the 60 source-record
-  decisions (56 text/keyword/FAQ + 4 numeric groups) from
-  `gnhf/objective-finish-onl-ce6398`. The preparation reconciles 43 rows / 51 cells
-  against the current release copy and records the deferred Chinese, DSL and storage
-  findings in the shared report. Not promoted.
-- The goal is all 13 overlays.
+- The [shared report](../reports/2026-10-01-official-field-preflight-acceptance.md#f53-consolidated-overlay-ledger)
+  accounts for all 13 overlays and 323 proposed rows / 440 cells.
+- The Daemons/Necrons preparation report is integrated (`6552314b5`, `b30ad297d`).
+- Sororitas/Death Guard preparation merged through PR #86 (`4e9bfa377`). It
+  carries the 33 + 19 decisions from `gnhf/objective-finish-eve-d1d51d` and
+  reconciles 35 rows / 54 cells on a release copy.
+- Thousand Sons/Agents preparation merged through PR #90 (`b4de4dce8`). It
+  carries the 60 source-record decisions (56 text/keyword/FAQ + 4 numeric groups)
+  from `gnhf/objective-finish-onl-ce6398` and reconciles 43 rows / 51 cells on a
+  release copy. Both merged pair deltas remain test fixtures.
 
 **Tasks**
 
@@ -922,9 +920,11 @@ source; tests and lint are green.
    late-prior rollback (Kairos `000004123_w2`). Five literal official anchors are
    pinned. Unwavering Phalanx needs DSL re-encoding before promotion. The fixture
    is confined to tests.
-3. Combine all of them into the shared report.
-4. Re-verify against the current official PDFs. The sources were frozen on Sept 30;
-   use F3's triage.
+3. **Done.** Combine all 13 overlays into the shared report.
+4. **Catalogue check done.** The official English and Chinese links changed for
+   Sororitas, Adeptus Mechanicus and Imperial Agents. Custodes has a new Printed
+   Product Update in both languages. Re-verify the prepared decisions against the
+   current official PDFs using F3's triage and the September 30 frozen sources.
 5. Do a guarded copied rehearsal (A/B/C row-state chains, rollback and idempotency
    controls), then promote the data, DSL, Chinese and wiki changes.
 
