@@ -508,15 +508,22 @@ sys.exit(code)
 '''
 
 
-def _capture_sources(stage: Path) -> None:
-    """Capture metadata/prices/list once, only inside the audited private child.
+_RENDERED_CATALOGUE = "captures/downloads/category.html"
 
-    Downloads are a strict HTTP anchor observation, not a browser rendering or
-    PDF capture. A JS-only/blocked/empty page fails rather than becoming a
-    successful cached observation. Existing lossless MFM and list parsers own
-    their respective sources; no detail calls or BSData pull occur here.
-    """
-    import urllib.request
+
+class CatalogueRenderError(RuntimeError):
+    """The parent could not render the official downloads page."""
+
+
+def _catalogue_category(categories: Iterable[str]) -> str:
+    categories = tuple(categories)
+    if categories != ("warhammer-40000",):
+        raise ValueError("Fresh catalogue requires the reviewed 40K category")
+    return categories[0]
+
+
+def _capture_sources(stage: Path) -> None:
+    """Capture prices/list and parse the parent-rendered catalogue in the audited child."""
     from urllib.parse import urlsplit
     from db_compile import downloads, mfm_sync
     from db_compile.mfm_source import _Tree
@@ -540,18 +547,12 @@ def _capture_sources(stage: Path) -> None:
         _write_json(trial / "db_sources/blacklibrary/units.json", units)
 
     spec = json.loads((stage / "trial-config.json").read_text(encoding="utf-8"))
-    categories = spec["config"]["categories"]
-    if len(categories) != 1 or categories[0] != "warhammer-40000":
-        raise ValueError("Fresh catalogue requires the reviewed 40K category")
-    url = downloads.CAT_URL.format(slug=categories[0])
-    request = urllib.request.Request(url, headers={"User-Agent": downloads._UA})
-    with urllib.request.urlopen(request, timeout=40) as response:
-        if response.status != 200 or response.geturl() != url:
-            raise ValueError("Fresh catalogue HTTP status/identity failed")
-        raw = response.read()
-    capture_dir = stage / "captures/downloads"
-    capture_dir.mkdir(parents=True)
-    (capture_dir / "category.html").write_bytes(raw)
+    category = _catalogue_category(spec["config"]["categories"])
+    url = downloads.CAT_URL.format(slug=category)
+    raw = (stage / _RENDERED_CATALOGUE).read_bytes()
+    fingerprint = {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+    if fingerprint != spec["rendered_catalogue"]["raw"]:
+        raise ValueError("Rendered catalogue fingerprint mismatch")
     documents, seen = [], set()
     for node in _Tree(raw.decode("utf-8")).root.walk():
         href = node.attrs.get("href", "")
@@ -569,15 +570,15 @@ def _capture_sources(stage: Path) -> None:
             filename=downloads._filename_of(href), url=href)))
     if not documents or len({d["title"] for d in documents}) != len(documents):
         raise ValueError("Fresh catalogue is empty or has duplicate document identities")
-    observed_at = datetime.now(timezone.utc).isoformat()
+    observed_at = spec["rendered_catalogue"]["observed_at"]
     _write_json(trial / "db_sources/downloads/catalogue.json", {
         "fetched_at": observed_at, "documents": documents})
     _write_json(stage / "capture-result.json", {
         "new_capture": True, "fallback_used": False, "details_refetched": False,
         "bsdata_pulled": False, "body_certification": False,
-        "downloads": {"url": url, "observed_at": observed_at,
-                      "raw": _fingerprint(capture_dir / "category.html"),
-                      "scope": "HTTP PDF anchors only; no HEAD/PDF/browser capture"},
+        "downloads": {"url": url, "observed_at": observed_at, "raw": fingerprint,
+                      "records": len(documents),
+                      "scope": "Browser-rendered catalogue PDF anchors only; no HEAD or PDF bodies"},
         "list": {"records": len(units), "sanitized": True},
         "publication": False, "pending_review": True})
 
@@ -602,8 +603,9 @@ def run_staged_update(
 ) -> Path:
     """Rebuild, restore and review retained inputs in an offline private copy.
 
-    Fresh mode captures prices/list/catalogue only in an audited copied child;
-    offline mode requires explicit retained raw/catalogue inputs. No live update,
+    Fresh mode renders the catalogue before the audited copied child captures
+    prices/list and parses the rendered HTML. Offline mode requires explicit
+    retained raw/catalogue inputs. No live update,
     source promotion, BSData pull, detail fetch or model call occurs.
     All warnings remain reviewable. Success means a complete pending-review
     copied trial, never permission to publish or full current-source coverage.
@@ -704,9 +706,28 @@ def run_staged_update(
         config = {f.name: getattr(cfg, f.name) for f in fields(cfg)}
         config.update(path_fields)
         config.update(bsdata="db_sources/bsdata", offline=True, fetch_mfm=False, check_downloads=False)
-        _write_json(stage / "trial-config.json", {
-            "config": config, "path_fields": list(path_fields) + ["bsdata"],
-            "retained_bundle": bundle_destination, "historical_snapshot": history_evidence})
+        spec = {"config": config, "path_fields": list(path_fields) + ["bsdata"],
+                "retained_bundle": bundle_destination, "historical_snapshot": history_evidence}
+        if not cfg.offline:
+            from db_compile import downloads
+
+            category = _catalogue_category(cfg.categories)
+            status.update(phase="rendering_private_catalogue", pipeline_run=False)
+            _write_json(stage / "run-status.json", status)
+            try:
+                rendered = downloads.render_category_html(category)
+            except Exception as error:
+                reason = f"Official downloads catalogue render failed for {category}"
+                status["failure_reason"] = f"{reason}. Check SCRAPLING_PYTHON and browser connectivity."
+                raise CatalogueRenderError(reason) from error
+            html_path = stage / _RENDERED_CATALOGUE
+            html_path.parent.mkdir(parents=True)
+            html_path.write_bytes(rendered)
+            spec["rendered_catalogue"] = {
+                "observed_at": datetime.now(timezone.utc).isoformat(),
+                "raw": _fingerprint(html_path),
+            }
+        _write_json(stage / "trial-config.json", spec)
         if not cfg.offline:
             status.update(phase="capturing_private_sources", pipeline_run=False)
             _write_json(stage / "run-status.json", status)
