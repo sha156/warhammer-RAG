@@ -711,6 +711,65 @@ class TestAmbiguousIsNotEmpty:
         assert "## Exception" not in result.answer
         assert "An indivisible" not in result.answer
 
+    def test_emergency_answer_excerpt_keeps_oversized_first_wiki_section(self):
+        prefix = "## Attack sequence\n\nResolve each attack in order."
+        wiki_body = prefix + "\n\n" + "Roll to hit before rolling to wound. " * 40
+        tools = _fake_tools(search_wiki=lambda query: {
+            "found": True, "page": None,
+            "results": [{"title": "Wiki title", "summary": wiki_body}],
+        })
+        llm = ScriptedLLM("判", steps=[
+            {"type": "tool_call", "tool": "search_wiki", "args": {"query": "攻击序列"}},
+            {"type": "tool_call", "tool": "search_wiki", "args": {"query": "again"}},
+        ])
+
+        result = AgentLoop(llm=llm, tools=tools, max_steps=1).run("怎么结算攻击？")
+
+        assert result.degraded
+        assert "- Wiki title：\n\n" in result.answer
+        excerpt = result.answer.split("- Wiki title：\n\n", 1)[1]
+        assert excerpt == prefix + "\n（节选，完整内容见原页面）"
+        assert len(excerpt) <= 900
+
+    def test_fallback_answer_excerpt_keeps_single_oversized_pdf_passage(self):
+        prefix = "先完成当前攻击的结算。"
+        passage = prefix + "接着依次结算对同一目标分配的所有其余攻击" * 150
+        tools = _fake_tools(rag_search=lambda query: {"found": True, "passages": [
+            {"book": "Core Rules", "page": 18, "text": passage},
+        ]})
+        llm = ScriptedLLM("判", steps=[
+            {"type": "tool_call", "tool": "search_wiki", "args": {"query": "攻击序列"}},
+        ])
+
+        result = AgentLoop(llm=llm, tools=tools, max_steps=1).run("怎么结算攻击？")
+
+        assert result.degraded
+        assert result.tool_calls == ["search_wiki", "rag_search"]
+        assert "\n- 《Core Rules》第18页：\n\n" + prefix + "\n（节选，完整原文见所引页码）" in result.answer
+
+    def test_emergency_answer_keeps_oversized_top_pdf_passage_before_small_passage(self):
+        prefix = "Resolve the current attack before rolling for the next one."
+        oversized = prefix + "\n" + "Use the target unit's Toughness for each wound roll. " * 60
+        second = "After resolving all attacks, remove any destroyed models."
+        tools = _fake_tools(rag_search=lambda query: {"found": True, "passages": [
+            {"book": "Core Rules", "page": 18, "text": oversized},
+            {"book": "Core Rules", "page": 19, "text": second},
+        ]})
+        llm = ScriptedLLM("判", steps=[
+            {"type": "tool_call", "tool": "rag_search", "args": {"query": "攻击序列"}},
+            {"type": "tool_call", "tool": "rag_search", "args": {"query": "again"}},
+        ])
+
+        result = AgentLoop(llm=llm, tools=tools, max_steps=1).run("怎么结算攻击？")
+
+        assert result.degraded
+        expected = (
+            "\n- 《Core Rules》第18页：\n\n" + prefix + "\n（节选，完整原文见所引页码）"
+            "\n- 《Core Rules》第19页：" + second
+        )
+        assert result.answer.endswith(expected)
+        assert len(expected) <= 2600
+
 
 class TestUnknownToolName:
     def test_unknown_tool_call_is_reported_back_and_loop_continues(self):

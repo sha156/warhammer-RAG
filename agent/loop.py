@@ -246,8 +246,23 @@ _WIKI_EXCERPT_LIMIT = 900
 _WIKI_HEADING_BOUNDARY = re.compile(r"(?m)(?=^#{1,6}[ \t]+\S)")
 
 
+def _truncate_evidence_excerpt(text: str, limit: int, marker: str) -> str:
+    suffix = "\n" + marker
+    text_limit = limit - len(suffix)
+    for separator in ("\n\n", "\n"):
+        boundary = text.rfind(separator, 1, text_limit + len(separator))
+        if boundary > 0:
+            return text[:boundary].rstrip() + suffix
+
+    prefix = text[:text_limit]
+    sentence_end = max(prefix.rfind(mark) for mark in "。！？.!?")
+    if sentence_end >= 0:
+        prefix = prefix[:sentence_end + 1]
+    return prefix.rstrip() + suffix
+
+
 def _wiki_evidence_excerpt(body: Any) -> str:
-    """Keep a prefix of complete sections with their headings and original formatting."""
+    """Keep complete sections, excerpting the first if it cannot fit whole."""
     text = str(body or "").strip()
     sections = []
     size = 0
@@ -255,6 +270,10 @@ def _wiki_evidence_excerpt(body: Any) -> str:
         if not section:
             continue
         if len(section) + size > _WIKI_EXCERPT_LIMIT:
+            if not sections:
+                return _truncate_evidence_excerpt(
+                    section, _WIKI_EXCERPT_LIMIT, "（节选，完整内容见原页面）",
+                )
             break
         sections.append(section)
         size += len(section)
@@ -266,22 +285,34 @@ def _evidence_excerpt(label: str, text: str) -> str:
     return label + separator + text
 
 
-def _rag_evidence_facts(passages: List[Dict[str, Any]]) -> List[str]:
-    """Keep whole ranked passages within one recovery budget."""
+def _rag_evidence_facts(
+    passages: List[Dict[str, Any]], *, max_passages: Optional[int] = None,
+) -> List[str]:
+    """Keep ranked passages within budget, excerpting the first if necessary."""
     facts = []
     remaining = _EVIDENCE_PASSAGE_BUDGET
+    bullet_size = len("\n- ")
     for passage in passages:
         if not isinstance(passage, dict):
             continue
         text = str(passage.get("text") or "").strip()
         if not text:
             continue
+        if max_passages is not None:
+            if max_passages == 0:
+                break
+            max_passages -= 1
         citation = "《{}》第{}页".format(passage.get("book", "未知"), passage.get("page", "?"))
         fact = _evidence_excerpt(citation, text)
-        cost = len(fact) + len("\n- ")
-        if cost <= remaining:
-            facts.append(fact)
-            remaining -= cost
+        if len(fact) + bullet_size > remaining:
+            if facts:
+                continue
+            label = f"{citation}：\n\n"
+            fact = label + _truncate_evidence_excerpt(
+                text, remaining - len(label) - bullet_size, "（节选，完整原文见所引页码）",
+            )
+        facts.append(fact)
+        remaining -= len(fact) + bullet_size
     return facts
 
 
@@ -816,9 +847,9 @@ class AgentLoop:
                         "这是检索侧环境故障，不能据此判断相关规则/单位是否存在，"
                         "请修复检索环境后重试，或查阅原始规则书。")
             return f"⚠️ 已降级到兜底检索，但仍未找到相关内容（{note}）。"
-        facts = _rag_evidence_facts(passages[:3])
+        facts = _rag_evidence_facts(passages, max_passages=3)
         if not facts:
-            return f"⚠️ 已降级到兜底检索（{note}）。段落过长或缺少正文，请查阅引用的来源。"
+            return f"⚠️ 已降级到兜底检索（{note}）。检索结果缺少正文，请查阅引用的来源。"
         lines = [f"⚠️ 已降级到兜底检索（{note}），供参考的原文片段："]
         lines.extend(f"- {fact}" for fact in facts)
         return "\n".join(lines)
