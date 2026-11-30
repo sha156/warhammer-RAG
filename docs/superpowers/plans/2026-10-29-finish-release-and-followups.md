@@ -32,17 +32,17 @@ and will overwrite the database again.
 | R8c | Paid v3.7 re-run after R8a/R8b, per-question comparison with the 2026-11-28 run | R8a, R8b | — | strongest triages | S | done 2026-11-28 at `7de9fcc05`: 89 ✅ / 15 ⚠️ / 11 ❌ = 77.4 (from 72.2), degraded 32 → 32; up 8 (#14–17, #80, #107, #108, #119), down 2 (#10 judge variance on the same answer, #41 volatile), 0 regressions from R8a/R8b; coverage 6 qualified / 15 missing / 0 rejected (corrected 2026-11-28, see `R8/R8c/coverage-reconciliation.txt`) → F16 (`R8/R8c/REPORT.md`) |
 | R9 | Release: PR text, merge, handoff notes | R7, R8 | — | default | M | done 2026-11-28: CI skip fix `820951454` (hosted 5,101 passed / 586 skipped), release notes as PR body, PR #75 merged as a merge commit; CLAUDE.md status, devlog, error-notes, learn-notes and memory updated |
 | F1 | Finish the authority rebuild | R9 | F5-prep, F6, F7 | strongest | XL | done — merged in PR #81 (`c230da568`) |
-| F2 | Staged update + safe weekly job | R9 (F2.1–F2.3); F1 (rest) | F1 (F2.1–F2.3 only) | strongest | L | F2.1–F2.3 merged in PR #80 (`a9836e4b3`); F2.4–F2.5 merged in PR #83 (`ee3745be7`); F2.6 task re-enabled 2026-11-28 — exit waits on the 2026-11-29 04:00 scheduled run |
+| F2 | Staged update + safe weekly job | R9 (F2.1–F2.3); F1 (rest) | F1 (F2.1–F2.3 only) | strongest | L | F2.1–F2.3 merged in PR #80 (`a9836e4b3`); F2.4–F2.5 merged in PR #83 (`ee3745be7`); F2.6 renders the official downloads page in the parent and passes hashed HTML to the audited child. Exit still requires a completed scheduled run. |
 | F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | todo |
 | F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | todo |
-| F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | F5.1 prepared on `feat/f5-sororitas-dg-reconcile`; F5.2 prepared on `feat/f5-ts-agents-reconcile`; F5.3–F5.5 pending |
+| F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | F5.1 and F5.2 preparation merged (PR #86 `4e9bfa377`, PR #90 `b4de4dce8`). F5.3 consolidates 13 overlays (2 integrated, 11 prepared, 0 unstarted). F5.4 catalogue check complete. Literal PDF re-verification and F5.5 rehearsal/promotion remain open. |
 | F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | keyword links merged in PR #87 (`53b189760`); synthetic price fixtures in #88 (`bfa22524c`); benchmark #41 in #89 (`e6920424e`); [long-tail source audit](../reports/2026-11-29-f6-long-tail.md) complete: Ork full rules and two Bike weapon names unverified; 13/47 historical spellings evidenced; one Black Library listing recovered, four quarantines still fail; nothing imported |
 | F7 | Docker restart durability | R7 | anything | default | S | F7.1 start-on-login enabled 2026-11-28; F7.2 runbook `docs/operations/docker-restart.md`; F7.3 waits for the next natural reboot |
 | F8 | Repo hygiene + CLAUDE.md trim | R9; F1, F2, F5 for their worktrees | — | default | M | todo |
 | F9 | Card/chat abilities keep English rows; stop counting the faction heading (Captain, R7 chat 06) | R9 | F1–F7 | default | M | done — merged in PR #76 (`f459b096c`) |
 | F10 | 07b Core-Rules coverage: section-aware retrieval (§05.04 with p.16–17), passage-aware packing instead of the 2,600/1,200 character cut, keep retrieved evidence when the step budget ends instead of `_fallback` replacing it | R9 | F1–F9 | strongest | M | done — merged in PR #82 (`96c227fda`); open: live 07b replay/benchmark not run, 500-character emergency summary cut, natural-language 07b query 1/5 |
 | F11 | Tighten the `get_entity` unique-title-substring fallback: 49 newly surfaced wrong pages (e.g. `Blast` → Kustom Boosta-blasta, `增援` → 撤退并增援); try Latin word boundaries, query/title length ratio ≈0.5, skip keyword names; keep the multiple-title hint through the near-miss return | R9 | F1–F10 | default | S | done — merged in PR #78 (`0f2f76c76`) |
-| F12 | Restore identity-only aliases for retired spellings that still name live units (XV107, 冷星战斗服指挥官, 幻影泰坦, 警戒者小队, 坦克指挥官 → ambiguous), clean `name_zh` suffixes such as （疑似删除）, re-pin the DB (R8 #4, #44, #52, #63, #111) | R9 | F1 | strongest | M | implemented on `fix/f12-retired-aliases` with seven alias rows. The #44/#52 answer-key spellings 守护者小队 and 掠夺者小队 were deliberately excluded for lack of source evidence. Live DB re-pinned to `ee24511401ce…` after copy rehearsals and native verification (`finish/F12/laptop-run-2/`); not merged. |
+| F12 | Restore identity-only aliases for retired spellings that still name live units (XV107, 冷星战斗服指挥官, 幻影泰坦, 警戒者小队, 坦克指挥官 → ambiguous), clean `name_zh` suffixes such as （疑似删除）, re-pin the DB (R8 #4, #44, #52, #63, #111) | R9 | F1 | strongest | M | done — merged in PR #91 (`99c157da0`) |
 | F13 | DB corrections: Berzerkers T5 (World Eaters FP v1.3), #114/#115 point values vs the Sep 14 MFM | F3 | — | strongest | S | todo (known v3.7 README divergences) |
 | F14 | Weapon-name lookup from DB weapon rows (R8 #3, 高能融合炮) | R9 | F12 | default | M | todo |
 | F15 | Keep earlier tool findings when the loop falls back to PDF search (R8 #119) | R9 | F10 | strongest | S | done — merged in PR #77 (`23b179bcb`) |
@@ -898,18 +898,16 @@ source; tests and lint are green.
 
 **Context**
 
-- The shared report is `docs/superpowers/reports/2026-10-01-official-field-preflight-acceptance.md`.
-- Daemons/Necrons is already integrated (`6552314b5`, `b30ad297d`).
-- Sororitas/Death Guard: `feat/f5-sororitas-dg-reconcile` carries the 33 + 19
-  decisions from `gnhf/objective-finish-eve-d1d51d`. The preparation reconciles
-  35 rows / 54 cells against the current release copy and records the deferred
-  Chinese, DSL and storage findings in the shared report. Not promoted.
-- Thousand Sons/Agents: `feat/f5-ts-agents-reconcile` carries the 60 source-record
-  decisions (56 text/keyword/FAQ + 4 numeric groups) from
-  `gnhf/objective-finish-onl-ce6398`. The preparation reconciles 43 rows / 51 cells
-  against the current release copy and records the deferred Chinese, DSL and storage
-  findings in the shared report. Not promoted.
-- The goal is all 13 overlays.
+- The [shared report](../reports/2026-10-01-official-field-preflight-acceptance.md#f53-consolidated-overlay-ledger)
+  accounts for all 13 overlays and 323 proposed rows / 440 cells.
+- The Daemons/Necrons preparation report is integrated (`6552314b5`, `b30ad297d`).
+- Sororitas/Death Guard preparation merged through PR #86 (`4e9bfa377`). It
+  carries the 33 + 19 decisions from `gnhf/objective-finish-eve-d1d51d` and
+  reconciles 35 rows / 54 cells on a release copy.
+- Thousand Sons/Agents preparation merged through PR #90 (`b4de4dce8`). It
+  carries the 60 source-record decisions (56 text/keyword/FAQ + 4 numeric groups)
+  from `gnhf/objective-finish-onl-ce6398` and reconciles 43 rows / 51 cells on a
+  release copy. Both merged pair deltas remain test fixtures.
 
 **Tasks**
 
@@ -922,9 +920,11 @@ source; tests and lint are green.
    late-prior rollback (Kairos `000004123_w2`). Five literal official anchors are
    pinned. Unwavering Phalanx needs DSL re-encoding before promotion. The fixture
    is confined to tests.
-3. Combine all of them into the shared report.
-4. Re-verify against the current official PDFs. The sources were frozen on Sept 30;
-   use F3's triage.
+3. **Done.** Combine all 13 overlays into the shared report.
+4. **Catalogue check done.** The official English and Chinese links changed for
+   Sororitas, Adeptus Mechanicus and Imperial Agents. Custodes has a new Printed
+   Product Update in both languages. Re-verify the prepared decisions against the
+   current official PDFs using F3's triage and the September 30 frozen sources.
 5. Do a guarded copied rehearsal (A/B/C row-state chains, rollback and idempotency
    controls), then promote the data, DSL, Chinese and wiki changes.
 

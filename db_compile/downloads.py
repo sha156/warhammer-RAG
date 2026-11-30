@@ -36,23 +36,28 @@ DEFAULT_PY311 = (r"C:\Users\Administrator\AppData\Local\Programs"
 _UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
        "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
 
-# 传给 3.11 的渲染脚本：scrapling 无头渲染分类页 → 输出 [{title, url}] 的 JSON。
+# 传给 3.11 的渲染脚本：scrapling 无头渲染分类页，输出链接或 HTML 的 JSON。
 # 只依赖 scrapling + stdlib，保持自包含（用 -c 传入，不落临时文件）。
 _RENDER_SRC = r"""
 import json, sys
 from scrapling.fetchers import StealthyFetcher
-url = sys.argv[1]
+url, output = sys.argv[1:]
 page = StealthyFetcher.fetch(url, headless=True, network_idle=True, timeout=90000)
-seen, out = set(), []
-for a in page.css("a"):
-    href = a.attrib.get("href", "") or ""
-    if ".pdf" not in href.lower():
-        continue
-    if href in seen:
-        continue
-    seen.add(href)
-    out.append({"title": (a.text or "").strip(), "url": href})
-print("__WH40K_JSON__" + json.dumps({"status": page.status, "items": out}))
+payload = {"status": page.status, "url": page.url}
+if output == "html":
+    payload["html"] = page.body.decode("utf-8")
+else:
+    seen, out = set(), []
+    for a in page.css("a"):
+        href = a.attrib.get("href", "") or ""
+        if ".pdf" not in href.lower():
+            continue
+        if href in seen:
+            continue
+        seen.add(href)
+        out.append({"title": (a.text or "").strip(), "url": href})
+    payload["items"] = out
+print("__WH40K_JSON__" + json.dumps(payload))
 """
 
 
@@ -87,12 +92,7 @@ def _filename_of(url: str) -> str:
     return url.rstrip("/").split("/")[-1].split("?")[0]
 
 
-def render_category(slug: str, py311: Optional[str] = None,
-                    timeout: int = 150) -> List[DocEntry]:
-    """shell out 到 3.11+scrapling 渲染分类页，返回 [DocEntry]（未含 HEAD 元数据）。
-
-    抛 RuntimeError（附清晰原因）当：解释器不存在 / scrapling 缺失 / 渲染无输出。
-    """
+def _render_payload(slug: str, py311: Optional[str], timeout: int, output: str) -> Dict:
     py = py311 or resolve_py311()
     if not Path(py).exists():
         raise RuntimeError(
@@ -100,8 +100,8 @@ def render_category(slug: str, py311: Optional[str] = None,
             f"可设环境变量 SCRAPLING_PYTHON 指向正确路径")
     url = CAT_URL.format(slug=slug)
     try:
-        proc = subprocess.run([py, "-c", _RENDER_SRC, url],
-                              capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run([py, "-c", _RENDER_SRC, url, output],
+                              capture_output=True, encoding="utf-8", errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired as e:
         raise RuntimeError(f"渲染 {slug} 超时（{timeout}s）") from e
     marker = "__WH40K_JSON__"
@@ -111,7 +111,29 @@ def render_category(slug: str, py311: Optional[str] = None,
         if "No module named 'scrapling'" in (proc.stderr or ""):
             raise RuntimeError(f"{py} 未安装 scrapling")
         raise RuntimeError(f"渲染 {slug} 无有效输出：{tail}")
-    payload = json.loads(line[len(marker):])
+    if proc.returncode != 0:
+        raise RuntimeError(f"渲染 {slug} 进程失败（exit={proc.returncode}）")
+    return json.loads(line[len(marker):])
+
+
+def render_category_html(slug: str, py311: Optional[str] = None, timeout: int = 150) -> bytes:
+    """Return UTF-8 browser-rendered HTML for the staged update's strict parser."""
+    payload = _render_payload(slug, py311, timeout, "html")
+    if payload.get("status") != 200 or payload.get("url") != CAT_URL.format(slug=slug):
+        raise RuntimeError("Rendered catalogue HTTP status/identity failed")
+    html = payload.get("html")
+    if not isinstance(html, str) or not html.strip():
+        raise RuntimeError("Renderer returned no catalogue HTML")
+    return html.encode("utf-8")
+
+
+def render_category(slug: str, py311: Optional[str] = None,
+                    timeout: int = 150) -> List[DocEntry]:
+    """shell out 到 3.11+scrapling 渲染分类页，返回 [DocEntry]（未含 HEAD 元数据）。
+
+    抛 RuntimeError（附清晰原因）当：解释器不存在 / scrapling 缺失 / 渲染无输出。
+    """
+    payload = _render_payload(slug, py311, timeout, "items")
     items = payload.get("items") or []
     if not items:
         # 渲染跑通但 0 个 PDF 链接：官方页不可能一份文档都没有，几乎必是

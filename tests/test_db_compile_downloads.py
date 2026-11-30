@@ -4,6 +4,7 @@
 渲染（scrapling→3.11）与 HEAD 走网络的部分靠 mock subprocess/head_meta 覆盖关键分支；
 本文件锁死「版本信号 = 文件名哈希」的 diff 判定，这是监控能否报对改版的核心。
 """
+import json
 import sys
 
 import pytest
@@ -60,9 +61,10 @@ def test_summarize_counts_across_categories():
 
 
 class _FakeProc:
-    def __init__(self, stdout, stderr=""):
+    def __init__(self, stdout, stderr="", returncode=0):
         self.stdout = stdout
         self.stderr = stderr
+        self.returncode = returncode
 
 
 def test_render_category_empty_result_raises_not_all_removed(monkeypatch):
@@ -82,6 +84,23 @@ def test_render_category_nonempty_parses(monkeypatch):
     entries = dl.render_category("warhammer-40000", py311=sys.executable)
     assert len(entries) == 1
     assert entries[0].filename == "core-abc.pdf"
+
+
+@pytest.mark.parametrize("status, url, html, exit_code, error", [
+    (200, dl.CAT_URL.format(slug="warhammer-40000"), "<p>规则</p>", 0, None),
+    (503, dl.CAT_URL.format(slug="warhammer-40000"), "<p>Blocked</p>", 0, "status/identity"),
+    (200, "https://www.warhammer-community.com/", "<p>Redirect</p>", 0, "status/identity"),
+    (200, dl.CAT_URL.format(slug="warhammer-40000"), "", 0, "no catalogue HTML"),
+    (200, dl.CAT_URL.format(slug="warhammer-40000"), "<p>规则</p>", 1, "exit=1"),
+])
+def test_render_category_html_checks_renderer_result(monkeypatch, status, url, html, exit_code, error):
+    payload = "__WH40K_JSON__" + json.dumps({"status": status, "url": url, "html": html})
+    monkeypatch.setattr(dl.subprocess, "run", lambda *a, **k: _FakeProc(payload, returncode=exit_code))
+    if error:
+        with pytest.raises(RuntimeError, match=error):
+            dl.render_category_html("warhammer-40000", py311=sys.executable)
+    else:
+        assert dl.render_category_html("warhammer-40000", py311=sys.executable) == html.encode("utf-8")
 
 
 def test_harvest_aggregates_head_failures(monkeypatch, capsys):
