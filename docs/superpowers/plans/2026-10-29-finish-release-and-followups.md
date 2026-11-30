@@ -36,7 +36,7 @@ and will overwrite the database again.
 | F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | todo |
 | F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | todo |
 | F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | F5.1 and F5.2 preparation merged (PR #86 `4e9bfa377`, PR #90 `b4de4dce8`). F5.3 consolidates 13 overlays (2 integrated, 11 prepared, 0 unstarted). F5.4 catalogue check complete. Literal PDF re-verification and F5.5 rehearsal/promotion remain open. |
-| F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | keyword section links merged in PR #87 (`53b189760`); finding 8 (synthetic price fixtures) merged in PR #88 (`bfa22524c`); benchmark #41 (Ork Boyz official abilities) merged in PR #89 (`e6920424e`); other tasks open |
+| F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | keyword links merged in PR #87 (`53b189760`); synthetic price fixtures in #88 (`bfa22524c`); benchmark #41 in #89 (`e6920424e`); [long-tail source audit](../reports/2026-11-29-f6-long-tail.md) complete: Ork full rules and two Bike weapon names unverified; 13/47 historical spellings evidenced; one Black Library listing recovered, four quarantines still fail; nothing imported |
 | F7 | Docker restart durability | R7 | anything | default | S | F7.1 start-on-login enabled 2026-11-28; F7.2 runbook `docs/operations/docker-restart.md`; F7.3 waits for the next natural reboot |
 | F8 | Repo hygiene + CLAUDE.md trim | R9; F1, F2, F5 for their worktrees | — | default | M | todo |
 | F9 | Card/chat abilities keep English rows; stop counting the faction heading (Captain, R7 chat 06) | R9 | F1–F7 | default | M | done — merged in PR #76 (`f459b096c`) |
@@ -934,15 +934,25 @@ source; tests and lint are green.
 
 - **Depends on:** R9. **Model:** default.
 
+The 2026-11-29 [source audit](../reports/2026-11-29-f6-long-tail.md) completed the
+four searches below without changing runtime data. Keep unresolved items open for
+new source evidence; repeat Black Library rechecks periodically.
+
 Tasks:
 - Find public official rules for Gunwagon, Runtherd and the 28 Ork enhancement keys.
-  Keep the preview labels.
+  **Audit:** MFM confirms all prices, but the full target rules were not verified.
+  Keep the existing Nazdreg and five enhancement preview labels.
 - Add Chinese names for Captain on Bike `000002702_w4` and `_w9` only with source
-  evidence.
-- Search for provenance for the 47 unsupported historical canonical names; otherwise
-  they stay unproven.
+  evidence. **Audit:** the official Chinese PDFs and Black Library do not establish
+  either exact profile's Chinese name; retain English.
+- Search for provenance for the 47 unsupported historical canonical names.
+  **Audit:** 13 exact spellings have non-retired evidence (official or separately
+  labeled community source); the other 34 remain unproven outside the retired corpus.
+  No canonical name was changed.
 - Periodically recheck the 4 quarantined Black Library wrong-identity responses and
   the remaining source gaps upstream (`scripts/fetch_blacklibrary_details.py`).
+  **Audit:** fresh identity checks recovered Imperial Space Marine (Legends) `2904`;
+  all four quarantined responses still return the wrong identities. Captures staged only.
 - Fix benchmark #41 (Ork Boyz, partial).
 - In the keyword index, link "规则页 NN.NN" to the core-rules section pages.
   Implemented on `feat/f6-keyword-rule-links`. The generated Markdown and Codex link all
