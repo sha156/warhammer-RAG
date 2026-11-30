@@ -317,7 +317,7 @@ def test_worker_denies_real_default_leaks_and_baseline_mutation(inputs, monkeypa
     elif escape == "timestamp":
         operation = f"os.utime({str(cfg.db)!r}, (0, 0))"
     else:
-        operation = "__import__('socket').create_connection(('127.0.0.1', 9))"
+        operation = "__import__('socket').getaddrinfo('127.0.0.1', 9)"
     worker = module._AUTHORITY_WORKER.replace("    _authority_worker(stage)", f"    {operation}\n    _authority_worker(stage)")
     monkeypatch.setattr(module, "_AUTHORITY_WORKER", worker)
     with pytest.raises(RuntimeError, match="Copied offline authority"):

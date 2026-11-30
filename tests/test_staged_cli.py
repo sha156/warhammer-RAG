@@ -1,4 +1,5 @@
-"""Real CLI dispatch and fake-HTTP private captures on miniature SQLite."""
+"""Real CLI dispatch and private captures on miniature SQLite."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -136,22 +137,28 @@ def test_direct_cli_still_dispatches_existing_update_offline(inputs):
 
 
 def fake_capture(inputs, monkeypatch, failure=None, escape=None):
-    """Substitute HTTP responses, keeping the real child/parsers/pipeline.
-
-    Unexpected URLs/methods fail; this fixture has no network fallback. The
-    copied capture worker's native path audit still surrounds these calls.
-    """
-    from db_compile import staged_update as module
-    root, cfg, raw, catalogue = inputs
+    """Supply rendered HTML and HTTP responses to the real audited capture."""
+    from db_compile import downloads, staged_update as module
+    _, cfg, raw, _ = inputs
     html = (raw / "space-marines.html").read_text(encoding="utf-8")
     html = html.replace("190 pts", "195 pts")
-    catalogue_html = '<a href="https://assets.warhammer-community.com/new.pdf">Core rules</a>'
+    catalogue_html = '<a href="https://assets.warhammer-community.com/new.pdf"><span>Core rules</span></a>'
     if failure == "mfm-parse":
         html = html.replace("190 pts", "bad pts").replace("195 pts", "bad pts")
-    if failure == "downloads-parse":
-        catalogue_html = "<html>No PDF links; a JS shell cannot certify freshness</html>"
+    if failure == "downloads-empty":
+        catalogue_html = "<html>No PDF links</html>"
+    if failure == "downloads-duplicate":
+        catalogue_html += '<a href="https://assets.warhammer-community.com/other.pdf">Core rules</a>'
+    if failure == "downloads-host":
+        catalogue_html = '<a href="https://example.org/new.pdf">Core rules</a>'
+
+    def render(slug):
+        assert slug == "warhammer-40000"
+        return catalogue_html.encode("utf-8")
+
+    monkeypatch.setattr(downloads, "render_category_html", render)
     payload = {
-        "mfm": html, "downloads": catalogue_html, "failure": failure,
+        "mfm": html, "failure": failure,
         "unit": {"id": 1, "gameId": 2, "topName": "Space Marines",
                  "unitName": "新镜像单位", "unitEnglishName": "New mirror unit",
                  "userId": "must-be-sanitized", "token": "must-be-sanitized"},
@@ -174,9 +181,6 @@ def urlopen(request, timeout):
     if url == 'https://mfm.warhammer-community.com/en/space-marines':
         if failure == 'mfm-fetch': raise ValueError('private-http-error')
         return HTTP(url, fixture['mfm'])
-    if url == 'https://www.warhammer-community.com/en-gb/downloads/warhammer-40000/':
-        if failure == 'downloads-fetch': raise ValueError('private-http-error')
-        return HTTP(url, fixture['downloads'])
     raise AssertionError('Unexpected HTTP request')
 class Response:
     def raise_for_status(self): pass
@@ -201,10 +205,18 @@ class Session:
 urllib.request.urlopen = urlopen
 requests.Session = Session
 '''
-    operation = ""
-    if escape:
-        operation = (f"    Path({str(cfg.db)!r})." +
-                     ("read_bytes()" if escape == "read" else "write_bytes(b'bad')") + "\n")
+    operations = {
+        "read": f"Path({str(cfg.db)!r}).read_bytes()",
+        "write": f"Path({str(cfg.db)!r}).write_bytes(b'bad')",
+        "process": "__import__('subprocess').Popen([sys.executable, '-c', 'pass']).wait()",
+        "bind": "__import__('socket').socket().bind(('127.0.0.1', 0))",
+    }
+    operation = f"    {operations[escape]}\n" if escape else ""
+    if failure == "downloads-drift":
+        operation = (
+            "    html = stage / 'captures/downloads/category.html'\n"
+            "    html.write_bytes(html.read_bytes() + b'<!-- changed -->')\n"
+        )
     # Bootstrap is after the audit hook; malicious fixture paths remain denied.
     worker = module._CAPTURE_WORKER.replace("code = 1\ntry:", bootstrap + "\ncode = 1\ntry:")
     worker = worker.replace("    _capture_sources(stage)", operation + "    _capture_sources(stage)")
@@ -231,12 +243,18 @@ def test_fresh_cli_runs_real_private_capture_then_full_offline_pipeline(inputs, 
     captured = json.loads((stage / "capture-result.json").read_text(encoding="utf-8"))
     assert captured["new_capture"] and not captured["fallback_used"]
     assert not captured["details_refetched"] and not captured["bsdata_pulled"]
+    rendered = stage / "captures/downloads/category.html"
+    raw_html = rendered.read_bytes()
+    assert captured["downloads"]["records"] == 1
+    assert captured["downloads"]["raw"] == {
+        "bytes": len(raw_html), "sha256": hashlib.sha256(raw_html).hexdigest()}
     assert (stage / "fixture-list-call.txt").read_text() == "one list request"
     cache = (stage / "trial/db_sources/blacklibrary/units.json").read_text(encoding="utf-8")
     assert "must-be-sanitized" not in cache
     trace = json.loads((stage / "capture-access-trace.json").read_text(encoding="utf-8"))
     assert all(stage in Path(p).parents for p in trace["reads"] + trace["writes"])
     assert not trace["denied_paths"]
+    assert str(rendered) in trace["reads"] and str(rendered) not in trace["writes"]
     assert all(stage / "trial" in Path(p).parents for p in trace["project_modules"].values())
     freshness = json.loads((stage / "freshness-review.json").read_text(encoding="utf-8"))
     assert freshness["new_capture"] and not freshness["body_certification"]
@@ -246,7 +264,8 @@ def test_fresh_cli_runs_real_private_capture_then_full_offline_pipeline(inputs, 
 
 
 @pytest.mark.parametrize("failure", ["mfm-fetch", "mfm-parse", "list-fetch", "list-parse",
-                                     "downloads-fetch", "downloads-parse", "interrupt"])
+                                     "downloads-empty", "downloads-duplicate", "downloads-host",
+                                     "downloads-drift", "interrupt"])
 def test_required_fresh_capture_failure_never_reuses_cache_as_success(inputs, monkeypatch, failure):
     root, cfg, raw, catalogue = inputs
     cfg.offline = False
@@ -261,11 +280,45 @@ def test_required_fresh_capture_failure_never_reuses_cache_as_success(inputs, mo
     assert not status["pipeline_run"] and not status["publication"]
     assert not (stage / "pipeline-result.json").exists()
     assert (stage / "trial/db/wh40k.sqlite").read_bytes() == cfg.db.read_bytes()
+    if failure.startswith("downloads-"):
+        trace = json.loads((stage / "capture-access-trace.json").read_bytes())
+        assert str(stage / "captures/downloads/category.html") in trace["reads"]
+        assert (stage / "capture-worker.log").read_text().strip() == "ValueError"
     verify_outputs(stage)
 
 
-@pytest.mark.parametrize("escape", ["read", "write"])
-def test_capture_child_rejects_active_input_access(inputs, monkeypatch, escape):
+def test_parent_render_failure_aborts_before_capture_worker(inputs, monkeypatch, capsys):
+    from db_compile import downloads
+    from db_compile.__main__ import main
+
+    root, *_ = inputs
+    before = inventory(root)
+    stage = root / "db_sources/staged-update-owned/render-failed"
+
+    def fail_render(slug):
+        raise RuntimeError("private-browser-error")
+
+    monkeypatch.setattr(downloads, "render_category_html", fail_render)
+    monkeypatch.setattr(sys, "argv", ["db_compile", "update", "--stage-only",
+                                     *arguments(inputs, stage, offline=False)])
+    with pytest.raises(SystemExit) as result:
+        main()
+    assert result.value.code == 1
+    assert "CatalogueRenderError" in capsys.readouterr().out
+    assert_outside_stage_unchanged(root, stage, before)
+    status = json.loads((stage / "run-status.json").read_bytes())
+    assert status["status"] == "failed_incomplete" and status["original_inputs_preserved"]
+    assert "Official downloads catalogue render failed" in status["failure_reason"]
+    assert "private-browser-error" not in status["failure_reason"]
+    assert not status["publication"] and not status["pipeline_run"]
+    assert "capture_exit_code" not in status
+    assert not (stage / "capture-worker.py").exists()
+    assert not (stage / "pipeline-result.json").exists()
+    verify_outputs(stage)
+
+
+@pytest.mark.parametrize("escape", ["read", "write", "process", "bind"])
+def test_capture_child_enforces_path_process_and_bind_audit(inputs, monkeypatch, escape):
     root, cfg, *_ = inputs
     cfg.offline = False
     before = inventory(root)
