@@ -10,6 +10,7 @@ LLMClient 是本模块与具体 LLM 供应商之间的边界：真实实现（de
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
@@ -240,6 +241,90 @@ def _name_lookup_scope(tool_name: str, args: Mapping[str, Any], result: Any) -> 
     return f"结构库未解析名称「{name}」。相似名称仅供核对，身份仍待确认。"
 
 
+_EVIDENCE_PASSAGE_BUDGET = 2600
+_WIKI_EXCERPT_LIMIT = 900
+_WIKI_HEADING_BOUNDARY = re.compile(r"(?m)(?=^#{1,6}[ \t]+\S)")
+
+
+def _truncate_evidence_excerpt(text: str, limit: int, marker: str) -> str:
+    suffix = "\n" + marker
+    text_limit = limit - len(suffix)
+    prefix = text[:text_limit]
+    body_start = 0
+    for line in prefix.splitlines(keepends=True):
+        if line.strip() and not _WIKI_HEADING_BOUNDARY.match(line):
+            body_start += len(line) - len(line.lstrip())
+            break
+        body_start += len(line)
+
+    # A heading followed by a blank line is not evidence on its own. Start
+    # looking for boundaries only after the first body character.
+    for separator in ("\n\n", "\n"):
+        boundary = text.rfind(separator, body_start + 1, text_limit + len(separator))
+        if boundary >= 0:
+            return text[:boundary].rstrip() + suffix
+
+    sentence_end = max(prefix.rfind(mark, body_start) for mark in "。！？.!?")
+    if sentence_end >= 0:
+        prefix = prefix[:sentence_end + 1]
+    return prefix.rstrip() + suffix
+
+
+def _wiki_evidence_excerpt(body: Any) -> str:
+    """Keep complete sections, excerpting the first if it cannot fit whole."""
+    text = str(body or "").strip()
+    sections = []
+    size = 0
+    for section in _WIKI_HEADING_BOUNDARY.split(text):
+        if not section:
+            continue
+        if len(section) + size > _WIKI_EXCERPT_LIMIT:
+            if not sections:
+                return _truncate_evidence_excerpt(
+                    section, _WIKI_EXCERPT_LIMIT, "（节选，完整内容见原页面）",
+                )
+            break
+        sections.append(section)
+        size += len(section)
+    return "".join(sections).rstrip()
+
+
+def _evidence_excerpt(label: str, text: str) -> str:
+    separator = "：\n\n" if "\n" in text else "："
+    return label + separator + text
+
+
+def _rag_evidence_facts(
+    passages: List[Dict[str, Any]], *, max_passages: Optional[int] = None,
+) -> List[str]:
+    """Keep ranked passages within budget, excerpting the first if necessary."""
+    facts = []
+    remaining = _EVIDENCE_PASSAGE_BUDGET
+    bullet_size = len("\n- ")
+    for passage in passages:
+        if not isinstance(passage, dict):
+            continue
+        text = str(passage.get("text") or "").strip()
+        if not text:
+            continue
+        if max_passages is not None:
+            if max_passages == 0:
+                break
+            max_passages -= 1
+        citation = "《{}》第{}页".format(passage.get("book", "未知"), passage.get("page", "?"))
+        fact = _evidence_excerpt(citation, text)
+        if len(fact) + bullet_size > remaining:
+            if facts:
+                continue
+            label = f"{citation}：\n\n"
+            fact = label + _truncate_evidence_excerpt(
+                text, remaining - len(label) - bullet_size, "（节选，完整原文见所引页码）",
+            )
+        facts.append(fact)
+        remaining -= len(fact) + bullet_size
+    return facts
+
+
 def _evidence_facts(tool_name: str, result: Any) -> List[str]:
     """Bounded facts for deterministic presentation when synthesis is incomplete."""
     if not isinstance(result, dict):
@@ -276,9 +361,9 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
             faction = getattr(fm, "faction", None)
         if faction:
             title += f"（{faction}）"
-        excerpt = " ".join(str(body or "").split())[:500]
+        excerpt = _wiki_evidence_excerpt(body)
         if excerpt:
-            facts.append(f"{title}：{excerpt}")
+            facts.append(_evidence_excerpt(title, excerpt))
 
     def cross_faction_facts(unit: Dict[str, Any]) -> bool:
         siblings = unit.get("same_name_other_factions") or []
@@ -386,18 +471,11 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
                 summary = (getattr(entry, "summary", None)
                            or getattr(entry, "text", None)
                            or getattr(entry, "content", None))
-            excerpt = " ".join(str(summary or "").split())[:500]
+            excerpt = _wiki_evidence_excerpt(summary)
             if excerpt:
-                facts.append(f"{title or 'Wiki 检索结果'}：{excerpt}")
+                facts.append(_evidence_excerpt(title or "Wiki 检索结果", excerpt))
     elif tool_name == "rag_search":
-        for passage in result.get("passages") or []:
-            if not isinstance(passage, dict):
-                continue
-            excerpt = " ".join(str(passage.get("text") or "").split())[:500]
-            if excerpt:
-                citation = "《{}》第{}页".format(
-                    passage.get("book", "未知"), passage.get("page", "?"))
-                facts.append(f"{citation}：{excerpt}")
+        facts.extend(_rag_evidence_facts(result.get("passages") or []))
     qualify(0, result)
     resolved = result.get("resolved_via")
     if isinstance(resolved, dict) and resolved.get("confidence") == "fuzzy":
@@ -778,8 +856,9 @@ class AgentLoop:
                         "这是检索侧环境故障，不能据此判断相关规则/单位是否存在，"
                         "请修复检索环境后重试，或查阅原始规则书。")
             return f"⚠️ 已降级到兜底检索，但仍未找到相关内容（{note}）。"
+        facts = _rag_evidence_facts(passages, max_passages=3)
+        if not facts:
+            return f"⚠️ 已降级到兜底检索（{note}）。检索结果缺少正文，请查阅引用的来源。"
         lines = [f"⚠️ 已降级到兜底检索（{note}），供参考的原文片段："]
-        for p in passages[:3]:
-            text = (p.get("text") or "")[:120]
-            lines.append(f"- 《{p.get('book', '未知')}》第{p.get('page', '?')}页：{text}")
+        lines.extend(f"- {fact}" for fact in facts)
         return "\n".join(lines)

@@ -45,6 +45,16 @@ _CONTINUED = "（续）"
 _REF_DOTTED = re.compile(r"(?<![\d.])(\d{2}\.\d{2})(?![\d.])")
 _REF_CHAPTER = re.compile(r"\((\d{2})\)")
 _QUERY_KEY = re.compile(r"(?<![\d.])(\d{2}\.\d{2})(?![\d.])")
+_QUESTION_END = re.compile(r"[?？]")
+_CORE_RULES = re.compile(r"核心规则|\bcore\s+rules\b", re.IGNORECASE)
+
+
+def question_parts(query: str) -> list[str]:
+    """Bound the independently asked core rules questions; do not reroute card searches."""
+    if not (_CORE_RULES.search(query) or _QUERY_KEY.search(query)):
+        return []
+    parts = [part.strip() for part in _QUESTION_END.split(query)[:-1] if part.strip()]
+    return parts[:MAX_SECTIONS // 2] if len(parts) > 1 else []
 
 
 def _normalize_heading(text: str) -> tuple[str, bool]:
@@ -382,29 +392,49 @@ class SectionLane:
         if not candidates:
             return []
 
-        scorer = _Scorer(getattr(vectorstore, "embedding_function", None), query, self._embeddings)
+        embedding = getattr(vectorstore, "embedding_function", None)
+        scorer = _Scorer(embedding, query, self._embeddings)
         split = [_body(section) for section in candidates]
         bodies = [units for units, _leads in split]
         leads = [lead for _units, lead in split]
-        flat = [unit for body in bodies for unit in body]
+        positions = [(s, u) for s, body in enumerate(bodies) for u in range(len(body))]
+        flat = [bodies[s][u] for s, u in positions]
         values = scorer.scores(flat)
-        unit_scores = dict(zip(flat, values)) if values is not None else None
         named = {key for _book, key in seeds[:explicit]}
 
-        # Every (section, unit) competes for one shared budget: an explicitly
-        # named section first, then the best similarity, then the shorter walk.
-        # Without embeddings the order is deterministic: walk distance, then text order.
-        units = []
-        for s, (section, body) in enumerate(zip(candidates, bodies)):
-            for u, unit in enumerate(body):
-                score = unit_scores.get(unit, 0.0) if unit_scores is not None else 0.0
-                units.append((section.key not in named, -score,
-                              hops[(section.book, section.key)], s, u))
-        units.sort()
+        # Reserve room for the top two distinct sections per question, then fill
+        # the remaining space by whole-query similarity. An explicit key still
+        # takes precedence over either ranking.
+        priority = {}
+        if values is not None:
+            for part in question_parts(query):
+                part_scores = _Scorer(embedding, part, self._embeddings).scores(flat)
+                if part_scores is None:
+                    continue
+                seen = set()
+                for i in sorted(range(len(flat)), key=part_scores.__getitem__, reverse=True):
+                    s, u = positions[i]
+                    if s in seen:
+                        continue
+                    rank = len(seen)
+                    priority[s, u] = min(rank, priority.get((s, u), rank))
+                    seen.add(s)
+                    if len(seen) == 2:
+                        break
+
+        def ranking(i):
+            s, u = positions[i]
+            section = candidates[s]
+            return (section.key not in named, priority.get((s, u), 2),
+                    -values[i] if values is not None else 0.0,
+                    hops[(section.book, section.key)], s, u)
+
+        units = sorted(range(len(flat)), key=ranking)
         chosen: dict[int, list[int]] = {}
         spent: dict[int, int] = {}
         total = 0
-        for *_rank, s, u in units:
+        for i in units:
+            s, u = positions[i]
             # A unit cut from a longer paragraph comes with that paragraph's
             # opening unit, so a list item is never shown without its lead-in.
             picked = [i for i in dict.fromkeys((leads[s][u], u)) if i not in chosen.get(s, [])]

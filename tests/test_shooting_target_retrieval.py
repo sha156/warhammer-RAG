@@ -199,6 +199,28 @@ def test_section_excerpts_lead_and_fit_the_message_budget():
     assert not missing, missing
 
 
+def test_multipart_rule_query_uses_floor_hits_as_section_anchors():
+    store = _store(rank_overview=False)
+    overview = next(iter(store.docstore._dict.values()))
+    store.similarity_search = lambda *args, **kwargs: [overview]
+
+    out = _retrieve("When do I select a target? What happens to excess attacks? Cite the Core Rules.", store)
+
+    wire = _wire({"found": True, "passages": out})
+    assert all(clause in wire for clause in _WIRE_CLAUSES)
+
+
+def test_multipart_datasheet_query_does_not_expand_section_floor():
+    store = _store(rank_overview=False)
+    overview = next(iter(store.docstore._dict.values()))
+    store.similarity_search = lambda *args, **kwargs: [overview]
+
+    out = _retrieve("这个单位的武器有几个攻击模式？分别是什么？", store)
+
+    assert overview.page_content in [p["text"] for p in out]
+    assert not _excerpt_keys(out)
+
+
 def test_explicit_section_key_is_excerpted():
     out = _retrieve("13.08 规则 是什么", _store(rank_overview=False))
     assert _excerpt_keys(out) == ["13.08"]

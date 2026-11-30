@@ -545,9 +545,15 @@ def hybrid_retrieve(
         # already carry whole are not excerpted again.
         rules_ranked = [p["text"] for p in top_passages if is_rules(p)]
         delivered = set(rules_ranked[:max(RERANK_TOP_N - core_rules_sections.MAX_SECTIONS, 0)])
+        anchors = faiss_docs + bm25_docs
+        if core_rules_sections.question_parts(raw_query):
+            # A subquestion can match only the rules floor. Excerpt those rules
+            # as well, since whole chunks near the tail may not fit the tool message.
+            anchors += rules_docs
+            delivered.clear()
         try:
             section_docs = _SECTION_LANE.passages(
-                raw_query, vectorstore, include_section, faiss_docs + bm25_docs, delivered,
+                raw_query, vectorstore, include_section, anchors, delivered,
                 scope=json.dumps(_CORPUS_MANIFEST, sort_keys=True, ensure_ascii=False))
         except Exception as e:
             _record_retrieval_failure(errors, "规则章节摘录", e)
