@@ -10,6 +10,7 @@ LLMClient 是本模块与具体 LLM 供应商之间的边界：真实实现（de
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
@@ -240,6 +241,50 @@ def _name_lookup_scope(tool_name: str, args: Mapping[str, Any], result: Any) -> 
     return f"结构库未解析名称「{name}」。相似名称仅供核对，身份仍待确认。"
 
 
+_EVIDENCE_PASSAGE_BUDGET = 2600
+_WIKI_EXCERPT_LIMIT = 900
+_WIKI_HEADING_BOUNDARY = re.compile(r"(?m)(?=^#{1,6}[ \t]+\S)")
+
+
+def _wiki_evidence_excerpt(body: Any) -> str:
+    """Keep a prefix of complete sections with their headings and original formatting."""
+    text = str(body or "").strip()
+    sections = []
+    size = 0
+    for section in _WIKI_HEADING_BOUNDARY.split(text):
+        if not section:
+            continue
+        if len(section) + size > _WIKI_EXCERPT_LIMIT:
+            break
+        sections.append(section)
+        size += len(section)
+    return "".join(sections).rstrip()
+
+
+def _evidence_excerpt(label: str, text: str) -> str:
+    separator = "：\n\n" if "\n" in text else "："
+    return label + separator + text
+
+
+def _rag_evidence_facts(passages: List[Dict[str, Any]]) -> List[str]:
+    """Keep whole ranked passages within one recovery budget."""
+    facts = []
+    remaining = _EVIDENCE_PASSAGE_BUDGET
+    for passage in passages:
+        if not isinstance(passage, dict):
+            continue
+        text = str(passage.get("text") or "").strip()
+        if not text:
+            continue
+        citation = "《{}》第{}页".format(passage.get("book", "未知"), passage.get("page", "?"))
+        fact = _evidence_excerpt(citation, text)
+        cost = len(fact) + len("\n- ")
+        if cost <= remaining:
+            facts.append(fact)
+            remaining -= cost
+    return facts
+
+
 def _evidence_facts(tool_name: str, result: Any) -> List[str]:
     """Bounded facts for deterministic presentation when synthesis is incomplete."""
     if not isinstance(result, dict):
@@ -276,9 +321,9 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
             faction = getattr(fm, "faction", None)
         if faction:
             title += f"（{faction}）"
-        excerpt = " ".join(str(body or "").split())[:500]
+        excerpt = _wiki_evidence_excerpt(body)
         if excerpt:
-            facts.append(f"{title}：{excerpt}")
+            facts.append(_evidence_excerpt(title, excerpt))
 
     def cross_faction_facts(unit: Dict[str, Any]) -> bool:
         siblings = unit.get("same_name_other_factions") or []
@@ -386,18 +431,11 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
                 summary = (getattr(entry, "summary", None)
                            or getattr(entry, "text", None)
                            or getattr(entry, "content", None))
-            excerpt = " ".join(str(summary or "").split())[:500]
+            excerpt = _wiki_evidence_excerpt(summary)
             if excerpt:
-                facts.append(f"{title or 'Wiki 检索结果'}：{excerpt}")
+                facts.append(_evidence_excerpt(title or "Wiki 检索结果", excerpt))
     elif tool_name == "rag_search":
-        for passage in result.get("passages") or []:
-            if not isinstance(passage, dict):
-                continue
-            excerpt = " ".join(str(passage.get("text") or "").split())[:500]
-            if excerpt:
-                citation = "《{}》第{}页".format(
-                    passage.get("book", "未知"), passage.get("page", "?"))
-                facts.append(f"{citation}：{excerpt}")
+        facts.extend(_rag_evidence_facts(result.get("passages") or []))
     qualify(0, result)
     resolved = result.get("resolved_via")
     if isinstance(resolved, dict) and resolved.get("confidence") == "fuzzy":
@@ -778,8 +816,9 @@ class AgentLoop:
                         "这是检索侧环境故障，不能据此判断相关规则/单位是否存在，"
                         "请修复检索环境后重试，或查阅原始规则书。")
             return f"⚠️ 已降级到兜底检索，但仍未找到相关内容（{note}）。"
+        facts = _rag_evidence_facts(passages[:3])
+        if not facts:
+            return f"⚠️ 已降级到兜底检索（{note}）。段落过长或缺少正文，请查阅引用的来源。"
         lines = [f"⚠️ 已降级到兜底检索（{note}），供参考的原文片段："]
-        for p in passages[:3]:
-            text = (p.get("text") or "")[:120]
-            lines.append(f"- 《{p.get('book', '未知')}》第{p.get('page', '?')}页：{text}")
+        lines.extend(f"- {fact}" for fact in facts)
         return "\n".join(lines)

@@ -96,6 +96,30 @@ def test_walk_follows_cross_references_from_the_anchor_section():
     assert [[s.metadata["page"] for s in sources] for _, sources in out] == [[34], [16], [17], [18], [18]]
 
 
+def test_two_questions_each_get_rule_evidence_before_the_section_limit():
+    docs = _rulebook(*[
+        _doc(f"## Targeting example 10.{i:02}\nSelect targets before rolling, example {i}.")
+        for i in range(11, 16)
+    ])
+    store = _store(docs)
+
+    def embed(text):
+        return [0.0, 1.0] if (
+            "excess attacks are lost" in text or text.endswith("attack dice left over")
+        ) else [1.0, 0.0]
+
+    store.embedding_function = SimpleNamespace(
+        embed_query=embed, embed_documents=lambda texts: [embed(text) for text in texts],
+    )
+    query = ("In the Core Rules, do I declare my targets before rolling? "
+             "What happens when the target is gone with attack dice left over? Please cite the rules.")
+
+    out = crs.SectionLane().passages(query, store, _everything, docs, set())
+
+    assert "05.04" in _keys(out)
+    assert any("any excess attacks are lost" in excerpt.page_content for excerpt, _ in out)
+
+
 def test_excerpts_are_bounded_and_made_of_whole_source_lines():
     flavour = "".join(f"Flavour line {i} of a long section.\n\n" for i in range(200))
     docs = [_doc(_OVERVIEW + flavour, page=34), _doc(_P04 + flavour, page=16),

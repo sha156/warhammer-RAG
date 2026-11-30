@@ -672,6 +672,45 @@ class TestAmbiguousIsNotEmpty:
         assert "破敌重誓：攻击指定目标时可以重投命中骰" in result.answer
         assert "已经确定的证据如下" in result.answer
 
+    def test_emergency_answer_keeps_complete_pdf_passage_and_heading(self):
+        passage = ("### INFLICT DAMAGE 05.04\n\n"
+                   + "Resolve each attack in order. " * 20
+                   + "If all models in the target unit are destroyed, any excess attacks are lost.")
+        oversized = "## Other rules\n\n" + "This later passage must stay whole. " * 120
+        tools = _fake_tools(rag_search=lambda query: {"found": True, "passages": [
+            {"book": "Core Rules", "page": 18, "text": passage},
+            {"book": "Core Rules", "page": 21, "text": oversized},
+        ]})
+        llm = ScriptedLLM("判", steps=[
+            {"type": "tool_call", "tool": "rag_search", "args": {"query": "攻击序列"}},
+            {"type": "tool_call", "tool": "rag_search", "args": {"query": "again"}},
+        ])
+
+        result = AgentLoop(llm=llm, tools=tools, max_steps=1).run("剩余攻击怎么处理？")
+
+        assert result.degraded
+        assert passage in result.answer
+        assert passage in result.prior_evidence.text
+        assert "## Other rules" not in result.answer
+
+    def test_emergency_answer_drops_wiki_heading_with_its_oversized_body(self):
+        lead = "This introductory rule is complete."
+        wiki_body = lead + "\n\n## Exception\n\n" + "An indivisible rule. " * 60
+        tools = _fake_tools(search_wiki=lambda query: {
+            "found": True, "page": None,
+            "results": [{"title": "Wiki title", "summary": wiki_body}],
+        })
+        llm = ScriptedLLM("判", steps=[
+            {"type": "tool_call", "tool": "search_wiki", "args": {"query": "规则"}},
+            {"type": "tool_call", "tool": "search_wiki", "args": {"query": "again"}},
+        ])
+
+        result = AgentLoop(llm=llm, tools=tools, max_steps=1).run("规则是什么？")
+
+        assert lead in result.answer
+        assert "## Exception" not in result.answer
+        assert "An indivisible" not in result.answer
+
 
 class TestUnknownToolName:
     def test_unknown_tool_call_is_reported_back_and_loop_continues(self):
