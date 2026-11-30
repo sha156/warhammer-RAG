@@ -249,13 +249,22 @@ _WIKI_HEADING_BOUNDARY = re.compile(r"(?m)(?=^#{1,6}[ \t]+\S)")
 def _truncate_evidence_excerpt(text: str, limit: int, marker: str) -> str:
     suffix = "\n" + marker
     text_limit = limit - len(suffix)
+    prefix = text[:text_limit]
+    body_start = 0
+    for line in prefix.splitlines(keepends=True):
+        if line.strip() and not _WIKI_HEADING_BOUNDARY.match(line):
+            body_start += len(line) - len(line.lstrip())
+            break
+        body_start += len(line)
+
+    # A heading followed by a blank line is not evidence on its own. Start
+    # looking for boundaries only after the first body character.
     for separator in ("\n\n", "\n"):
-        boundary = text.rfind(separator, 1, text_limit + len(separator))
-        if boundary > 0:
+        boundary = text.rfind(separator, body_start + 1, text_limit + len(separator))
+        if boundary >= 0:
             return text[:boundary].rstrip() + suffix
 
-    prefix = text[:text_limit]
-    sentence_end = max(prefix.rfind(mark) for mark in "。！？.!?")
+    sentence_end = max(prefix.rfind(mark, body_start) for mark in "。！？.!?")
     if sentence_end >= 0:
         prefix = prefix[:sentence_end + 1]
     return prefix.rstrip() + suffix

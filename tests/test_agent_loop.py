@@ -770,6 +770,47 @@ class TestAmbiguousIsNotEmpty:
         assert result.answer.endswith(expected)
         assert len(expected) <= 2600
 
+    def test_wiki_excerpt_keeps_body_after_heading_with_one_long_paragraph(self):
+        heading = "## Title"
+        sentence = "Resolve each attack before rolling for the next one."
+        wiki_body = heading + "\n\n" + " ".join([sentence] * 30)
+        tools = _fake_tools(search_wiki=lambda query: {
+            "found": True, "page": None,
+            "results": [{"title": "Wiki title", "summary": wiki_body}],
+        })
+        llm = ScriptedLLM("判", steps=[
+            {"type": "tool_call", "tool": "search_wiki", "args": {"query": "攻击序列"}},
+            {"type": "tool_call", "tool": "search_wiki", "args": {"query": "again"}},
+        ])
+
+        result = AgentLoop(llm=llm, tools=tools, max_steps=1).run("怎么结算攻击？")
+
+        assert result.degraded
+        excerpt = result.answer.split("- Wiki title：\n\n", 1)[1]
+        assert excerpt.startswith(heading + "\n\n" + sentence)
+        assert excerpt.endswith(".\n（节选，完整内容见原页面）")
+        assert len(excerpt) <= 900
+
+    def test_pdf_excerpt_keeps_body_after_heading_with_one_long_paragraph(self):
+        heading = "### INFLICT DAMAGE 05.04"
+        sentence = "Resolve each attack before rolling for the next one."
+        passage = heading + "\n\n" + " ".join([sentence] * 60)
+        tools = _fake_tools(rag_search=lambda query: {"found": True, "passages": [
+            {"book": "Core Rules", "page": 18, "text": passage},
+        ]})
+        llm = ScriptedLLM("判", steps=[
+            {"type": "tool_call", "tool": "search_wiki", "args": {"query": "攻击序列"}},
+        ])
+
+        result = AgentLoop(llm=llm, tools=tools, max_steps=1).run("怎么结算攻击？")
+
+        assert result.degraded
+        intro, bullet, fact = result.answer.partition("\n- ")
+        assert intro and bullet
+        assert fact.startswith("《Core Rules》第18页：\n\n" + heading + "\n\n" + sentence)
+        assert fact.endswith(".\n（节选，完整原文见所引页码）")
+        assert len(bullet + fact) <= 2600
+
 
 class TestUnknownToolName:
     def test_unknown_tool_call_is_reported_back_and_loop_continues(self):
