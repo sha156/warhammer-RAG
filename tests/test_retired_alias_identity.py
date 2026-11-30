@@ -1,6 +1,7 @@
 """Retiring a spelling must not turn it into a different unit through fuzzy lookup."""
 import json
 import shutil
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -77,6 +78,174 @@ def test_unrelated_typo_correction_is_preserved(tmp_path):
     result = resolver.resolve("Commander Shadowsu")
     assert result.canonical_id == "shadowsun"
     assert result.confidence == "fuzzy"
+
+
+_F12_TARGETS = [
+    ("000000445", "R’varna Battlesuit", None, "TAU"),
+    ("000000402", "Commander In Coldstar Battlesuit", "(XV86)冷星战斗服指挥官", "TAU"),
+    ("000000589", "Guardian Defenders", "卫戍守护者", "AE"),
+    ("000000631", "Phantom Titan", "幻影泰坦（疑似删除）", "AE"),
+    ("000000658", "Reavers", "劫掠者", "DRU"),
+    ("000002683", "Vigilant Squad", "警戒者小队", "AoI"),
+    ("000000680", "Leman Russ Commander", "黎曼鲁斯指挥官", "AM"),
+    ("000003892", "Rogal Dorn Commander", "罗格多恩指挥官", "AM"),
+]
+
+
+def _f12_db(tmp_path):
+    db = tmp_path / "f12.sqlite"
+    points = json.dumps({"mfm": {"current": True}}, ensure_ascii=False)
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE TABLE units (id TEXT, name_en TEXT, name_zh TEXT, "
+                     "faction_id TEXT, points_json TEXT)")
+        conn.executemany("INSERT INTO units VALUES (?,?,?,?,?)",
+                         [(cid, en, zh, faction, points)
+                          for cid, en, zh, faction in _F12_TARGETS])
+        conn.execute("CREATE TABLE datasheets (id TEXT, name TEXT, faction_id TEXT)")
+        conn.executemany("INSERT INTO datasheets VALUES (?,?,?)",
+                         [(cid, en, faction) for cid, en, _, faction in _F12_TARGETS])
+        conn.execute("CREATE TABLE official_mfm_points (id TEXT)")
+        conn.execute("CREATE TABLE unit_zh_detail (canonical_id TEXT, name_zh TEXT)")
+        conn.execute("INSERT INTO unit_zh_detail VALUES ('000000631', '幻影泰坦（疑似删除）')")
+        conn.execute("CREATE TABLE aliases (alias TEXT NOT NULL, canonical_id TEXT NOT NULL, "
+                     "lang TEXT NOT NULL, source TEXT NOT NULL, "
+                     "PRIMARY KEY (alias, lang, source))")
+        conn.execute("INSERT INTO aliases VALUES ('警戒者小队', '000002683', 'zh', 'blackforum')")
+    return db
+
+
+_F12_FIRST_RUN = {"deleted": 0, "inserted": 7, "name_changes": 1,
+                  "detail_name_changes": 1, "unmatched": []}
+
+
+def test_f12_projection_restores_aliases_and_preserves_ambiguity(tmp_path):
+    from db_compile.aliases import load_retired_aliases, load_zh_aliases
+    from db_compile.retired_aliases import apply_retired_identity_projection
+
+    db = _f12_db(tmp_path)
+    before = sqlite3.connect(db).execute(
+        "SELECT id,points_json FROM units ORDER BY id").fetchall()
+    assert apply_retired_identity_projection(db) == _F12_FIRST_RUN
+
+    resolver = EntityResolver(db_path=db)
+    expected = {
+        "XV107": "000000445",
+        "XV107燃雨战斗服": "000000445",
+        "冷星战斗服指挥官": "000000402",
+        "幻影泰坦": "000000631",
+        "警戒者小队": "000002683",
+    }
+    for query, canonical_id in expected.items():
+        result = resolver.resolve(query)
+        assert (result.canonical_id, result.confidence) == (canonical_id, "exact"), query
+    result = resolver.resolve("坦克指挥官")
+    assert result.canonical_id is None
+    assert result.confidence == "ambiguous"
+    assert set(result.candidates) == {
+        "Leman Russ Commander (AM)", "Rogal Dorn Commander (AM)"
+    }
+    # The projection is a separate layer: the plain alias map keeps only the
+    # pre-existing rows, and the projection keeps every reviewed target.
+    assert load_zh_aliases(db) == {"警戒者小队": "000002683"}
+    retired = load_retired_aliases(db)
+    assert retired["坦克指挥官"] == ["000000680", "000003892"]
+    assert retired["警戒者小队"] == ["000002683"]
+    assert len(retired) == 6
+    # Answer-key spellings never had an alias row, so F12 must not invent them.
+    for query in ("守护者小队", "掠夺者小队"):
+        assert query not in retired
+
+    with sqlite3.connect(db) as conn:
+        assert conn.execute(
+            "SELECT name_zh FROM units WHERE id='000000631'").fetchone() == ("幻影泰坦",)
+        assert conn.execute("SELECT name_zh FROM unit_zh_detail "
+                            "WHERE canonical_id='000000631'").fetchone() == ("幻影泰坦",)
+        assert conn.execute("SELECT id,points_json FROM units ORDER BY id").fetchall() == before
+
+
+def test_f12_projection_is_idempotent(tmp_path):
+    from db_compile.retired_aliases import apply_retired_identity_projection
+
+    db = _f12_db(tmp_path)
+    assert apply_retired_identity_projection(db) == _F12_FIRST_RUN
+    first = db.read_bytes()
+    assert apply_retired_identity_projection(db) == {
+        "deleted": 0, "inserted": 0, "name_changes": 0,
+        "detail_name_changes": 0, "unmatched": []}
+    assert db.read_bytes() == first
+
+
+def test_f12_projection_removes_stale_owned_rows(tmp_path):
+    """A row written by an earlier projection (警戒者小队 → Guardian Defenders)
+    is owned by this stage and must be withdrawn, leaving other sources alone."""
+    from db_compile.retired_aliases import apply_retired_identity_projection
+
+    db = _f12_db(tmp_path)
+    with sqlite3.connect(db) as conn:
+        conn.execute("INSERT INTO aliases VALUES "
+                     "('警戒者小队', '000000589', 'zh', 'retired_identity:000000589')")
+    report = apply_retired_identity_projection(db)
+    assert (report["deleted"], report["inserted"]) == (1, 7)
+    with sqlite3.connect(db) as conn:
+        rows = conn.execute("SELECT canonical_id, source FROM aliases "
+                            "WHERE alias='警戒者小队' ORDER BY source").fetchall()
+    assert rows == [("000002683", "blackforum"),
+                    ("000002683", "retired_identity:000002683")]
+
+
+def test_f12_projection_skips_groups_whose_identity_changed(tmp_path):
+    from db_compile.retired_aliases import apply_retired_identity_projection
+
+    db = _f12_db(tmp_path)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE units SET name_en='Something Else' WHERE id='000003892'")
+    report = apply_retired_identity_projection(db)
+    assert report["unmatched"] == ["坦克指挥官"]
+    assert report["inserted"] == 5
+    assert EntityResolver(db_path=db).resolve_retired_alias("坦克指挥官") is None
+
+
+def test_load_retired_aliases_does_not_create_a_missing_database(tmp_path):
+    from db_compile.aliases import load_retired_aliases
+
+    missing = tmp_path / "missing.sqlite"
+    assert load_retired_aliases(missing) == {}
+    assert not missing.exists()
+
+
+def test_alias_loaders_keep_rows_when_the_table_has_no_source_column(tmp_path):
+    # Filtering on a missing column used to raise inside the loaders and drop
+    # every Chinese alias silently (four agent-tool tests caught it).
+    from db_compile.aliases import load_alias_expansions, load_retired_aliases, load_zh_aliases
+
+    db = tmp_path / "legacy.sqlite"
+    conn = sqlite3.connect(str(db))
+    conn.executescript(
+        "CREATE TABLE units(id TEXT,name_en TEXT,name_zh TEXT);"
+        "CREATE TABLE aliases(alias TEXT,canonical_id TEXT,lang TEXT);"
+        "INSERT INTO units VALUES('000010','Terminator Squad','终结者小队');"
+        "INSERT INTO aliases VALUES('终结者部队','000010','zh');")
+    conn.close()
+    assert load_zh_aliases(db) == {"终结者部队": "000010"}
+    assert load_alias_expansions(db) == {"终结者部队": "终结者小队 Terminator Squad"}
+    assert load_retired_aliases(db) == {}
+
+
+def test_zh_alias_loader_keeps_rows_whose_source_is_null(tmp_path):
+    # `source NOT GLOB ?` is NULL for a NULL source, which would drop the row.
+    from db_compile.aliases import load_alias_expansions, load_zh_aliases
+
+    db = tmp_path / "nullable.sqlite"
+    conn = sqlite3.connect(str(db))
+    conn.executescript(
+        "CREATE TABLE units(id TEXT,name_en TEXT,name_zh TEXT);"
+        "CREATE TABLE aliases(alias TEXT,canonical_id TEXT,lang TEXT,source TEXT);"
+        "INSERT INTO units VALUES('000010','Terminator Squad','终结者小队');"
+        "INSERT INTO aliases VALUES('终结者部队','000010','zh',NULL);"
+        "INSERT INTO aliases VALUES('旧终结者','000010','zh','retired_identity:000010');")
+    conn.close()
+    assert load_zh_aliases(db) == {"终结者部队": "000010"}
+    assert load_alias_expansions(db)["终结者部队"] == "终结者小队 Terminator Squad"
 
 
 @pytest.fixture(scope="module")

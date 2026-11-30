@@ -7,8 +7,8 @@ single source of truth for status and next steps; R0–R9 are done and PR #75 is
 `main` as a merge commit (Decision D), so SHAs cited in reports stay reachable.
 
 - Data baseline: Oct 3 frozen inputs plus R5's reviewed Chinese projection, built offline.
-  DB SHA-256 `f6f901656e4fe70b2b94f965a1ea0e2ad79e8dfad5bd9867971533ffaae4ffe1`
-  (receipt `db_sources/release-check-20260930/host/finish/R5/RECEIPT.json`). The weekly
+  DB SHA-256 `ee24511401ce92bf6feebafb03de172a02a1b210ec38ea12e8332cd66ac0646d`
+  (F12 receipt `db_sources/release-check-20260930/host/finish/F12/live-reapply-20261130T060942Z/RECEIPT.json`). The weekly
   online task `wh40k-oracle-update` stays **disabled** until F2 makes it staged and safe.
 - Verification: full native pytest 5,723 passed / 0 failed / 0 errors / 0 skipped
   (`finish/R8/R8ab/full.xml`); hosted CI at `820951454` Python 5,101 passed / 586

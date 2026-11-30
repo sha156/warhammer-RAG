@@ -413,7 +413,10 @@ def get_entity(
     if archived:
         return {**_historical_result(archived), "page": None, "resolved_via": None}
     index = load_index(wiki_root)
-    page = find_entity(name_or_id, index, wiki_root, exact=True)
+    resolver = resolver or _get_default_resolver()
+    retired_alias = resolver.resolve_retired_alias(name_or_id)
+    reviewed_ambiguity = retired_alias is not None and retired_alias.confidence == "ambiguous"
+    page = None if reviewed_ambiguity else find_entity(name_or_id, index, wiki_root, exact=True)
     if page is not None:
         return _entity_page_result(page, None, path)
 
@@ -424,7 +427,7 @@ def get_entity(
                 page, {"canonical_id": name_or_id.strip(), "confidence": "exact"}, path)
 
     alias_target = load_unit_aliases(app_path).get(name_or_id)
-    if alias_target:
+    if alias_target and not reviewed_ambiguity:
         page = find_entity(alias_target, index, wiki_root, exact=True)
         if page is not None:
             return _entity_page_result(page, {"alias_target": alias_target}, path)
@@ -489,7 +492,7 @@ def get_entity(
         return {"found": False, "page": None, "resolved_via": resolved,
                 "suggestions": list(resolved["suggestions"]),
                 "note": _RESOLVER_NEAR_MISS_NOTE + title_hint}
-    if resolved["confidence"] == "ambiguous":
+    if resolved["confidence"] == "ambiguous" and not reviewed_ambiguity:
         # Chinese aliases may themselves collapse same-named faction copies.
         # Expand those candidates before asking the model to re-query, so it
         # can choose a qualified identity rather than taking a hidden sibling.
@@ -501,6 +504,7 @@ def get_entity(
             choices = siblings.get("candidates") if siblings.get("confidence") == "ambiguous" else [candidate]
             candidates.extend(c for c in choices if c not in candidates)
         resolved = dict(resolved, candidates=candidates)
+    if resolved["confidence"] == "ambiguous":
         # ⚠️ 这里**不能**让 LLM 直接反问用户。ambiguous 被 loop._EMPTY_CHECKS 判为
         # 「非空」（评审 #25：候选是实质回复，不该降级 classic），于是经典链兜底也不会触发；
         # 若本 note 再让模型把问题退回用户，这条路径就成了「不降级也不作答」的死胡同
