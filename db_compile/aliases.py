@@ -158,7 +158,8 @@ def load_zh_aliases(db_path) -> Dict[str, str]:
             if _has_source_column(conn):
                 rows = conn.execute(
                     "SELECT alias, canonical_id FROM aliases "
-                    "WHERE lang = 'zh' AND source NOT GLOB ?", (SOURCE_PREFIX + "*",)).fetchall()
+                    "WHERE lang = 'zh' AND (source IS NULL OR source NOT GLOB ?)",
+                    (SOURCE_PREFIX + "*",)).fetchall()
             else:
                 rows = conn.execute(
                     "SELECT alias, canonical_id FROM aliases WHERE lang = 'zh'").fetchall()

@@ -114,7 +114,7 @@ def _f12_db(tmp_path):
     return db
 
 
-_F12_FIRST_RUN = {"deleted": 0, "inserted": 9, "name_changes": 1,
+_F12_FIRST_RUN = {"deleted": 0, "inserted": 7, "name_changes": 1,
                   "detail_name_changes": 1, "unmatched": []}
 
 
@@ -134,8 +134,6 @@ def test_f12_projection_restores_aliases_and_preserves_ambiguity(tmp_path):
         "冷星战斗服指挥官": "000000402",
         "幻影泰坦": "000000631",
         "警戒者小队": "000002683",
-        "守护者小队": "000000589",
-        "掠夺者小队": "000000658",
     }
     for query, canonical_id in expected.items():
         result = resolver.resolve(query)
@@ -152,7 +150,10 @@ def test_f12_projection_restores_aliases_and_preserves_ambiguity(tmp_path):
     retired = load_retired_aliases(db)
     assert retired["坦克指挥官"] == ["000000680", "000003892"]
     assert retired["警戒者小队"] == ["000002683"]
-    assert len(retired) == 8
+    assert len(retired) == 6
+    # Answer-key spellings never had an alias row, so F12 must not invent them.
+    for query in ("守护者小队", "掠夺者小队"):
+        assert query not in retired
 
     with sqlite3.connect(db) as conn:
         assert conn.execute(
@@ -184,7 +185,7 @@ def test_f12_projection_removes_stale_owned_rows(tmp_path):
         conn.execute("INSERT INTO aliases VALUES "
                      "('警戒者小队', '000000589', 'zh', 'retired_identity:000000589')")
     report = apply_retired_identity_projection(db)
-    assert (report["deleted"], report["inserted"]) == (1, 9)
+    assert (report["deleted"], report["inserted"]) == (1, 7)
     with sqlite3.connect(db) as conn:
         rows = conn.execute("SELECT canonical_id, source FROM aliases "
                             "WHERE alias='警戒者小队' ORDER BY source").fetchall()
@@ -200,7 +201,7 @@ def test_f12_projection_skips_groups_whose_identity_changed(tmp_path):
         conn.execute("UPDATE units SET name_en='Something Else' WHERE id='000003892'")
     report = apply_retired_identity_projection(db)
     assert report["unmatched"] == ["坦克指挥官"]
-    assert report["inserted"] == 7
+    assert report["inserted"] == 5
     assert EntityResolver(db_path=db).resolve_retired_alias("坦克指挥官") is None
 
 
@@ -228,6 +229,23 @@ def test_alias_loaders_keep_rows_when_the_table_has_no_source_column(tmp_path):
     assert load_zh_aliases(db) == {"终结者部队": "000010"}
     assert load_alias_expansions(db) == {"终结者部队": "终结者小队 Terminator Squad"}
     assert load_retired_aliases(db) == {}
+
+
+def test_zh_alias_loader_keeps_rows_whose_source_is_null(tmp_path):
+    # `source NOT GLOB ?` is NULL for a NULL source, which would drop the row.
+    from db_compile.aliases import load_alias_expansions, load_zh_aliases
+
+    db = tmp_path / "nullable.sqlite"
+    conn = sqlite3.connect(str(db))
+    conn.executescript(
+        "CREATE TABLE units(id TEXT,name_en TEXT,name_zh TEXT);"
+        "CREATE TABLE aliases(alias TEXT,canonical_id TEXT,lang TEXT,source TEXT);"
+        "INSERT INTO units VALUES('000010','Terminator Squad','终结者小队');"
+        "INSERT INTO aliases VALUES('终结者部队','000010','zh',NULL);"
+        "INSERT INTO aliases VALUES('旧终结者','000010','zh','retired_identity:000010');")
+    conn.close()
+    assert load_zh_aliases(db) == {"终结者部队": "000010"}
+    assert load_alias_expansions(db)["终结者部队"] == "终结者小队 Terminator Squad"
 
 
 @pytest.fixture(scope="module")

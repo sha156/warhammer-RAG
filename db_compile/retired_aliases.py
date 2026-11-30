@@ -12,9 +12,7 @@ SOURCE_PREFIX = "retired_identity:"
 _TARGETS = {
     "000000402": ("Commander In Coldstar Battlesuit", "TAU"),
     "000000445": ("R’varna Battlesuit", "TAU"),
-    "000000589": ("Guardian Defenders", "AE"),
     "000000631": ("Phantom Titan", "AE"),
-    "000000658": ("Reavers", "DRU"),
     "000000680": ("Leman Russ Commander", "AM"),
     "000002683": ("Vigilant Squad", "AoI"),
     "000003892": ("Rogal Dorn Commander", "AM"),
@@ -26,13 +24,13 @@ _ALIASES = {
     "幻影泰坦": ("000000631",),
     # 警戒者小队 is the live Chinese name of the Agents Vigilant Squad (a
     # blackforum alias row already points there). R8 triage wrote 000000589 for
-    # it, but benchmark #44 asks about 守护者小队; mapping it to the Aeldari unit
-    # would make a live name ambiguous, so it keeps its single identity.
+    # it; mapping it to the Aeldari unit would make a live name ambiguous, so it
+    # keeps its single identity.
     "警戒者小队": ("000002683",),
-    # Spellings asked by benchmark #44/#52, whose gold names these canonical
-    # IDs. They had no alias row before the retirement either.
-    "守护者小队": ("000000589",),
-    "掠夺者小队": ("000000658",),
+    # Only spellings the retired sources supplied belong here. 守护者小队 and
+    # 掠夺者小队 were never alias rows (R8 triage namecheck) and are named only by
+    # benchmark gold; GW's official Chinese uses 掠夺者小队 for Space Marine
+    # Reivers, not Drukhari Reavers. Do not add answer-key spellings.
     "坦克指挥官": ("000000680", "000003892"),
 }
 

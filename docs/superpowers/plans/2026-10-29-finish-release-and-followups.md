@@ -42,7 +42,7 @@ and will overwrite the database again.
 | F9 | Card/chat abilities keep English rows; stop counting the faction heading (Captain, R7 chat 06) | R9 | F1–F7 | default | M | done — merged in PR #76 (`f459b096c`) |
 | F10 | 07b Core-Rules coverage: section-aware retrieval (§05.04 with p.16–17), passage-aware packing instead of the 2,600/1,200 character cut, keep retrieved evidence when the step budget ends instead of `_fallback` replacing it | R9 | F1–F9 | strongest | M | done — merged in PR #82 (`96c227fda`); open: live 07b replay/benchmark not run, 500-character emergency summary cut, natural-language 07b query 1/5 |
 | F11 | Tighten the `get_entity` unique-title-substring fallback: 49 newly surfaced wrong pages (e.g. `Blast` → Kustom Boosta-blasta, `增援` → 撤退并增援); try Latin word boundaries, query/title length ratio ≈0.5, skip keyword names; keep the multiple-title hint through the near-miss return | R9 | F1–F10 | default | S | done — merged in PR #78 (`0f2f76c76`) |
-| F12 | Restore identity-only aliases for retired spellings that still name live units (XV107, 冷星战斗服指挥官, 幻影泰坦, 警戒者小队, 坦克指挥官 → ambiguous), clean `name_zh` suffixes such as （疑似删除）, re-pin the DB (R8 #4, #44, #52, #63, #111) | R9 | F1 | strongest | M | implemented on `fix/f12-retired-aliases` (nine alias rows; #44/#52 spellings 守护者小队/掠夺者小队 added); live DB `f298bb6aa18c…` holds the earlier seven-row projection, so it must be re-applied and re-pinned to the laptop rehearsal hash (`finish/F12/laptop-run/`) |
+| F12 | Restore identity-only aliases for retired spellings that still name live units (XV107, 冷星战斗服指挥官, 幻影泰坦, 警戒者小队, 坦克指挥官 → ambiguous), clean `name_zh` suffixes such as （疑似删除）, re-pin the DB (R8 #4, #44, #52, #63, #111) | R9 | F1 | strongest | M | implemented on `fix/f12-retired-aliases` with seven alias rows. The #44/#52 answer-key spellings 守护者小队 and 掠夺者小队 were deliberately excluded for lack of source evidence. Live DB re-pinned to `ee24511401ce…` after copy rehearsals and native verification (`finish/F12/laptop-run-2/`); not merged. |
 | F13 | DB corrections: Berzerkers T5 (World Eaters FP v1.3), #114/#115 point values vs the Sep 14 MFM | F3 | — | strongest | S | todo (known v3.7 README divergences) |
 | F14 | Weapon-name lookup from DB weapon rows (R8 #3, 高能融合炮) | R9 | F12 | default | M | todo |
 | F15 | Keep earlier tool findings when the loop falls back to PDF search (R8 #119) | R9 | F10 | strongest | S | done — merged in PR #77 (`23b179bcb`) |
@@ -789,8 +789,9 @@ or an accepted, documented limit. Commit the result files.
    fail on the previous head and pass after the fix.
 
 The F1 trial used database SHA-256
-`f6f901656e4fe70b2b94f965a1ea0e2ad79e8dfad5bd9867971533ffaae4ffe1`. F12 re-pinned
- the live database to `f298bb6aa18ccf517e7f4722352205db2d39ce7fba0ad6c08bd383e3d319c712`.
+`f6f901656e4fe70b2b94f965a1ea0e2ad79e8dfad5bd9867971533ffaae4ffe1`. After the final F12 reapply,
+the live database is pinned to `ee24511401ce92bf6feebafb03de172a02a1b210ec38ea12e8332cd66ac0646d`
+(`finish/F12/live-reapply-20261130T060942Z/RECEIPT.json`).
 The copied coverage evidence certifies source-only prices. Positive evidence for
 canonical full-body declarations remains pending a separately reviewed bundle.
 
@@ -1068,7 +1069,9 @@ Tasks:
 
 - 2026-11-28 — F12 restored seven identity-only alias rows, retained both tank commander candidates, cleaned the Phantom Titan display name, and re-pinned the live DB to `f298bb6aa18c…` (`finish/F12/RECEIPT.json`) — Codex worker.
 
-- 2026-11-29 — F12 review: 警戒者小队 now maps only to the live Agents Vigilant Squad (000002683; R8 triage's 000000589 would have made a live name ambiguous); benchmark #44/#52 spellings 守护者小队 → 000000589 and 掠夺者小队 → 000000658 added from gold, giving nine rows; `unit_zh_detail` name suffix cleaned too; `load_retired_aliases` no longer creates a missing DB file. The live DB still holds the seven-row projection (`f298bb6aa18c…`) and needs re-application and a re-pin to the rehearsal hash in `finish/F12/laptop-run/` — worker.
+- 2026-11-29 — F12 review: the projection has seven alias rows. 警戒者小队 resolves to the live Agents Vigilant Squad (`000002683`). The #44/#52 spellings 守护者小队 and 掠夺者小队 were deliberately excluded because the benchmark answer key supplies no source evidence. The projection also cleans the Phantom Titan suffix in `unit_zh_detail`. `load_retired_aliases` leaves a missing database absent, and `load_zh_aliases` preserves ordinary rows with a NULL source.
+
+- 2026-11-30 — F12 final verification on the laptop’s CPython 3.11.5 project venv: 1,179 focused and 6,013 full native tests passed (zero failures, errors, or skips); wiki lint had zero errors. Both copy rehearsals converged to identical rows and a byte-identical second apply. The live reapply changed only `unit_zh_detail.name_zh` for Phantom Titan, from 幻影泰坦（疑似删除） to 幻影泰坦. See `finish/F12/laptop-run-2/` and the final receipt linked above.
 
 ## Review log
 
