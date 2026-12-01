@@ -27,6 +27,10 @@ Start with `run-status.json`. A candidate must have `status: complete_pending_re
 
 Reject an incomplete stage, a missing or mismatched hash, an `mfm_apply` rollback, failed convergence, a denied path, or unresolved review changes. A failed MFM rebuild exits nonzero and records a reason in `run-status.json` and `pipeline-result.json`. The reviewed Invader ATV context exception is eligible only with its expected identity and non-current marker. Investigate warnings before signing off. Keep the stage directory intact throughout review.
 
+The `f3_reviewed_zh_projection` stage replays the F3 Chinese name and alias rulings after `zh_details` and `retired_aliases`. The database diff and output manifest cover the replayed database. The pipeline result records the decision file SHA-256, the changes, and any skipped records by canonical ID. A missing unit, changed identity, unreviewed Chinese name, or an alias key owned by a different unit produces a warning. Resolve those warnings during review before approving the candidate.
+
+The tracked projection contains 142 canonical name rulings and 112 exact alias rulings. Of the alias rulings, 98 keep a row and 14 drop a row with the `（即将传奇）` marker. The nine shared-spelling groups closed with their reviewed mappings intact. F12 owns Phantom Titan's canonical display name and the `retired_identity:*` rows. To reproduce the JSON, run `scripts/generate_f3_reviewed_zh_projection.py` with the review's `decisions.json`, the review-bound active SQLite file, the review-bound candidate SQLite file, and the output path, in that order. Use the retained active and candidate bytes from the reviewed run when regenerating.
+
 ## Promote manually
 
 Use a maintenance window for the approved stage. Promotion can involve the database, its source caches and a raw MFM snapshot. Keep their versions together as follows.

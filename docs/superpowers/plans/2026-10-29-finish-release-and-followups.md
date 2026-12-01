@@ -1087,6 +1087,8 @@ Tasks:
 
 - 2026-11-30 — F7.3 verified after an unplanned reboot (Kernel-Power 41 at 15:58 local time, cause unknown): Docker Desktop started at logon, both containers came back with zero restarts, `/healthz` reported ready with warmup done, and the web answered 200 — on 127.0.0.1:3001, because Soccer HOT's web container holds 3000, so the runbook's port was corrected. Not determined: whether the logon was automatic and whether `AutoStart` or the Run entry launched Desktop. Evidence `finish/F7/F7.3-20261130/` — Claude (Opus 5.5).
 
+- 2026-12-01 — F3 Chinese review replay implemented for ordinary builds and staged updates. On a copy of the reviewed offline candidate, it changed 93 canonical names and restored five aliases. On an active DB copy, it changed 50 names, added 93 aliases and removed 14 approved marker aliases. Both copies matched all 142 name rulings and all 112 alias rulings, preserved the seven F12 rows and were byte-identical on the second apply. Stage review and publication remain open.
+
 ## Review log
 
 The adversarial review was done inline, without a sub-agent, against completeness,

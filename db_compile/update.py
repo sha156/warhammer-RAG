@@ -475,6 +475,23 @@ def stage_retired_aliases(cfg: UpdateConfig) -> StageResult:
 
 
 @_writes_db
+def stage_f3_reviewed_zh_projection(cfg: UpdateConfig) -> StageResult:
+    """Restore the reviewed Chinese names and exact alias rows after source import."""
+    from db_compile.f3_reviewed_zh import apply_reviewed_zh_projection
+
+    rep = apply_reviewed_zh_projection(cfg.db)
+    drift_ids = sorted({row["id"] for row in rep["drift"]})
+    return StageResult(
+        "f3_reviewed_zh_projection", True,
+        f"Restored {rep['name_changes']} Chinese names and {rep['inserted']} aliases, "
+        f"removed {rep['deleted']} reviewed marker aliases",
+        detail=rep,
+        warning=(f"Skipped {rep['drift_count']} F3 rulings with drift: " + ", ".join(drift_ids)
+                 if drift_ids else None),
+    )
+
+
+@_writes_db
 def stage_zh_weapons(cfg: UpdateConfig) -> StageResult:
     """中文武器名投影：黑图中文兵牌 × 库内英文武器，按数值指纹离线配对落 weapons.name_zh。
 
@@ -601,6 +618,7 @@ _PIPELINE = [
     ("灌黑图书馆中文 datasheet 层", stage_zh_details, False),
     ("恢复退休身份别名", stage_retired_aliases, False),
     ("配中文武器名（数值指纹）", stage_zh_weapons, False),
+    ("Restore F3 reviewed Chinese names and aliases", stage_f3_reviewed_zh_projection, False),
     ("交叉校验 BSData ↔ 库", stage_crosscheck, False),
     ("校验分数收敛", stage_mfm_check, False),
     ("监控官方下载页版本", stage_downloads_check, False),
