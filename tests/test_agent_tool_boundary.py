@@ -28,6 +28,7 @@ PUBLIC_ARGS = {
     "critique_roster": {"roster_text": "Faction: Space Marines"},
     "calc_points": {"unit_list": ["fixture"]},
     "get_datasheet": {"name_or_id": "fixture"},
+    "get_weapon_profile": {"name": "fixture", "offset": 5},
     "archive_answer": {"title": "Fixture", "content": "Fixture content"},
     "rag_search": {"query": "fixture"},
     "entity_resolver": {"name": "fixture"},

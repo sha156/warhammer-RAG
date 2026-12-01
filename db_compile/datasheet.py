@@ -11,11 +11,13 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from db_compile.tool_provenance import canonical_points_source
+from db_compile.entity_resolver import _sep_normalized
+from db_compile.tool_provenance import body_sources, canonical_points_source
 
 
 _log = logging.getLogger(__name__)
@@ -137,6 +139,53 @@ def _parse_weapon_keywords(keywords_json: Optional[str]) -> List[str]:
     if isinstance(raw, list):
         return [str(x) for x in raw if x]
     return []
+
+
+def lookup_weapon_profiles(db_path: Path, name: str, offset: int, limit: int) -> dict:
+    """Read whole-name matches with their carrying datasheets and recorded sources."""
+    uri = db_path.resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.create_function("weapon_name_key", 1, lambda value: _sep_normalized(value or ""))
+        conn.execute("BEGIN")  # Keep profile rows and citations in one snapshot.
+        rows = conn.execute(
+            "SELECT w.id AS weapon_id, w.name_en, w.name_zh, w.range, w.a, w.bs_ws, "
+            "w.s, w.ap, w.d, w.keywords_json, u.id AS unit_id, u.name_en AS unit_en, "
+            "u.name_zh AS unit_zh, u.faction_id, f.name AS faction "
+            "FROM weapons w JOIN units u ON u.id = w.unit_id "
+            "LEFT JOIN factions f ON f.id = u.faction_id "
+            "WHERE NULLIF(?, '') IN (weapon_name_key(w.name_zh), weapon_name_key(w.name_en)) "
+            "ORDER BY u.faction_id, u.name_en, u.id, w.id", (_sep_normalized(name),),
+        ).fetchall()
+        profile_fields = ("range", "a", "bs_ws", "s", "ap", "d")
+        profiles = set()
+        matches = []
+        sources_by_unit = {}
+        for index, row in enumerate(rows):
+            keywords = [part.strip() for item in _parse_weapon_keywords(row["keywords_json"])
+                        for part in item.split(",") if part.strip()]
+            stats = tuple(row[field] for field in profile_fields)
+            profiles.add((*stats, frozenset(keyword.casefold() for keyword in keywords)))
+            if not offset <= index < offset + limit:
+                continue
+            unit_id = row["unit_id"]
+            matches.append({
+                "weapon_id": row["weapon_id"],
+                "name_en": row["name_en"],
+                "name_zh": row["name_zh"],
+                "profile": {**dict(zip(profile_fields, stats)), "kind": _weapon_kind(row["range"]),
+                            "keywords": keywords},
+                "unit": {"unit_id": unit_id, "name_en": row["unit_en"], "name_zh": row["unit_zh"],
+                         "faction_id": row["faction_id"], "faction": row["faction"]},
+            })
+            if unit_id not in sources_by_unit:
+                sources_by_unit[unit_id] = [dict(source, unit_id=unit_id)
+                                            for source in body_sources(conn, unit_id)]
+        return {
+            "total": len(rows), "offset": offset, "profile_count": len(profiles),
+            "next_offset": offset + limit if offset + limit < len(rows) else None,
+            "matches": matches, "sources": [source for items in sources_by_unit.values() for source in items],
+        }
 
 
 def load_abilities(conn: sqlite3.Connection, unit_id: str) -> List[dict]:

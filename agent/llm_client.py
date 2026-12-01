@@ -39,6 +39,8 @@ _TOOL_ARG_HINTS: Dict[str, str] = {
                       ' confident 错答，别名层认识全名）；仅「XX的YY」所属格才拆开传 YY'
                       '（「吞世者的地狱兽」→ 传「地狱兽」）；'
                       '若返回 ambiguous，再按阵营用候选串重查（如 \\"Helbrute (WE)\\"）"}'),
+    "get_weapon_profile": ('{"name": "完整中文或英文武器名", "offset": 0}'
+                           '（按 next_offset 翻页，total 是结构库匹配行数）'),
     "entity_resolver": '{"name": "中文/英文/俗名"}',
     "calc_points": ('{"unit_list": ["单位名", ...]}：中文名/英文名/canonical id 都可以，'
                     '请保留普通/装备版本等完整限定名。historical_points是已删除资料的旧点数，'
@@ -100,9 +102,11 @@ _NEXT_STEP_CONTRACT = """你是「铁幕」，战锤40K规则参谋（现行第1
 - 本轮消息之前的 user/assistant 消息是同一会话的历史。回忆用户说过的阵营、偏好或选择时，
   直接依据这些消息回答；历史中没有就如实说没有。历史答案不是当前官方规则/点数的证据，
   用户问「它现在多少分」之类的问题仍必须用工具重新查证。
-- **问属性/数值**（M/T/Sv/W/OC/Ld、武器 A/BS/WS/S/AP/D、单位点数）时，**先用 get_datasheet**，
-  直接传用户原文里的中文单位名——它直查 L3 结构库（英文权威真值 + 中文别名层），是数值题的
-  **首选**，避免 PDF 检索被译名/拍扁坑。get_datasheet 查空再退到 get_entity / rag_search。
+- **按单位名问属性/数值**（M/T/Sv/W/OC/Ld、该单位的武器属性或点数）时，先用 get_datasheet，
+  直接传用户原文里的单位名。get_datasheet 查空再退到 get_entity / rag_search。
+- **只给武器名，问属性（A/BS/WS/S/AP/D）或哪些单位持有**时，先用 get_weapon_profile，传完整
+  武器名。同名异属性按持有单位、阵营和属性分别说明。需要更多记录时按 next_offset 翻页；单页
+  不能代表全部命中。查空可换已知中英文全称、查已知持有单位的兵牌，或用 rag_search 查保留语料。
 - **问技能效果/单位背景/军表构成**时，直接用用户原文里的中文单位名调 get_entity，
   它内部会自动解析社区俗名与规则书译名；候选中的阵营限定名和 canonical id 也可以重查。
   兵牌只写出某项阵营能力的名称、次数或距离时，还没有回答该能力的具体效果：必须用
@@ -137,7 +141,8 @@ _NEXT_STEP_CONTRACT = """你是「铁幕」，战锤40K规则参谋（现行第1
   绝不编造模拟/判定/算分结果。
 - content 里每条关键信息后标注 [《书名》第X页]；来源未记录页码时，按工具所给的名称和日期引用，不补造页码。
 - get_datasheet / calc_points 的 body_sources、points_sources 和 historical_record.provenance 分别对应
-  兵牌、点数和第三方历史记录。把用到的来源名称及 date 写进最终正文，并按 date_kind 说明日期类型。
+  兵牌、点数和第三方历史记录。get_weapon_profile 的 sources 按 unit_id 关联持有单位的兵牌来源。
+  把用到的来源名称及 date 写进最终正文，并按 date_kind 说明日期类型。
   MFM 抓取日仅用于所引点数，不是生效日，也不能给兵牌正文定年。记录修订日、预览发布日期和本地缓存
   修改日各有其范围；只有 mfm_checked_at 时，那是未匹配检查的日期。date 为空时明说来源没有记录日期。
   recorded_body_overlay 只证明相关补录或修订的出处，不能作为整张底稿的出处。
@@ -260,6 +265,9 @@ def _requery_hint(name: str) -> str:
     if name == "rag_search":
         return ("本段只给出开头若干整行；如需其余内容，请用段中的具体规则名或节号（如 13.08）"
                 "重新调用 rag_search")
+    if name == "get_weapon_profile":
+        return ("该页只显示部分记录；用 offset 加已显示的连续记录数继续查剩余记录，"
+                "不要用 next_offset 跳过本页未显示的记录。")
     return (f"该字段只给出开头部分（整行或整条）；如需被省略的内容，请用更具体的名称或问题"
             f"重新调用 {name}，或用 rag_search 检索那一段")
 
