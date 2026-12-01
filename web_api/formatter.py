@@ -78,6 +78,16 @@ def _derive_cites(result: AgentResult, recorder: TraceRecorder) -> List[Cite]:
             _add("L3 结构库 · " + str(ds.get("faction") or "未知"),
                  term=str(ds.get("name_en") or ""), section="属性块")
 
+    # 武器按名直查：一条武器行的属性属于具体持有单位，逐单位列出处。
+    for weapon_res in recorder.get_results("get_weapon_profile"):
+        if isinstance(weapon_res, dict) and weapon_res.get("found"):
+            for match in weapon_res.get("matches") or []:
+                unit = match.get("unit") or {}
+                _add("L3 结构库 · " + str(unit.get("faction") or "未知"),
+                     term="{} · {}".format(match.get("name_en") or match.get("name_zh") or "",
+                                           unit.get("name_en") or unit.get("name_zh") or ""),
+                     section="武器属性")
+
     # A merged wiki card is also structured evidence. Without its own citation
     # the structurer can only attach unrelated PDF pages to card-specific facts.
     # Do not promote its frontmatter references to per-field PDF provenance.

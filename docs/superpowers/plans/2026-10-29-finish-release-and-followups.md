@@ -44,7 +44,7 @@ and will overwrite the database again.
 | F11 | Tighten the `get_entity` unique-title-substring fallback: 49 newly surfaced wrong pages (e.g. `Blast` → Kustom Boosta-blasta, `增援` → 撤退并增援); try Latin word boundaries, query/title length ratio ≈0.5, skip keyword names; keep the multiple-title hint through the near-miss return | R9 | F1–F10 | default | S | done — merged in PR #78 (`0f2f76c76`) |
 | F12 | Restore identity-only aliases for retired spellings that still name live units (XV107, 冷星战斗服指挥官, 幻影泰坦, 警戒者小队, 坦克指挥官 → ambiguous), clean `name_zh` suffixes such as （疑似删除）, re-pin the DB (R8 #4, #44, #52, #63, #111) | R9 | F1 | strongest | M | done — merged in PR #91 (`99c157da0`) |
 | F13 | DB corrections: Berzerkers T5 (World Eaters FP v1.3), #114/#115 point values vs the Sep 14 MFM | F3 | — | strongest | S | todo (known v3.7 README divergences) |
-| F14 | Weapon-name lookup from DB weapon rows (R8 #3, 高能融合炮) | R9 | F12 | default | M | merged (PR #96, `80019d4c1`) |
+| F14 | Weapon-name lookup from DB weapon rows (R8 #3, 高能融合炮) | R9 | F12 | default | M | merged (PR #96, `80019d4c1`). Read-only bilingual lookup returns profiles, carriers, factions and recorded sources. Offline #3 matches S 10, AP −4, D6; native 6,052 passed, 0 failed/errors/skips (`finish/F14/`). Review added per-carrier web citations; the rerun with them is native 6,053 passed, 0 failed/errors/skips (`finish/F14/review/`). Known limit, not changed: the web evidence digest keeps only each tool's last call. |
 | F15 | Keep earlier tool findings when the loop falls back to PDF search (R8 #119) | R9 | F10 | strongest | S | done — merged in PR #77 (`23b179bcb`) |
 | F16 | Carry the source book and date in datasheet/points tool output so dated-source coverage can be met (R8c: 15 contract questions still "missing", e.g. #113 factually right but capped) | R9 | F12–F15 | default | S | done — merged in PR #79 (`25ae709b3`) |
 
@@ -1083,7 +1083,7 @@ Tasks:
 
 - 2026-11-30 — F12 final verification on the laptop’s CPython 3.11.5 project venv: 1,179 focused and 6,013 full native tests passed (zero failures, errors, or skips); wiki lint had zero errors. Both copy rehearsals converged to identical rows and a byte-identical second apply. The live reapply changed only `unit_zh_detail.name_zh` for Phantom Titan, from 幻影泰坦（疑似删除） to 幻影泰坦. See `finish/F12/laptop-run-2/` and the final receipt linked above.
 
-- 2026-11-30 — F14 merged as PR #96 (`80019d4c1`); the Status row still said todo — Claude (Opus 5.5).
+- 2026-11-30 — F14 merged as PR #96 (`80019d4c1`); the Status row still said pending review — Claude (Opus 5.5).
 
 - 2026-11-30 — F7.3 verified after an unplanned reboot (Kernel-Power 41 at 15:58 local time, cause unknown): Docker Desktop started at logon, both containers came back with zero restarts, `/healthz` reported ready with warmup done, and the web answered 200 — on 127.0.0.1:3001, because Soccer HOT's web container holds 3000, so the runbook's port was corrected. Not determined: whether the logon was automatic and whether `AutoStart` or the Run entry launched Desktop. Evidence `finish/F7/F7.3-20261130/` — Claude (Opus 5.5).
 
