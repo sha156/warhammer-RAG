@@ -13,6 +13,8 @@ Run from the project root with a quiescent database, the retained MFM cache and 
 
 The September 14 historical MFM receipts are read from `db_sources/mfm/snapshots/2026-09-14` by default. Override that directory with `--historical-mfm-snapshot`. For an ordered source-reconciliation envelope, pass `--source-reconcile-manifest` and `--source-reconcile-bootstrap-manifest`. The optional `--retained-bundle` takes an F1 metadata-integrity bundle. Its database hash and expected table inventory must match the stage's retained database. Its embedded prior path is rebound to the private baseline, so a bundle from another checkout can be used with an exact copy of its prior.
 
+To replay reviewed candidate caches, add `--candidate-mfm-json <candidate>` and/or `--candidate-blacklibrary-cache <candidate>` to the offline command. Use the raw snapshot that produced the candidate MFM cache. Run from the target checkout with the canonical active DB and cache paths. Each candidate gets a separate input-manifest entry under `authority-inputs/candidate-caches/`. The copied rebuild installs the candidate at its trial path and sanitizes the Black Library list there. Keep the candidate files, raw receipts, and active inputs available at their recorded paths through approval. Use the approved manifest hash in the read-only preflight below. The manual promotion procedure installs the approved caches and raw snapshot before the database.
+
 ## Review the evidence
 
 Start with `run-status.json`. A candidate must have `status: complete_pending_review`, `promotable: true`, `publication: false`, `original_inputs_preserved: true` and `output_manifest_complete: true`. `promotable` records eligibility for operator review. The weekly job leaves the active checkout as it was.
@@ -37,6 +39,15 @@ Use a maintenance window for the approved stage. Promotion can involve the datab
 
 1. Record the approved stage, output-manifest SHA-256, target checkout and approved changes. Use a stage created against the target checkout's active inputs. Pause the weekly task and quiesce all database and cache writers. Stop the API with `docker compose stop api` if it mounts the database. Confirm `db/wh40k.sqlite` has no `-wal`, `-shm` or `-journal` sidecar.
 2. In the target checkout, set `$stage` to the absolute evidence path and `$approvedManifestHash` to the digest from step 1. Confirm the input manifest's `db/wh40k.sqlite` entry points to the target checkout's live database. Check that the selected source directories still have the recorded membership, including the CSVs, BSData catalogues and raw receipts.
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m db_compile verify-staged-update `
+     --project-root "$((Get-Location).Path)" --stage-dir "$stage" `
+     --approved-manifest-sha256 "$approvedManifestHash"
+   if ($LASTEXITCODE -ne 0) { throw 'Staged update verification failed' }
+   ```
+
+   For manual inspection, the manifest and file checks are also available in PowerShell. Check all three active destination bindings and the selected directory membership before using this inspection.
 
    ```powershell
    if ((Get-FileHash -LiteralPath "$stage/output-manifest.json" -Algorithm SHA256 -ErrorAction Stop).Hash -ne
@@ -64,6 +75,13 @@ Use a maintenance window for the approved stage. Promotion can involve the datab
    }
    foreach ($row in $output.files) { Assert-StageHash (Join-Path $stage $row.path) $row }
    $inputManifest = Get-Content -Raw -Encoding UTF8 -LiteralPath "$stage/input-manifest.json" | ConvertFrom-Json
+   foreach ($relative in 'db/wh40k.sqlite','db_sources/mfm/mfm_points.json','db_sources/blacklibrary/units.json') {
+       $binding = @($inputManifest.files | Where-Object path -eq $relative)
+       $active = (Resolve-Path -LiteralPath (Join-Path (Get-Location).Path $relative) -ErrorAction Stop).Path
+       if ($binding.Count -ne 1 -or $binding[0].source -ne $active) {
+           throw "Input manifest does not bind active destination: $relative"
+       }
+   }
    foreach ($row in $inputManifest.files) { Assert-StageHash $row.source $row }
    ```
 
