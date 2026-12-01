@@ -1,9 +1,16 @@
 # Docker restart durability and recovery
 
 This covers the local Docker Desktop host that runs `rag-api-1` (127.0.0.1:8000) and
-`rag-web-1` (127.0.0.1:3100). Both services in `docker-compose.yml` use
+`rag-web-1` (127.0.0.1:3001 on this host). Both services in `docker-compose.yml` use
 `restart: unless-stopped`, so they come back on their own whenever the engine starts.
 What has failed before is the engine itself.
+
+**Web port.** `docker-compose.yml` publishes the web service on 127.0.0.1:3000, but the
+Soccer HOT web container (`soccer-hot-web-1`) binds the same port. On this host the web
+service is therefore started with a compose override that replaces its port mapping with
+`127.0.0.1:3001:3000` (`ports: !override`). The API's `WEB_API_CORS` allows both 3000 and
+3001. The override is not in the repository; if you recreate the web container without it,
+it will try 3000 and collide with Soccer HOT.
 
 ## What is configured
 
@@ -12,9 +19,11 @@ What has failed before is the engine itself.
   Docker didn't come up after the Oct 29 reboot. Change this setting only while Docker
   Desktop is stopped, or from Settings → General, because Desktop rewrites the file
   when it exits.
-- There is also a Windows Run entry for Docker Desktop (`HKCU\...\Run`). Whether it fires
-  is unproven: the processes running on Nov 28 had started at 04:10, about 17 hours after
-  the Nov 27 11:05 boot, and nobody knows whether that was the first start.
+- There is also a Windows Run entry for Docker Desktop (`HKCU\...\Run`). Its
+  `StartupApproved` value is twelve zero bytes, so whether Windows treats it as enabled is
+  not established. After the 2026-11-30 reboot, Docker Desktop started at 15:59:15 local
+  time with `--reason=open-tray`, 13 s after logon, but nothing recorded shows whether
+  `AutoStart` or the Run entry launched it.
 
 ## Health check
 
@@ -22,7 +31,7 @@ What has failed before is the engine itself.
 timeout 20 docker version --format '{{.Server.Version}}'   # engine answers?
 docker ps --format '{{.Names}} | {{.Status}}'              # rag-api-1 healthy, rag-web-1 up
 curl --noproxy '*' -s http://127.0.0.1:8000/healthz        # "ok":true,"ready":true
-curl --noproxy '*' -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3100/   # 200
+curl --noproxy '*' -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3001/   # 200
 ```
 
 Always wrap the Docker CLI in `timeout`. A hung backend makes `docker` wait forever.
@@ -80,9 +89,22 @@ The cause of the hang is not known.
 Disabling `EnableDockerAI` did **not** prevent a recurrence (2026-09-18). Treat it as
 unproven. Never reset volumes, images or WSL distributions for either failure.
 
-## Still to verify
+## Restart verification (F7.3, 2026-11-30)
 
-Tasks 1 and 2 of plan item F7 are done. Task 3 is not: after the next **natural**
-reboot, check that Docker Desktop starts on login and that the health check passes
-without anyone touching it. Don't reboot just to produce that result. A Docker Desktop
-restart, like the 2026-11-28 recovery, is not a reboot and does not count.
+The machine rebooted without a planned shutdown at 15:58 local time on 2026-11-30
+(Kernel-Power 41 and 6008, no 1074; the cause is not known). Nobody restarted Docker by
+hand afterwards:
+
+- Logon at 15:59:02, `com.docker.backend` at 15:59:13, Docker Desktop at 15:59:15.
+- `rag-api-1` and `rag-web-1` started at 15:59:26 with zero restarts. The API's
+  preflight found all five assets, `/healthz` answered 200 at 15:59:31, and warmup
+  finished at 15:59:44.
+- The health check above passed seven hours later (web 200 on 3001).
+
+Not established: whether the logon itself was automatic (`AutoAdminLogon` and
+`DisableAutomaticRestartSignOn` are unset), which mechanism launched Docker Desktop, and
+how the 2026-11-29 boot recovered. Evidence:
+`db_sources/release-check-20260930/host/finish/F7/F7.3-20261130/`.
+
+Don't reboot just to repeat this check. A Docker Desktop restart, like the 2026-11-28
+recovery, is not a reboot and does not count.

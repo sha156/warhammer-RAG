@@ -33,18 +33,18 @@ and will overwrite the database again.
 | R9 | Release: PR text, merge, handoff notes | R7, R8 | — | default | M | done 2026-11-28: CI skip fix `820951454` (hosted 5,101 passed / 586 skipped), release notes as PR body, PR #75 merged as a merge commit; CLAUDE.md status, devlog, error-notes, learn-notes and memory updated |
 | F1 | Finish the authority rebuild | R9 | F5-prep, F6, F7 | strongest | XL | done — merged in PR #81 (`c230da568`) |
 | F2 | Staged update + safe weekly job | R9 (F2.1–F2.3); F1 (rest) | F1 (F2.1–F2.3 only) | strongest | L | F2.1–F2.3 merged in PR #80 (`a9836e4b3`); F2.4–F2.5 merged in PR #83 (`ee3745be7`); F2.6 renders the official downloads page in the parent and passes hashed HTML to the audited child. Exit still requires a completed scheduled run. |
-| F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | todo |
+| F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | in progress, nothing published. Chinese names and aliases are ruled (rounds 1–5 in `db_sources/staged-updates/20261129T063000-f3-offline2/review/`). That stage was built on `f6f901656e4f`, before F12, and has none of its seven `retired_identity:*` alias rows (幻影泰坦 and 警戒者小队 remain only as `blackforum` rows): rebuild it on the active database and carry the rulings over. Still open: review of the price and current-unit changes (40 units, including Invader ATV `000001158`, whose loss of current status triage rejects and the runbook's reviewed exception does not yet explain) and of the downloads catalogue (12 new, 26 revised, 8 removed). |
 | F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | todo |
 | F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | F5.1 and F5.2 preparation merged (PR #86 `4e9bfa377`, PR #90 `b4de4dce8`). F5.3 consolidates 13 overlays (2 integrated, 11 prepared, 0 unstarted). F5.4 catalogue check complete. Literal PDF re-verification and F5.5 rehearsal/promotion remain open. |
 | F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | keyword links merged in PR #87 (`53b189760`); synthetic price fixtures in #88 (`bfa22524c`); benchmark #41 in #89 (`e6920424e`); [long-tail source audit](../reports/2026-11-29-f6-long-tail.md) complete: Ork full rules and two Bike weapon names unverified; 13/47 historical spellings evidenced; one Black Library listing recovered, four quarantines still fail; nothing imported |
-| F7 | Docker restart durability | R7 | anything | default | S | F7.1 start-on-login enabled 2026-11-28; F7.2 runbook `docs/operations/docker-restart.md`; F7.3 waits for the next natural reboot |
+| F7 | Docker restart durability | R7 | anything | default | S | F7.1 start-on-login enabled 2026-11-28; F7.2 runbook `docs/operations/docker-restart.md`; F7.3 verified 2026-11-30 after an unplanned reboot (evidence `finish/F7/F7.3-20261130/`) |
 | F8 | Repo hygiene + CLAUDE.md trim | R9; F1, F2, F5 for their worktrees | — | default | M | Moved dated `CLAUDE.md` checkpoints verbatim, added the worker commit-subject rule and recorded the learn-notes decision. Saved the PR25 stash patch and verified the recovery bundle before removing six worktrees and deleting 34 local and 15 origin branches. Kept F2/F5/F14, worktrees with protected databases or local changes, and release branches outside main ancestry where required. Evidence is in `finish/F8/` and `archive/f8-hygiene-20261201/`. Task 6 archives `archive/drift-20261101/` after F3. The upstream GNHF prompt change and review of retained worktrees and unique commits remain open. |
 | F9 | Card/chat abilities keep English rows; stop counting the faction heading (Captain, R7 chat 06) | R9 | F1–F7 | default | M | done — merged in PR #76 (`f459b096c`) |
 | F10 | 07b Core-Rules coverage: section-aware retrieval (§05.04 with p.16–17), passage-aware packing instead of the 2,600/1,200 character cut, keep retrieved evidence when the step budget ends instead of `_fallback` replacing it | R9 | F1–F9 | strongest | M | PR #82 merged (`96c227fda`). Follow-up on `fix/f10-loose-ends`: emergency summaries keep whole PDF passages and Wiki sections, and an oversized top passage or first section becomes a bounded excerpt that keeps its heading and rule text and is marked 节选; explicit Core Rules requests use PDF evidence first and balance multipart retrieval. Natural-language 07b live replay improved 0/5 → 5/5 (pp.16–17 and §05.04, indexed p.18 / printed p.19). Strict source-grounded paraphrase results were split fire 0/2 → 0/2, delayed allocation 1/2 → 1/2, and English 0/2 → 0/2. Unchanged v3.7 scored 83.5 (96 correct / 11 partial / 8 wrong) vs R8c 77.4 and same-assets control 82.6. Final #14/#16/#17 had identical source lists to the control and were factually correct, but hit the dated-source cap; the earlier #14 retrieval miss was removed by scoping the multipart expansion to Core Rules. Laptop full suite after the excerpt fixes: 6,023 passed, 0 failed/errors/skips. Still open: verbatim single-search coverage (1/5 → 2/5 clauses) and paraphrase citation reliability. Evidence: `finish/F10/loose-ends/` (excerpt fixes in `excerpt-fix/` and `excerpt-fix-2/`). |
 | F11 | Tighten the `get_entity` unique-title-substring fallback: 49 newly surfaced wrong pages (e.g. `Blast` → Kustom Boosta-blasta, `增援` → 撤退并增援); try Latin word boundaries, query/title length ratio ≈0.5, skip keyword names; keep the multiple-title hint through the near-miss return | R9 | F1–F10 | default | S | done — merged in PR #78 (`0f2f76c76`) |
 | F12 | Restore identity-only aliases for retired spellings that still name live units (XV107, 冷星战斗服指挥官, 幻影泰坦, 警戒者小队, 坦克指挥官 → ambiguous), clean `name_zh` suffixes such as （疑似删除）, re-pin the DB (R8 #4, #44, #52, #63, #111) | R9 | F1 | strongest | M | done — merged in PR #91 (`99c157da0`) |
 | F13 | DB corrections: Berzerkers T5 (World Eaters FP v1.3), #114/#115 point values vs the Sep 14 MFM | F3 | — | strongest | S | todo (known v3.7 README divergences) |
-| F14 | Weapon-name lookup from DB weapon rows (R8 #3, 高能融合炮) | R9 | F12 | default | M | todo |
+| F14 | Weapon-name lookup from DB weapon rows (R8 #3, 高能融合炮) | R9 | F12 | default | M | merged (PR #96, `80019d4c1`) |
 | F15 | Keep earlier tool findings when the loop falls back to PDF search (R8 #119) | R9 | F10 | strongest | S | done — merged in PR #77 (`23b179bcb`) |
 | F16 | Carry the source book and date in datasheet/points tool output so dated-source coverage can be met (R8c: 15 contract questions still "missing", e.g. #113 factually right but capped) | R9 | F12–F15 | default | S | done — merged in PR #79 (`25ae709b3`) |
 
@@ -186,7 +186,7 @@ It left:
    with a backup and a hash receipt. Active assets are `db/wh40k.sqlite`,
    `db_sources/blacklibrary/*.json`, `db_sources/mfm/*`, `wiki/` and
    `local_vector_store/`. Elsewhere, `sha256sum db/wh40k.sqlite` stays unchanged.
-3. Scheduled task `wh40k-oracle-update` stays **Disabled** until F2 exits.
+3. Scheduled task `wh40k-oracle-update` is stage-only and was re-enabled for F2.6 (log, 2026-11-28); before that it stayed **Disabled**. It must not write the active database.
 4. `git status --short` in the main checkout is empty when a step ends.
 5. No new skip, xfail or deselect.
 6. Gold files (`qa_gold.json` = v3.6 `a402aed8…`, `benchmarks/v3_edition11/qa_gold_v3.*.json`)
@@ -973,7 +973,7 @@ Tasks:
 Tasks:
 1. Enable Docker Desktop's start-on-login.
 2. Document the stale-socket recovery.
-3. Verify after the next **natural** reboot; don't reboot just to manufacture a pass.
+3. Verify after the next **natural** reboot; don't reboot just to manufacture a pass. Done 2026-11-30 after an unplanned reboot (see the log entry).
 
 ## F8 — Repo hygiene and the CLAUDE.md trim
 
@@ -1082,6 +1082,10 @@ Tasks:
 - 2026-11-29 — F12 review: the projection has seven alias rows. 警戒者小队 resolves to the live Agents Vigilant Squad (`000002683`). The #44/#52 spellings 守护者小队 and 掠夺者小队 were deliberately excluded because the benchmark answer key supplies no source evidence. The projection also cleans the Phantom Titan suffix in `unit_zh_detail`. `load_retired_aliases` leaves a missing database absent, and `load_zh_aliases` preserves ordinary rows with a NULL source.
 
 - 2026-11-30 — F12 final verification on the laptop’s CPython 3.11.5 project venv: 1,179 focused and 6,013 full native tests passed (zero failures, errors, or skips); wiki lint had zero errors. Both copy rehearsals converged to identical rows and a byte-identical second apply. The live reapply changed only `unit_zh_detail.name_zh` for Phantom Titan, from 幻影泰坦（疑似删除） to 幻影泰坦. See `finish/F12/laptop-run-2/` and the final receipt linked above.
+
+- 2026-11-30 — F14 merged as PR #96 (`80019d4c1`); the Status row still said todo — Claude (Opus 5.5).
+
+- 2026-11-30 — F7.3 verified after an unplanned reboot (Kernel-Power 41 at 15:58 local time, cause unknown): Docker Desktop started at logon, both containers came back with zero restarts, `/healthz` reported ready with warmup done, and the web answered 200 — on 127.0.0.1:3001, because Soccer HOT's web container holds 3000, so the runbook's port was corrected. Not determined: whether the logon was automatic and whether `AutoStart` or the Run entry launched Desktop. Evidence `finish/F7/F7.3-20261130/` — Claude (Opus 5.5).
 
 ## Review log
 
