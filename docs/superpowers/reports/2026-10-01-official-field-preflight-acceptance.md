@@ -22,15 +22,15 @@ checkout. The World Eaters artifact is relative to the repository root.
 | World Eaters | Prepared | 24 / 38 | `7f396d8d58457813b6d1cbfaced56f48012ddcf46d8ea44f527252dcd1dec96d` | `db_sources/release-check-20260930/official-field-audit/host-we-chapter-review-3680440f3/iteration-01/world-eaters-provisional-revision.json` | Chinese Slaughter frequency, Warp Stalkers Charge clause and recipient mismatches. Relentless Rage DSL still encodes the old charge-dependent effect. | Approve the Murderous Charge ability key and guarded insertion. Review five changed text rows and 11 translation targets. |
 | Grey Knights | Prepared | 44 / 64 | `f5fba6b448d4012ff4e2b7a41b0685589a4ef9bc9645493df71420e1a6f2049b` | `gk-ec-correction-01/corrected-gk-ec-provisional-revision.json` | Chinese storm-bolter recipient omissions and no Relic Razorback Legends counterpart. Techmarine is `not_modeled`. Chaplain Leader and aircraft Hover lack carriers. | Resolve or explicitly defer the printed Inceptor/Interceptor identity and missing carriers. Review the Techmarine fingerprint. |
 | Emperor’s Children | Prepared | 28 / 40 | `f5fba6b448d4012ff4e2b7a41b0685589a4ef9bc9645493df71420e1a6f2049b` | `gk-ec-correction-01/corrected-gk-ec-provisional-revision.json` | Chinese cover date conflicts with the catalogue and some trigger and geometry clauses differ. Partial Frantic Focus DSL still grants S+1. The detachment container is null and the Kakophanist profile identity is unresolved. | Review or re-encode Frantic Focus for Sustained Hits 1 and Battleline models. Carry the independently approved Dark Apparitions correction through the rehearsal. |
-| Adeptus Mechanicus | Prepared | 8 / 8 | `7443a2ebac36374cad5389c69177779d17371eeeb1aa632afd19bc4ff1f15689` | `batch-02-adm-am/adm-v3/provisional-revision.json` | Frozen Chinese was older and Tactica Obliqua differs in movement and geometry. Five text/DSL candidates. Doctrina, Support and Firing Deck carriers are missing. Terrax FRAME differs between cover and body. | Rebind both replacement PDFs. Resolve or explicitly defer the Terrax conflict and missing carriers. |
+| Adeptus Mechanicus | Prepared | 8 / 8 | `7443a2ebac36374cad5389c69177779d17371eeeb1aa632afd19bc4ff1f15689` | `batch-02-adm-am/adm-v3/provisional-revision.json` | Frozen Chinese was older and Tactica Obliqua differs in movement and geometry. Five text/DSL candidates. Doctrina, Support and Firing Deck carriers are missing. Terrax FRAME differs between cover and body. | Follow up Chant of Electrotraction, Guided Retreat and the Icon of War FAQ. Resolve or explicitly defer the Terrax conflict and missing carriers. |
 | Astra Militarum | Prepared | 17 / 18 | `bb93a4adfe81149523f8a721c289c5f36d7511dcdf14e13b20e5d60fffbc8be2` | `batch-02-adm-am/am-provisional-revision.json` | Chinese Tanglefoot Grenades is −2 versus English −1 and the Sentinel Legends counterpart is absent. Six text/DSL candidates. Kasrkin deletion, Krieg options and missing core carriers need storage decisions. | Include the reviewed explicit Sentinel Powerlifter date anchor for the held FRAME reversal in the full rehearsal. |
-| Adeptus Custodes | Prepared | 17 / 22 | `5e962509fafc3b7f2dfd0513c683661903afc05f2d38c6285973c6dd1235a180` | `batch-03-ac-csm/verified-01/ac-provisional-revision.json` | Both languages print S5 and S4 for Vertus Hurricane Bolters. Review 11 changed-unit snapshots and weapon fingerprints. No text/DSL changes are proposed. Valerian Deep Strike lacks a carrier. | Review the new Printed Product Update with F3/F4. Resolve or explicitly defer the conflicting profiles and missing carrier. |
+| Adeptus Custodes | Prepared | 17 / 22 | `5e962509fafc3b7f2dfd0513c683661903afc05f2d38c6285973c6dd1235a180` | `batch-03-ac-csm/verified-01/ac-provisional-revision.json` | Both languages print S5 and S4 for Vertus Hurricane Bolters. Review 11 changed-unit snapshots and weapon fingerprints. No text/DSL changes are proposed. Valerian Deep Strike lacks a carrier. | Resolve Superior Creation’s detachment identity and the Dawneagle Jetbike Leader carrier with F3/F4. Resolve or explicitly defer the conflicting profiles and missing carrier. |
 | Chaos Space Marines | Prepared | 82 / 118 | `17d972166cc6d69aaed9c0994b9bd82950d53db28a258cde59bd76f1434f5674` | `batch-03-ac-csm/verified-01/csm-provisional-revision.json` | Chinese Maelstrom W5 versus English W4, plus target and timing differences. Five changed bodies have `not_modeled` DSL and Chaos Rhino transport has no DSL carrier. Several exact names, core abilities and wargear options lack carriers. | Exercise exact empty model names for Kravek Morne, Red Corsairs Raiders and Reave-Captain in the full rehearsal. |
 | Thousand Sons | Prepared | 37 / 43 | `b2ef769ff185469a61d0e1b501d5fe251eebacd7036a5e7922875b82ed87014a` | [Tracked pair fixture](../../../tests/data/ts_agents_field_delta.json) and `batch-04-ts-ia-complete/final-04/` | Fourteen weapon rows have no Chinese fingerprint match and changed text has no reviewed Chinese counterpart. Rhino Firing Deck and a Leader carrier are missing. Several titles and Bray Lord’s full body remain unresolved. | Re-encode Unwavering Phalanx `000010206007`, review other affected DSL provenance and obtain final independent semantic approval. Preserve Kairos’s earlier dated guard. |
-| Imperial Agents | Prepared | 6 / 8 | `b2ef769ff185469a61d0e1b501d5fe251eebacd7036a5e7922875b82ed87014a` | [Tracked pair fixture](../../../tests/data/ts_agents_field_delta.json) and `batch-04-ts-ia-complete/final-04/` | Changed text has no reviewed Chinese counterpart. Ensnaring Trap has unmatched `not_modeled` provenance. Some Leader/core carriers and the exact Dead Shot title remain unresolved. | Rebind both replacement PDFs and obtain final independent semantic approval. |
+| Imperial Agents | Prepared | 6 / 8 | `b2ef769ff185469a61d0e1b501d5fe251eebacd7036a5e7922875b82ed87014a` | [Tracked pair fixture](../../../tests/data/ts_agents_field_delta.json) and `batch-04-ts-ia-complete/final-04/` | Changed text has no reviewed Chinese counterpart. Ensnaring Trap has unmatched `not_modeled` provenance. Some Leader/core carriers and the exact Dead Shot title remain unresolved. | Carry forward the five page 8 citations, follow up Neural Shredder and Aquila Kill Team, and obtain final independent semantic approval. |
 | Chaos Daemons | Integrated | 3 / 5 | `26a90b4926ecd766192257b228347159cd3e83ece8d0d8b65fce5506e8efda6b` | `batch-parallel-daemons-necrons/verified-02/pair-delta-provisional-revision.json` and [pair report](2026-10-04-daemons-necrons-field-preparation.md) | Chinese timing, obligation and recipients differ. Two bodies have changed fingerprints. Rapturous Agony retains an older damage-transfer DSL note. | Review the replaced stratagem’s encoding, provenance and Chinese wording. |
 | Necrons | Integrated | 22 / 22 | `26a90b4926ecd766192257b228347159cd3e83ece8d0d8b65fce5506e8efda6b` | `batch-parallel-daemons-necrons/verified-02/pair-delta-provisional-revision.json` and [pair report](2026-10-04-daemons-necrons-field-preparation.md) | Chinese model/weapon qualifiers differ and two Legends cards have no counterpart. Thirteen bodies have changed fingerprints. Cryptek Support, Scythe Hover/Deep Strike and model-scoped Silent King keywords lack storage. | Review DSL/provenance and resolve or explicitly defer the five source/storage findings and leading-dependent bodies. |
-| Adepta Sororitas | Prepared | 8 / 8 | `4eb766b84728cfff0b286a7b45177d558d6d144611fb27766210792b25ecc115` | [Tracked pair fixture](../../../tests/data/sororitas_deathguard_field_delta.json) and `batch-parallel-sororitas-deathguard/iteration-04/` | Chinese recipient, modal, FAQ and Legends gaps remain, and three community rows are absent. Blinding Radiance has an enforced fingerprint mismatch and Catechism has an empty `not_modeled` payload. Four Leader→Support carriers are missing and the Retributor reroll is held. | Rebind both replacement PDFs and resolve the Blinding Radiance DSL mismatch. |
+| Adepta Sororitas | Prepared | 8 / 8 | `4eb766b84728cfff0b286a7b45177d558d6d144611fb27766210792b25ecc115` | [Tracked pair fixture](../../../tests/data/sororitas_deathguard_field_delta.json) and `batch-parallel-sororitas-deathguard/iteration-04/` | Chinese recipient, modal, FAQ and Legends gaps remain, and three community rows are absent. Blinding Radiance has an enforced fingerprint mismatch and Catechism has an empty `not_modeled` payload. Four Leader→Support carriers are missing and the Retributor reroll is held. | Follow up the `as-13` and `as-22` timing changes and resolve the Blinding Radiance DSL mismatch. |
 | Death Guard | Prepared | 27 / 46 | `4eb766b84728cfff0b286a7b45177d558d6d144611fb27766210792b25ecc115` | [Tracked pair fixture](../../../tests/data/sororitas_deathguard_field_delta.json) and `batch-parallel-sororitas-deathguard/iteration-04/` | Chinese Worldblight/Mortarion wording differs and Legends counterparts are absent. Five CSM-labelled snapshots give no DG wording authority, and Icon Bearer has no community row. Worldblight has empty `not_modeled` DSL. Plagueburst Crawler has the exact carrier and its FAQ changes zero cells. | Review Worldblight DSL provenance, Chinese wording and exact changed weapon fingerprints. |
 | **Total** | **2 integrated / 11 prepared / 0 not started** | **323 / 440** | | | | |
 
@@ -68,8 +68,84 @@ The other nine F5 pack links are unchanged in both languages, including Death
 Guard and Thousand Sons. The English check also lists the new Space Marines
 Printed Product Update and removal of the separately titled Space Marines
 Faction Pack, both outside the 13-overlay tally. These results identify changed
-catalogue links. The PDF bodies and their printed effective dates still need
-literal verification under F3/F5.4.
+catalogue links. The December 1 verification below records the PDF text and
+printed dates for the replacement packs and the undated Custodes update.
+
+### F5.4 literal PDF verification
+
+On **2026-12-01 UTC**, F5.4 compared the English and Chinese Sororitas v1.4,
+Mechanicus v1.4 and Imperial Agents v1.3 packs against their frozen counterparts.
+All three replacement packs print October 14, 2026 as the matched-play date.
+Both Custodes Printed Product Updates are undated v1.0 PDFs. The catalogue lists
+October 14 for all eight PDFs. Evidence is in
+`D:/Project/f-scratch/f5/f54-20261201/` (`REPORT.md`, `sources.json`,
+`decisions.json`, `source-decisions.json`, `uncovered-changes.json`,
+`custodes-update.json` and `SHA256SUMS`).
+
+- **Host-checked.** All 102/102 artifact checksums matched. All 22 guarded rows
+  (24 cells) had their current quotes on the cited pages. Sororitas contributed
+  8 rows, Mechanicus 8 and Agents 6. Verdicts were 17 `UNCHANGED` and 5 `MOVED`,
+  all five from Agents page 10 to page 8 in both languages. Sororitas `as-25`
+  and `as-26` have English evidence only. The host checked fixture hashes and
+  exact prior values against active DB SHA-256
+  `ee24511401ce92bf6feebafb03de172a02a1b210ec38ea12e8332cd66ac0646d`
+  and confirmed the consolidated total of 323 rows / 440 cells. The host also
+  checked the rendered Chant of Electrotraction cover strikethrough, the two
+  timings printed in one sentence on Chinese `as-13` page 13, and the text of
+  both Custodes updates.
+- **Second worker recheck.** A separate Codex worker rehashed the 14 PDFs (eight
+  current, six frozen), extracted the text again, checked the saved receipts and
+  catalogue records and repeated the database lookups. Its output is in
+  `D:/Project/f-scratch/f5/f54-recheck-20261201/` (`REPORT.md`, `comparison.json`
+  and the sealed `phase1.json`). It reports agreement on all 22 guarded rows, 99
+  source decisions, 5 uncovered changes and 2 Custodes entries. The host
+  confirmed the seal hash and the two cover diffs, read the report, the sealed
+  change list and the control script, and sampled the comparison rows.
+- **Limits of the recheck.** The tally follows one correction made after the first
+  worker's results were open: the sealed ledger named the wrong ability for
+  `as-22`, which is Solemn Procession on page 14 in both languages. That the
+  ledger was sealed blind rests on the worker's own record. `adm-46` appears in
+  its raw page diff but not in its 20 listed changes. The raster, vector and
+  red-mark inventories and that ledger come from an earlier run that crashed and
+  were not regenerated.
+- **Negative controls.** Three English cases on frozen and current packs alter
+  extracted page text, not the PDFs. They reuse the first worker's text matcher
+  and bypass a guard in the recheck's own wrapper. They show that the matcher
+  rejects altered quotes. They do not test the entry point of the first worker's
+  `verify_decisions.py` or any Chinese text.
+- **Wider source decisions.** Of 99 decisions, 74 were `UNCHANGED`, 20 `MOVED`,
+  4 `CHANGED` and 1 `MISSING`. `as-13` moves Desperate for Redemption from
+  battle-round to own Command-phase timing in English. The Chinese page prints
+  both starting timings in the new entry and retains the earlier entry.
+  `as-22` changes Solemn Procession to the start of your turn. `adm-32` and
+  `adm-33` change only the Chinese inch glyphs. The Terrax FRAME cover notice
+  (`adm-46`) is missing and the English datasheet still lacks FRAME. The current
+  Sororitas English cover also drops its FRAME notice for Battle Sanctum and
+  Repressor. Their datasheets still print Frame, so `as-25` and `as-26` now rest
+  on the body text alone. None of the three packs has a Chinese Legends section
+  in either snapshot, by the second worker's finding.
+- **Follow-up before F5.5.** Four changes fall outside the 99 prepared scopes.
+  Chant of Electrotraction broadens eligibility to ELECTRO-PRIESTS. Guided
+  Retreat now triggers on selection for Fall Back and lets HALO OVERRIDE re-roll
+  hazard rolls in place of Desperate Escape tests. The Icon of War FAQ says to
+  select the unit when choosing the ability. Neural Shredder loses PRECISION
+  and gains BLAST 2. Both Agents packs remove Aquila Kill Team's frozen pages
+  6–7. The unit remains stored as `000004174`. Both Custodes update entries
+  need F3/F4 follow-up. For Auric Champions, Superior Creation returns an
+  Adeptus Custodes Infantry model on 2+ with 3 wounds at the end of the phase
+  it was destroyed, once per battle per army. The other entry adds Leader to the
+  Shield-Captain on Dawneagle Jetbike (`000001449`), which has no exact owned
+  Leader ability row. The worker found no Superior Creation row under Auric
+  Champions. The host identified the sole stored row, `enhancements` `000009987002`,
+  under Lions of the Emperor, where the frozen Sept 30 English Faction Pack
+  prints it on page 5. Do not apply the Auric Champions update to that row by
+  name match. F3/F4 still needs to verify whether the current Codex lists the
+  enhancement in both detachments or moved it.
+
+The other ten overlays were checked for catalogue link continuity only. Their
+current PDF bytes, browser rendering, full Codex and app parity, DSL and
+translation promotion, and the guarded F5.5 rehearsal were outside this run.
+The verification was read-only. Production promotion remains open.
 
 ## October 4 historical checkpoint
 
@@ -885,7 +961,8 @@ zero-skip acceptance. All 11 F5.1/F5.2 preparation tests pass. `wiki_engine lint
   bodies listed above need a stored carrier or a confirmed title before they can
   change any field.
 - **Integration.** All 13 preparation ledgers are accounted for in the
-  [consolidated ledger](#f53-consolidated-overlay-ledger). Literal review of the
-  current sources and the guarded full promotion rehearsal are open.
+  [consolidated ledger](#f53-consolidated-overlay-ledger). The scoped
+  [F5.4 literal review](#f54-literal-pdf-verification) is complete. The guarded
+  full promotion rehearsal is open.
   The four historical c7 holds stay with their own factions: the three blank CSM
   model keys and the Sentinel `000000759` chronology.

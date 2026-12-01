@@ -35,7 +35,7 @@ and will overwrite the database again.
 | F2 | Staged update + safe weekly job | R9 (F2.1–F2.3); F1 (rest) | F1 (F2.1–F2.3 only) | strongest | L | F2.1–F2.3 merged in PR #80 (`a9836e4b3`); F2.4–F2.5 merged in PR #83 (`ee3745be7`); F2.6 renders the official downloads page in the parent and passes hashed HTML to the audited child. Exit still requires a completed scheduled run. |
 | F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | in progress, nothing published. Chinese names and aliases are ruled (rounds 1–5 in `db_sources/staged-updates/20261129T063000-f3-offline2/review/`). That stage was built on `f6f901656e4f`, before F12, and has none of its seven `retired_identity:*` alias rows (幻影泰坦 and 警戒者小队 remain only as `blackforum` rows): rebuild it on the active database and carry the rulings over. Still open: review of the price and current-unit changes (40 units, including Invader ATV `000001158`, whose loss of current status triage rejects and the runbook's reviewed exception does not yet explain) and of the downloads catalogue (12 new, 26 revised, 8 removed). |
 | F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | todo |
-| F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | F5.1 and F5.2 preparation merged (PR #86 `4e9bfa377`, PR #90 `b4de4dce8`). F5.3 consolidates 13 overlays (2 integrated, 11 prepared, 0 unstarted). F5.4 catalogue check complete. Literal PDF re-verification and F5.5 rehearsal/promotion remain open. |
+| F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | F5.1 and F5.2 preparation merged (PR #86 `4e9bfa377`, PR #90 `b4de4dce8`). F5.3 consolidates 13 overlays (2 integrated, 11 prepared, 0 unstarted). F5.4 catalogue and scoped literal PDF checks complete (22 guarded rows / 24 cells). Source follow-up and F5.5 rehearsal/promotion remain open. |
 | F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | keyword links merged in PR #87 (`53b189760`); synthetic price fixtures in #88 (`bfa22524c`); benchmark #41 in #89 (`e6920424e`); [long-tail source audit](../reports/2026-11-29-f6-long-tail.md) complete: Ork full rules and two Bike weapon names unverified; 13/47 historical spellings evidenced; one Black Library listing recovered, four quarantines still fail; nothing imported |
 | F7 | Docker restart durability | R7 | anything | default | S | F7.1 start-on-login enabled 2026-11-28; F7.2 runbook `docs/operations/docker-restart.md`; F7.3 verified 2026-11-30 after an unplanned reboot (evidence `finish/F7/F7.3-20261130/`) |
 | F8 | Repo hygiene + CLAUDE.md trim | R9; F1, F2, F5 for their worktrees | — | default | M | Moved dated `CLAUDE.md` checkpoints verbatim, added the worker commit-subject rule and recorded the learn-notes decision. Saved the PR25 stash patch and verified the recovery bundle before removing six worktrees and deleting 34 local and 15 origin branches. Kept F2/F5/F14, worktrees with protected databases or local changes, and release branches outside main ancestry where required. Evidence is in `finish/F8/` and `archive/f8-hygiene-20261201/`. Task 6 archives `archive/drift-20261101/` after F3. The upstream GNHF prompt change and review of retained worktrees and unique commits remain open. |
@@ -921,10 +921,12 @@ source; tests and lint are green.
    pinned. Unwavering Phalanx needs DSL re-encoding before promotion. The fixture
    is confined to tests.
 3. **Done.** Combine all 13 overlays into the shared report.
-4. **Catalogue check done.** The official English and Chinese links changed for
-   Sororitas, Adeptus Mechanicus and Imperial Agents. Custodes has a new Printed
-   Product Update in both languages. Re-verify the prepared decisions against the
-   current official PDFs using F3's triage and the September 30 frozen sources.
+4. **Catalogue and scoped literal PDF checks done 2026-12-01.** The replacement
+   Sororitas, Mechanicus and Imperial Agents PDFs support all 22 guarded rows
+   (24 cells). Five Agents citations moved from page 10 to page 8. Follow up on
+   the wider source changes and Aquila Kill Team removal before F5.5, and address
+   both Custodes Printed Product Update entries through F3/F4. See the
+   [literal verification report](../reports/2026-10-01-official-field-preflight-acceptance.md#f54-literal-pdf-verification).
 5. Do a guarded copied rehearsal (A/B/C row-state chains, rollback and idempotency
    controls), then promote the data, DSL, Chinese and wiki changes.
 
