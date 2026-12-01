@@ -93,16 +93,37 @@ October 14 for all eight PDFs. Evidence is in
   checked the rendered Chant of Electrotraction cover strikethrough, the two
   timings printed in one sentence on Chinese `as-13` page 13, and the text of
   both Custodes updates.
-- **Worker evidence only.** Negative controls, catalogue and HTTP receipts,
-  frozen-side extraction and hashes, and other red marks rely on the worker's
-  checks.
+- **Second worker recheck.** A separate Codex worker rehashed the 14 PDFs (eight
+  current, six frozen), extracted the text again, checked the saved receipts and
+  catalogue records and repeated the database lookups. Its output is in
+  `D:/Project/f-scratch/f5/f54-recheck-20261201/` (`REPORT.md`, `comparison.json`
+  and the sealed `phase1.json`). It reports agreement on all 22 guarded rows, 99
+  source decisions, 5 uncovered changes and 2 Custodes entries. The host
+  confirmed the seal hash and the two cover diffs, read the report, the sealed
+  change list and the control script, and sampled the comparison rows.
+- **Limits of the recheck.** The tally follows one correction made after the first
+  worker's results were open: the sealed ledger named the wrong ability for
+  `as-22`, which is Solemn Procession on page 14 in both languages. That the
+  ledger was sealed blind rests on the worker's own record. `adm-46` appears in
+  its raw page diff but not in its 20 listed changes. The raster, vector and
+  red-mark inventories and that ledger come from an earlier run that crashed and
+  were not regenerated.
+- **Negative controls.** Three English cases on frozen and current packs alter
+  extracted page text, not the PDFs. They reuse the first worker's text matcher
+  and bypass a guard in the recheck's own wrapper. They show that the matcher
+  rejects altered quotes. They do not test the entry point of the first worker's
+  `verify_decisions.py` or any Chinese text.
 - **Wider source decisions.** Of 99 decisions, 74 were `UNCHANGED`, 20 `MOVED`,
   4 `CHANGED` and 1 `MISSING`. `as-13` moves Desperate for Redemption from
   battle-round to own Command-phase timing in English. The Chinese page prints
   both starting timings in the new entry and retains the earlier entry.
   `as-22` changes Solemn Procession to the start of your turn. `adm-32` and
   `adm-33` change only the Chinese inch glyphs. The Terrax FRAME cover notice
-  (`adm-46`) is missing and the English datasheet still lacks FRAME.
+  (`adm-46`) is missing and the English datasheet still lacks FRAME. The current
+  Sororitas English cover also drops its FRAME notice for Battle Sanctum and
+  Repressor. Their datasheets still print Frame, so `as-25` and `as-26` now rest
+  on the body text alone. None of the three packs has a Chinese Legends section
+  in either snapshot, by the second worker's finding.
 - **Follow-up before F5.5.** Four changes fall outside the 99 prepared scopes.
   Chant of Electrotraction broadens eligibility to ELECTRO-PRIESTS. Guided
   Retreat now triggers on selection for Fall Back and lets HALO OVERRIDE re-roll
