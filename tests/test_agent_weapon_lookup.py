@@ -142,3 +142,22 @@ def test_late_miss_keeps_verified_weapon_profile(weapon_db):
     assert result.degraded and result.tool_calls == ["get_weapon_profile", "search_wiki"]
     assert "Commander Shadowsun" in result.answer and "S 10" in result.answer
     assert any(source.get("page") == 3 for source in result.sources)
+
+
+def test_web_answer_cites_each_carrier_once_and_never_a_miss(weapon_db):
+    from agent.loop import AgentResult
+    from web_api.formatter import _derive_cites
+    from web_api.trace import TraceRecorder
+
+    recorder = TraceRecorder(tools.TOOLS)
+    recorded = recorder.wrapped_tools()["get_weapon_profile"]
+    recorded(name="高能融合炮")
+    recorded(name="加农·炮")
+    recorded(name="不存在的武器")
+
+    cites = _derive_cites(AgentResult(answer="S10", intent="查"), recorder)
+    assert [(c.n, c.book, c.term, c.section, c.page) for c in cites] == [
+        (1, "L3 结构库 · T’au Empire", "High-energy fusion blaster · Commander Shadowsun", "武器属性", None),
+        (2, "L3 结构库 · Astra Militarum", "Test cannon · Test Gunner", "武器属性", None),
+        (3, "L3 结构库 · T’au Empire", "Test cannon · Test Battlesuit", "武器属性", None),
+    ]
