@@ -1,0 +1,2171 @@
+{
+  "alias_targets": {
+    "000000059": {
+      "active_name_zh": "巨型斯奎格兽",
+      "candidate_name_zh": "巨型斯奎格兽",
+      "faction_id": "ORK",
+      "name_en": "Gargantuan Squiggoth"
+    },
+    "000000631": {
+      "active_name_zh": "幻影泰坦",
+      "candidate_name_zh": "幻影泰坦",
+      "faction_id": "AE",
+      "name_en": "Phantom Titan"
+    },
+    "000000861": {
+      "active_name_zh": "黄泉型角蝰骑士",
+      "candidate_name_zh": "黄泉型角蝰骑士",
+      "faction_id": "QI",
+      "name_en": "Cerastus Knight Acheron"
+    },
+    "000000863": {
+      "active_name_zh": "惩戒者型角蝰骑士",
+      "candidate_name_zh": "惩戒者型角蝰骑士",
+      "faction_id": "QI",
+      "name_en": "Cerastus Knight Castigator"
+    },
+    "000001191": {
+      "active_name_zh": "暴风渡鸦炮艇",
+      "candidate_name_zh": "暴风渡鸦炮艇",
+      "faction_id": "SM",
+      "name_en": "Stormraven Gunship"
+    },
+    "000001360": {
+      "active_name_zh": "涅墨⻄斯骇骑机甲⼤导师",
+      "candidate_name_zh": "涅墨⻄斯骇骑机甲⼤导师",
+      "faction_id": "GK",
+      "name_en": "Grand Master In Nemesis Dreadknight"
+    },
+    "000001447": {
+      "active_name_zh": "盾卫连长",
+      "candidate_name_zh": "盾卫连长",
+      "faction_id": "AC",
+      "name_en": "Shield-captain"
+    },
+    "000002588": {
+      "active_name_zh": "克鲁特远猎者",
+      "candidate_name_zh": "克鲁特远猎者",
+      "faction_id": "TAU",
+      "name_en": "Kroot Farstalkers"
+    }
+  },
+  "aliases": [
+    {
+      "active": null,
+      "candidate": {
+        "alias": "特战队",
+        "canonical_id": "000000025",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "巨型史谷格兽",
+        "canonical_id": "000000059",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "渗透者/入侵者",
+        "canonical_id": "000000128",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "帝国星际战士【传奇】",
+        "canonical_id": "000000148",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "首席智库员墨菲斯顿",
+        "canonical_id": "000000155",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "圣血者",
+        "canonical_id": "000000156",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "圣血守卫",
+        "canonical_id": "000000165",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "死亡连队无畏机甲",
+        "canonical_id": "000000166",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "巴尔掠食者坦克",
+        "canonical_id": "000000168",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "阿兹瑞尔至高大导师",
+        "canonical_id": "000000218",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "鸦翼黑爪战斗机",
+        "canonical_id": "000000240",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "复仇型兰德速攻艇",
+        "canonical_id": "000000242",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "洛根·格里姆纳尔",
+        "canonical_id": "000000282",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "大导师",
+        "canonical_id": "000000375",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "兄弟会连长",
+        "canonical_id": "000000376",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "净化者小队",
+        "canonical_id": "000000383",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "圣骑士小队",
+        "canonical_id": "000000384",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "拦截者小队",
+        "canonical_id": "000000387",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "洗罪小队",
+        "canonical_id": "000000388",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "克鲁特食肉者小队",
+        "canonical_id": "000000413",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "克鲁特猿兽骑兵小队",
+        "canonical_id": "000000414",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "克鲁特猎犬队",
+        "canonical_id": "000000415",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "(XV26)潜行战斗服小队",
+        "canonical_id": "000000417",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "胡蜂人小队",
+        "canonical_id": "000000427",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "神射手小队",
+        "canonical_id": "000000428",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "(XV88)炮击战斗服小队",
+        "canonical_id": "000000433",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "兵虫巢母",
+        "canonical_id": "000000465",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "兵虫巢母/暴虐兽",
+        "canonical_id": "000000465",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "利卡特",
+        "canonical_id": "000000473",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "灵脑兽/毒鞭兽",
+        "canonical_id": "000000474",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "毒烟虫/脑虫",
+        "canonical_id": "000000476",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "死亡跳跃者",
+        "canonical_id": "000000479",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "天巫",
+        "canonical_id": "000000486",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "孢子空投仓",
+        "canonical_id": "000000489",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "无限者塔拉辛",
+        "canonical_id": "000000532",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "墓穴指挥舰",
+        "canonical_id": "000000533",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "毁灭之镰",
+        "canonical_id": "000000545",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "幻影泰坦",
+        "canonical_id": "000000631",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "暴风兵指挥组",
+        "canonical_id": "000000719",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "贝利撒留考尔",
+        "canonical_id": "000000838",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "黄泉型骑士",
+        "canonical_id": "000000861",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "惩戒者骑士",
+        "canonical_id": "000000863",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "仇天使/风天使小队",
+        "canonical_id": "000000908",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "混沌恶魔亲王",
+        "canonical_id": "000001149",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "ATV突击车",
+        "canonical_id": "000001158",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "风暴鸦炮艇",
+        "canonical_id": "000001191",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "涅墨西斯骇骑机甲大导师",
+        "canonical_id": "000001360",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "兄弟会智库员",
+        "canonical_id": "000001361",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "技术祭司机械教士",
+        "canonical_id": "000001396",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "图拉真",
+        "canonical_id": "000001446",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "图拉真·瓦洛瑞斯",
+        "canonical_id": "000001446",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "盾卫连长",
+        "canonical_id": "000001447",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "阿拉鲁斯终结者装甲盾卫连长",
+        "canonical_id": "000001448",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "撼地钻机",
+        "canonical_id": "000001576",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "翼龙军",
+        "canonical_id": "000002084",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "墓穴奴仆",
+        "canonical_id": "000002111",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "冥工复生械",
+        "canonical_id": "000002112",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "冥工末日追猎者",
+        "canonical_id": "000002115",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "灾蝗重装毁灭者",
+        "canonical_id": "000002116",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "萨缪尔大导师",
+        "canonical_id": "000002291",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "拉萨路导师",
+        "canonical_id": "000002296",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "灾蝗毁灭者",
+        "canonical_id": "000002359",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "寂静之王",
+        "canonical_id": "000002360",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "监工祖哥高德",
+        "canonical_id": "000002488",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "恶疤莫佐格",
+        "canonical_id": "000002493",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "摩崔克斯寄生者",
+        "canonical_id": "000002529",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "克鲁特远猎者小队",
+        "canonical_id": "000002588",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "铸造魔/重锤魔",
+        "canonical_id": "000002639",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "莱昂艾尔庄森, 黑暗天使基因原体",
+        "canonical_id": "000002682",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "骨刃利爪泰伦武士",
+        "canonical_id": "000002691",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "冯瑞恩跳跃者",
+        "canonical_id": "000002693",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "歼灭者型猎食者坦克 ",
+        "canonical_id": "000002714",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "破坏者型猎食者坦克 ",
+        "canonical_id": "000002715",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "跳跃背包死亡连队战士",
+        "canonical_id": "000002737",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "神经利卡特",
+        "canonical_id": "000002753",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "有翼混沌恶魔亲王",
+        "canonical_id": "000002758",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "格里玛度斯教士",
+        "canonical_id": "000002792",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "至高元帅赫尔布雷彻",
+        "canonical_id": "000002794",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "内环近卫",
+        "canonical_id": "000003698",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "(XV8)危机日铸战斗服小队",
+        "canonical_id": "000003699",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "(XV8)危机火刃战斗服小队",
+        "canonical_id": "000003700",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "(XV8)危机星镰战斗服小队",
+        "canonical_id": "000003701",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "克鲁特狂兽小队",
+        "canonical_id": "000003706",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "跳包大修女",
+        "canonical_id": "000003714",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "審判庭奇美拉裝甲車",
+        "canonical_id": "000003820",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "圣血天使连长",
+        "canonical_id": "000003831",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "洒血狂杀戮小队",
+        "canonical_id": "000004076",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "附魔战狂",
+        "canonical_id": "000004103",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "狼卫战斗领袖",
+        "canonical_id": "000004130",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "狼卫夺首者",
+        "canonical_id": "000004131",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "钢甲铁裔射击型",
+        "canonical_id": "000004143",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "钢甲铁裔格斗型",
+        "canonical_id": "000004144",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": null,
+      "candidate": {
+        "alias": "装备毒晶卡宾枪的天灾",
+        "canonical_id": "000004157",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "keep": true
+    },
+    {
+      "active": {
+        "alias": "巨型史古戈巨兽",
+        "canonical_id": "000000059",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": true
+    },
+    {
+      "active": {
+        "alias": "兰德掠袭者战车",
+        "canonical_id": "000000065",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": true
+    },
+    {
+      "active": {
+        "alias": "压制者小队（即将传奇）",
+        "canonical_id": "000000068",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": false
+    },
+    {
+      "active": {
+        "alias": "战术小队（即将传奇）",
+        "canonical_id": "000000070",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": false
+    },
+    {
+      "active": {
+        "alias": "风暴隼拦截机（即将传奇）",
+        "canonical_id": "000000084",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": false
+    },
+    {
+      "active": {
+        "alias": "落锤堡（即将传奇）",
+        "canonical_id": "000000097",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": false
+    },
+    {
+      "active": {
+        "alias": "终结者装甲牧师",
+        "canonical_id": "000000115",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": true
+    },
+    {
+      "active": {
+        "alias": "豪猪装甲车（即将传奇）",
+        "canonical_id": "000000129",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": false
+    },
+    {
+      "active": {
+        "alias": "维护者突击炮（即将传奇）",
+        "canonical_id": "000001188",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": false
+    },
+    {
+      "active": {
+        "alias": "风暴爪炮艇（即将传奇）",
+        "canonical_id": "000001190",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": false
+    },
+    {
+      "active": {
+        "alias": "风暴鸦炮艇（即将传奇）",
+        "canonical_id": "000001191",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": false
+    },
+    {
+      "active": {
+        "alias": "百夫长破坏小队（即将传奇）",
+        "canonical_id": "000001193",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": false
+    },
+    {
+      "active": {
+        "alias": "破坏者小队（即将传奇）",
+        "canonical_id": "000002202",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": false
+    },
+    {
+      "active": {
+        "alias": "百夫长突击小队（即将传奇）",
+        "canonical_id": "000002703",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": false
+    },
+    {
+      "active": {
+        "alias": "裁决者",
+        "canonical_id": "000002707",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": true
+    },
+    {
+      "active": {
+        "alias": "歼灭者型猎食者坦克（即将传奇）",
+        "canonical_id": "000002714",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": false
+    },
+    {
+      "active": {
+        "alias": "破坏者型猎食者坦克（即将传奇）",
+        "canonical_id": "000002715",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": false
+    },
+    {
+      "active": {
+        "alias": "旋风火箭炮（即将传奇）",
+        "canonical_id": "000002727",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": false
+    },
+    {
+      "active": {
+        "alias": "虚空创痕海盗",
+        "canonical_id": "000004169",
+        "lang": "zh",
+        "source": "blackforum"
+      },
+      "candidate": null,
+      "keep": true
+    }
+  ],
+  "decisions_sha256": "65fc901b9f640c0a132c94778d3d877af8f785f76d8711149087779b30d59b02",
+  "names": {
+    "000000019": {
+      "active_name_zh": null,
+      "candidate_name_zh": "烧烤小子",
+      "faction_id": "ORK",
+      "name_en": "Burna Boyz",
+      "projected_name_zh": "烧烤小子"
+    },
+    "000000025": {
+      "active_name_zh": "特战小子",
+      "candidate_name_zh": "特战队",
+      "faction_id": "ORK",
+      "name_en": "Kommandos",
+      "projected_name_zh": "特战小子"
+    },
+    "000000044": {
+      "active_name_zh": null,
+      "candidate_name_zh": "拾荒小子",
+      "faction_id": "ORK",
+      "name_en": "Lootas",
+      "projected_name_zh": "拾荒小子"
+    },
+    "000000065": {
+      "active_name_zh": "兰德掠袭者战车",
+      "candidate_name_zh": "兰德掠袭者坦克",
+      "faction_id": "SM",
+      "name_en": "Land Raider",
+      "projected_name_zh": "兰德掠袭者坦克"
+    },
+    "000000068": {
+      "active_name_zh": "压制者小队（即将传奇）",
+      "candidate_name_zh": "压制者小队",
+      "faction_id": "SM",
+      "name_en": "Suppressor Squad",
+      "projected_name_zh": "压制者小队"
+    },
+    "000000070": {
+      "active_name_zh": "战术小队（即将传奇）",
+      "candidate_name_zh": "战术小队",
+      "faction_id": "SM",
+      "name_en": "Tactical Squad",
+      "projected_name_zh": "战术小队"
+    },
+    "000000084": {
+      "active_name_zh": "风暴隼拦截机（即将传奇）",
+      "candidate_name_zh": "风暴隼拦截机",
+      "faction_id": "SM",
+      "name_en": "Stormhawk Interceptor",
+      "projected_name_zh": "风暴隼拦截机"
+    },
+    "000000097": {
+      "active_name_zh": "落锤堡（即将传奇）",
+      "candidate_name_zh": "落锤堡",
+      "faction_id": "SM",
+      "name_en": "Hammerfall Bunker",
+      "projected_name_zh": "落锤堡"
+    },
+    "000000115": {
+      "active_name_zh": "终结者装甲牧师",
+      "candidate_name_zh": "终结者牧师",
+      "faction_id": "SM",
+      "name_en": "Chaplain In Terminator Armour",
+      "projected_name_zh": "终结者牧师"
+    },
+    "000000128": {
+      "active_name_zh": "渗透者小队",
+      "candidate_name_zh": "渗透者/入侵者",
+      "faction_id": "SM",
+      "name_en": "Infiltrator Squad",
+      "projected_name_zh": "渗透者小队"
+    },
+    "000000129": {
+      "active_name_zh": "豪猪装甲车（即将传奇）",
+      "candidate_name_zh": "豪猪装甲车",
+      "faction_id": "SM",
+      "name_en": "Razorback",
+      "projected_name_zh": "豪猪装甲车"
+    },
+    "000000148": {
+      "active_name_zh": null,
+      "candidate_name_zh": "帝国星际战士【传奇】",
+      "faction_id": "SM",
+      "name_en": "Imperial Space Marine",
+      "projected_name_zh": "帝国星际战士【传奇】"
+    },
+    "000000155": {
+      "active_name_zh": "首席智库墨菲斯顿",
+      "candidate_name_zh": "首席智库员墨菲斯顿",
+      "faction_id": "SM",
+      "name_en": "Chief Librarian Mephiston",
+      "projected_name_zh": "首席智库墨菲斯顿"
+    },
+    "000000156": {
+      "active_name_zh": "圣吉列诺",
+      "candidate_name_zh": "圣血者",
+      "faction_id": "SM",
+      "name_en": "The Sanguinor",
+      "projected_name_zh": "圣吉列诺"
+    },
+    "000000165": {
+      "active_name_zh": "圣血卫队",
+      "candidate_name_zh": "圣血守卫",
+      "faction_id": "SM",
+      "name_en": "Sanguinary Guard",
+      "projected_name_zh": "圣血卫队"
+    },
+    "000000166": {
+      "active_name_zh": "死亡连无畏",
+      "candidate_name_zh": "死亡连队无畏机甲",
+      "faction_id": "SM",
+      "name_en": "Death Company Dreadnought",
+      "projected_name_zh": "死亡连无畏"
+    },
+    "000000168": {
+      "active_name_zh": "巴尔掠食者",
+      "candidate_name_zh": "巴尔掠食者坦克",
+      "faction_id": "SM",
+      "name_en": "Baal Predator",
+      "projected_name_zh": "巴尔掠食者"
+    },
+    "000000218": {
+      "active_name_zh": "阿兹瑞尔大导师",
+      "candidate_name_zh": "阿兹瑞尔至高大导师",
+      "faction_id": "SM",
+      "name_en": "Azrael",
+      "projected_name_zh": "阿兹瑞尔大导师"
+    },
+    "000000240": {
+      "active_name_zh": "鸦翼黑爪轰炸机",
+      "candidate_name_zh": "鸦翼黑爪战斗机",
+      "faction_id": "SM",
+      "name_en": "Ravenwing Dark Talon",
+      "projected_name_zh": "鸦翼黑爪轰炸机"
+    },
+    "000000242": {
+      "active_name_zh": "复仇型兰德飞艇",
+      "candidate_name_zh": "复仇型兰德速攻艇",
+      "faction_id": "SM",
+      "name_en": "Land Speeder Vengeance",
+      "projected_name_zh": "复仇型兰德飞艇"
+    },
+    "000000282": {
+      "active_name_zh": "洛根.格里姆纳尔",
+      "candidate_name_zh": "洛根·格里姆纳尔",
+      "faction_id": "SM",
+      "name_en": "Logan Grimnar",
+      "projected_name_zh": "洛根·格里姆纳尔"
+    },
+    "000000375": {
+      "active_name_zh": "⼤导师",
+      "candidate_name_zh": "大导师",
+      "faction_id": "GK",
+      "name_en": "Grand Master",
+      "projected_name_zh": "大导师"
+    },
+    "000000376": {
+      "active_name_zh": "兄弟会连⻓",
+      "candidate_name_zh": "兄弟会连长",
+      "faction_id": "GK",
+      "name_en": "Brother-captain",
+      "projected_name_zh": "兄弟会连长"
+    },
+    "000000381": {
+      "active_name_zh": "打击者⼩队",
+      "candidate_name_zh": "打击小队",
+      "faction_id": "GK",
+      "name_en": "Strike Squad",
+      "projected_name_zh": "打击者⼩队"
+    },
+    "000000383": {
+      "active_name_zh": "净化者⼩队",
+      "candidate_name_zh": "净化者小队",
+      "faction_id": "GK",
+      "name_en": "Purifier Squad",
+      "projected_name_zh": "净化者小队"
+    },
+    "000000384": {
+      "active_name_zh": "圣骑⼠⼩队",
+      "candidate_name_zh": "圣骑士小队",
+      "faction_id": "GK",
+      "name_en": "Paladin Squad",
+      "projected_name_zh": "圣骑士小队"
+    },
+    "000000387": {
+      "active_name_zh": "拦截者⼩队",
+      "candidate_name_zh": "拦截者小队",
+      "faction_id": "GK",
+      "name_en": "Interceptor Squad",
+      "projected_name_zh": "拦截者小队"
+    },
+    "000000388": {
+      "active_name_zh": "洗罪者⼩队",
+      "candidate_name_zh": "洗罪小队",
+      "faction_id": "GK",
+      "name_en": "Purgation Squad",
+      "projected_name_zh": "洗罪者⼩队"
+    },
+    "000000391": {
+      "active_name_zh": "兰德掠袭者战车",
+      "candidate_name_zh": "兰德掠袭者坦克",
+      "faction_id": "GK",
+      "name_en": "Land Raider",
+      "projected_name_zh": "兰德掠袭者坦克"
+    },
+    "000000395": {
+      "active_name_zh": "豪猪装甲车（即将传奇）",
+      "candidate_name_zh": "豪猪装甲车",
+      "faction_id": "GK",
+      "name_en": "Razorback",
+      "projected_name_zh": "豪猪装甲车"
+    },
+    "000000413": {
+      "active_name_zh": "克鲁特食肉者",
+      "candidate_name_zh": "克鲁特食肉者小队",
+      "faction_id": "TAU",
+      "name_en": "Kroot Carnivores",
+      "projected_name_zh": "克鲁特食肉者小队"
+    },
+    "000000414": {
+      "active_name_zh": "克鲁特猿兽骑兵",
+      "candidate_name_zh": "克鲁特猿兽骑兵小队",
+      "faction_id": "TAU",
+      "name_en": "Krootox Riders",
+      "projected_name_zh": "克鲁特猿兽骑兵小队"
+    },
+    "000000415": {
+      "active_name_zh": "克鲁特猎犬",
+      "candidate_name_zh": "克鲁特猎犬队",
+      "faction_id": "TAU",
+      "name_en": "Kroot Hounds",
+      "projected_name_zh": "克鲁特猎犬队"
+    },
+    "000000417": {
+      "active_name_zh": "(XV26)潜行战斗服",
+      "candidate_name_zh": "(XV26)潜行战斗服小队",
+      "faction_id": "TAU",
+      "name_en": "Stealth Battlesuits",
+      "projected_name_zh": "(XV26)潜行战斗服小队"
+    },
+    "000000427": {
+      "active_name_zh": "胡蜂尖翼战士",
+      "candidate_name_zh": "胡蜂人小队",
+      "faction_id": "TAU",
+      "name_en": "Vespid Stingwings",
+      "projected_name_zh": "胡蜂尖翼战士"
+    },
+    "000000428": {
+      "active_name_zh": "火眼神射手",
+      "candidate_name_zh": "神射手小队",
+      "faction_id": "TAU",
+      "name_en": "Firesight Team",
+      "projected_name_zh": "神射手小队"
+    },
+    "000000433": {
+      "active_name_zh": "(XV88)舷炮战斗服",
+      "candidate_name_zh": "(XV88)炮击战斗服小队",
+      "faction_id": "TAU",
+      "name_en": "Broadside Battlesuits",
+      "projected_name_zh": "(XV88)舷炮战斗服"
+    },
+    "000000465": {
+      "active_name_zh": "母虫",
+      "candidate_name_zh": "兵虫巢母/暴虐兽",
+      "faction_id": "TYR",
+      "name_en": "Tervigon",
+      "projected_name_zh": "母虫"
+    },
+    "000000473": {
+      "active_name_zh": "刀斧虫",
+      "candidate_name_zh": "利卡特",
+      "faction_id": "TYR",
+      "name_en": "Lictor",
+      "projected_name_zh": "刀斧虫"
+    },
+    "000000474": {
+      "active_name_zh": "灵脑兽",
+      "candidate_name_zh": "灵脑兽/毒鞭兽",
+      "faction_id": "TYR",
+      "name_en": "Maleceptor",
+      "projected_name_zh": "灵脑兽/毒鞭兽"
+    },
+    "000000476": {
+      "active_name_zh": "毒烟虫",
+      "candidate_name_zh": "毒烟虫/脑虫",
+      "faction_id": "TYR",
+      "name_en": "Venomthropes",
+      "projected_name_zh": "毒烟虫/脑虫"
+    },
+    "000000479": {
+      "active_name_zh": "死亡跃袭者",
+      "candidate_name_zh": "死亡跳跃者",
+      "faction_id": "TYR",
+      "name_en": "Deathleaper",
+      "projected_name_zh": "死亡跃袭者"
+    },
+    "000000486": {
+      "active_name_zh": "虫巢天妪",
+      "candidate_name_zh": "天巫",
+      "faction_id": "TYR",
+      "name_en": "Hive Crone",
+      "projected_name_zh": "虫巢天妪"
+    },
+    "000000489": {
+      "active_name_zh": "孢子舱",
+      "candidate_name_zh": "孢子空投仓",
+      "faction_id": "TYR",
+      "name_en": "Tyrannocyte",
+      "projected_name_zh": "孢子舱"
+    },
+    "000000524": {
+      "active_name_zh": "领主",
+      "candidate_name_zh": null,
+      "faction_id": "NEC",
+      "name_en": "Lord",
+      "projected_name_zh": "领主"
+    },
+    "000000528": {
+      "active_name_zh": "禁卫奥比隆",
+      "candidate_name_zh": null,
+      "faction_id": "NEC",
+      "name_en": "Vargard Obyron",
+      "projected_name_zh": "禁卫奥比隆"
+    },
+    "000000532": {
+      "active_name_zh": "无尽者塔拉辛",
+      "candidate_name_zh": "无限者塔拉辛",
+      "faction_id": "NEC",
+      "name_en": "Trazyn The Infinite",
+      "projected_name_zh": "无尽者塔拉辛"
+    },
+    "000000533": {
+      "active_name_zh": "古墓指挥艇",
+      "candidate_name_zh": "墓穴指挥舰",
+      "faction_id": "NEC",
+      "name_en": "Catacomb Command Barge",
+      "projected_name_zh": "古墓指挥艇"
+    },
+    "000000545": {
+      "active_name_zh": "末日灾镰",
+      "candidate_name_zh": "毁灭之镰",
+      "faction_id": "NEC",
+      "name_en": "Doom Scythe",
+      "projected_name_zh": "末日灾镰"
+    },
+    "000000559": {
+      "active_name_zh": "冥工针尾幽魂",
+      "candidate_name_zh": null,
+      "faction_id": "NEC",
+      "name_en": "Canoptek Acanthrites",
+      "projected_name_zh": "冥工针尾幽魂"
+    },
+    "000000564": {
+      "active_name_zh": "超维方舟",
+      "candidate_name_zh": null,
+      "faction_id": "NEC",
+      "name_en": "Tesseract Ark",
+      "projected_name_zh": "超维方舟"
+    },
+    "000000664": {
+      "active_name_zh": "克洛诺斯",
+      "candidate_name_zh": "塔洛斯",
+      "faction_id": "DRU",
+      "name_en": "Cronos",
+      "projected_name_zh": "克洛诺斯"
+    },
+    "000000719": {
+      "active_name_zh": "风暴兵指挥组",
+      "candidate_name_zh": "暴风兵指挥组",
+      "faction_id": "AM",
+      "name_en": "Militarum Tempestus Command Squad",
+      "projected_name_zh": "暴风兵指挥组"
+    },
+    "000000838": {
+      "active_name_zh": "贝利撒留·考尔",
+      "candidate_name_zh": "贝利撒留考尔",
+      "faction_id": "AdM",
+      "name_en": "Belisarius Cawl",
+      "projected_name_zh": "贝利撒留·考尔"
+    },
+    "000000840": {
+      "active_name_zh": "技术技师机械教士",
+      "candidate_name_zh": "技术祭司机械教士",
+      "faction_id": "AdM",
+      "name_en": "Tech-priest Enginseer",
+      "projected_name_zh": "技术祭司机械教士"
+    },
+    "000000882": {
+      "active_name_zh": "禁军盾卫",
+      "candidate_name_zh": null,
+      "faction_id": "AC",
+      "name_en": "Custodian Guard",
+      "projected_name_zh": "禁军盾卫"
+    },
+    "000000884": {
+      "active_name_zh": "神圣兰德掠袭者坦克",
+      "candidate_name_zh": null,
+      "faction_id": "AC",
+      "name_en": "Venerable Land Raider",
+      "projected_name_zh": "神圣兰德掠袭者坦克"
+    },
+    "000000908": {
+      "active_name_zh": "仇天使小队",
+      "candidate_name_zh": "仇天使/风天使小队",
+      "faction_id": "AS",
+      "name_en": "Retributor Squad",
+      "projected_name_zh": "仇天使小队"
+    },
+    "000000968": {
+      "active_name_zh": "重锤魔",
+      "candidate_name_zh": "铸造魔/重锤魔",
+      "faction_id": "CSM",
+      "name_en": "Maulerfiend",
+      "projected_name_zh": "重锤魔"
+    },
+    "000001029": {
+      "active_name_zh": "重锤魔",
+      "candidate_name_zh": "铸造魔/重锤魔",
+      "faction_id": "TS",
+      "name_en": "Maulerfiend",
+      "projected_name_zh": "重锤魔"
+    },
+    "000001125": {
+      "active_name_zh": "火妖",
+      "candidate_name_zh": "神尊火妖",
+      "faction_id": "CD",
+      "name_en": "Flamers",
+      "projected_name_zh": "火妖"
+    },
+    "000001149": {
+      "active_name_zh": "混沌恶魔王子",
+      "candidate_name_zh": "混沌恶魔亲王",
+      "faction_id": "CD",
+      "name_en": "Daemon Prince of Chaos",
+      "projected_name_zh": "混沌恶魔王子"
+    },
+    "000001158": {
+      "active_name_zh": "ATV 突击车",
+      "candidate_name_zh": "ATV突击车",
+      "faction_id": "SM",
+      "name_en": "Invader ATV",
+      "projected_name_zh": "ATV 突击车"
+    },
+    "000001188": {
+      "active_name_zh": "维护者突击炮（即将传奇）",
+      "candidate_name_zh": "维护者突击炮",
+      "faction_id": "SM",
+      "name_en": "Vindicator",
+      "projected_name_zh": "维护者突击炮"
+    },
+    "000001190": {
+      "active_name_zh": "风暴爪炮艇（即将传奇）",
+      "candidate_name_zh": "风暴爪炮艇",
+      "faction_id": "SM",
+      "name_en": "Stormtalon Gunship",
+      "projected_name_zh": "风暴爪炮艇"
+    },
+    "000001193": {
+      "active_name_zh": "百夫长破坏小队（即将传奇）",
+      "candidate_name_zh": "百夫长破坏小队",
+      "faction_id": "SM",
+      "name_en": "Centurion Devastator Squad",
+      "projected_name_zh": "百夫长破坏小队"
+    },
+    "000001361": {
+      "active_name_zh": "兄弟会智库",
+      "candidate_name_zh": "兄弟会智库员",
+      "faction_id": "GK",
+      "name_en": "Brotherhood Librarian",
+      "projected_name_zh": "兄弟会智库"
+    },
+    "000001363": {
+      "active_name_zh": "风暴隼拦截机（即将传奇）",
+      "candidate_name_zh": "风暴隼拦截机",
+      "faction_id": "GK",
+      "name_en": "Stormhawk Interceptor",
+      "projected_name_zh": "风暴隼拦截机"
+    },
+    "000001364": {
+      "active_name_zh": "风暴爪炮艇（即将传奇）",
+      "candidate_name_zh": "风暴爪炮艇",
+      "faction_id": "GK",
+      "name_en": "Stormtalon Gunship",
+      "projected_name_zh": "风暴爪炮艇"
+    },
+    "000001396": {
+      "active_name_zh": "技术技师机械教士",
+      "candidate_name_zh": "技术祭司机械教士",
+      "faction_id": "AM",
+      "name_en": "Tech-Priest Enginseer",
+      "projected_name_zh": "工造修士"
+    },
+    "000001446": {
+      "active_name_zh": "图拉真元帅",
+      "candidate_name_zh": "图拉真",
+      "faction_id": "AC",
+      "name_en": "Trajann Valoris",
+      "projected_name_zh": "图拉真"
+    },
+    "000001448": {
+      "active_name_zh": "终结者盾卫连长",
+      "candidate_name_zh": "阿拉鲁斯终结者装甲盾卫连长",
+      "faction_id": "AC",
+      "name_en": "Shield-captain In Allarus Terminator Armour",
+      "projected_name_zh": "阿拉鲁斯终结者装甲盾卫连长"
+    },
+    "000001558": {
+      "active_name_zh": "天鹰终结者",
+      "candidate_name_zh": null,
+      "faction_id": "AC",
+      "name_en": "Aquilon Custodians",
+      "projected_name_zh": "天鹰终结者"
+    },
+    "000001559": {
+      "active_name_zh": "装备遗迹长矛或炙烈长矛的禁军卫队",
+      "candidate_name_zh": null,
+      "faction_id": "AC",
+      "name_en": "Custodian Guard With Adrasite And Pyrithite Spears",
+      "projected_name_zh": "装备遗迹长矛或炙烈长矛的禁军卫队"
+    },
+    "000001561": {
+      "active_name_zh": "禁军鹰猎士",
+      "candidate_name_zh": null,
+      "faction_id": "AC",
+      "name_en": "Venatari Custodians",
+      "projected_name_zh": "禁军鹰猎士"
+    },
+    "000001563": {
+      "active_name_zh": "射手座射击士",
+      "candidate_name_zh": null,
+      "faction_id": "AC",
+      "name_en": "Sagittarum Custodians",
+      "projected_name_zh": "射手座射击士"
+    },
+    "000001576": {
+      "active_name_zh": null,
+      "candidate_name_zh": "撼地钻机",
+      "faction_id": "GC",
+      "name_en": "Tectonic Fragdrill",
+      "projected_name_zh": "撼地钻机"
+    },
+    "000002084": {
+      "active_name_zh": "翼龙军天猎兵",
+      "candidate_name_zh": "翼龙军",
+      "faction_id": "AdM",
+      "name_en": "Pteraxii Skystalkers",
+      "projected_name_zh": "翼龙军天猎兵"
+    },
+    "000002088": {
+      "active_name_zh": "艾雷雅",
+      "candidate_name_zh": null,
+      "faction_id": "AC",
+      "name_en": "Aleya",
+      "projected_name_zh": "艾雷雅"
+    },
+    "000002111": {
+      "active_name_zh": "古墓机奴",
+      "candidate_name_zh": "墓穴奴仆",
+      "faction_id": "NEC",
+      "name_en": "Cryptothralls",
+      "projected_name_zh": "古墓机奴"
+    },
+    "000002112": {
+      "active_name_zh": "冥工赋生者",
+      "candidate_name_zh": "冥工复生械",
+      "faction_id": "NEC",
+      "name_en": "Canoptek Reanimator",
+      "projected_name_zh": "冥工赋生者"
+    },
+    "000002115": {
+      "active_name_zh": "冥工末日行者",
+      "candidate_name_zh": "冥工末日追猎者",
+      "faction_id": "NEC",
+      "name_en": "Canoptek Doomstalker",
+      "projected_name_zh": "冥工末日追猎者"
+    },
+    "000002116": {
+      "active_name_zh": "重装灾蝗驱逐者",
+      "candidate_name_zh": "灾蝗重装毁灭者",
+      "faction_id": "NEC",
+      "name_en": "Lokhust Heavy Destroyers",
+      "projected_name_zh": "重装灾蝗驱逐者"
+    },
+    "000002202": {
+      "active_name_zh": "破坏者小队（即将传奇）",
+      "candidate_name_zh": "破坏者小队",
+      "faction_id": "SM",
+      "name_en": "Devastator Squad",
+      "projected_name_zh": "破坏者小队"
+    },
+    "000002291": {
+      "active_name_zh": "萨穆尔大导师",
+      "candidate_name_zh": "萨缪尔大导师",
+      "faction_id": "SM",
+      "name_en": "Sammael",
+      "projected_name_zh": "萨穆尔大导师"
+    },
+    "000002296": {
+      "active_name_zh": "拉撒路导师",
+      "candidate_name_zh": "拉萨路导师",
+      "faction_id": "SM",
+      "name_en": "Lazarus",
+      "projected_name_zh": "拉撒路导师"
+    },
+    "000002359": {
+      "active_name_zh": "灾蝗驱逐者",
+      "candidate_name_zh": "灾蝗毁灭者",
+      "faction_id": "NEC",
+      "name_en": "Lokhust Destroyers",
+      "projected_name_zh": "灾蝗驱逐者"
+    },
+    "000002360": {
+      "active_name_zh": "斯扎拉克，寂静之王",
+      "candidate_name_zh": "寂静之王",
+      "faction_id": "NEC",
+      "name_en": "The Silent King",
+      "projected_name_zh": "寂静之王"
+    },
+    "000002488": {
+      "active_name_zh": "超级屁精老大监工佐德格罗德·沃茨纳加",
+      "candidate_name_zh": "监工祖哥高德",
+      "faction_id": "ORK",
+      "name_en": "Zodgrod Wortsnagga",
+      "projected_name_zh": "超级屁精老大监工佐德格罗德·沃茨纳加"
+    },
+    "000002493": {
+      "active_name_zh": "恶疤莫兹罗格",
+      "candidate_name_zh": "恶疤莫佐格",
+      "faction_id": "ORK",
+      "name_en": "Mozrog Skragbad",
+      "projected_name_zh": "恶疤莫兹罗格"
+    },
+    "000002519": {
+      "active_name_zh": "瓦雷利安连长",
+      "candidate_name_zh": null,
+      "faction_id": "AC",
+      "name_en": "Valerian",
+      "projected_name_zh": "瓦雷利安连长"
+    },
+    "000002521": {
+      "active_name_zh": "控诉者",
+      "candidate_name_zh": null,
+      "faction_id": "AC",
+      "name_en": "Prosecutors",
+      "projected_name_zh": "控诉者"
+    },
+    "000002522": {
+      "active_name_zh": "警戒者",
+      "candidate_name_zh": null,
+      "faction_id": "AC",
+      "name_en": "Vigilators",
+      "projected_name_zh": "警戒者"
+    },
+    "000002523": {
+      "active_name_zh": "猎巫者",
+      "candidate_name_zh": null,
+      "faction_id": "AC",
+      "name_en": "Witchseekers",
+      "projected_name_zh": "猎巫者"
+    },
+    "000002528": {
+      "active_name_zh": "有翼虫巢暴君",
+      "candidate_name_zh": "虫巢暴君",
+      "faction_id": "TYR",
+      "name_en": "Winged Hive Tyrant",
+      "projected_name_zh": "有翼虫巢暴君"
+    },
+    "000002529": {
+      "active_name_zh": "摩崔克斯寄生虫",
+      "candidate_name_zh": "摩崔克斯寄生者",
+      "faction_id": "TYR",
+      "name_en": "Parasite Of Mortrex",
+      "projected_name_zh": "摩崔克斯寄生虫"
+    },
+    "000002532": {
+      "active_name_zh": "虚空创痕海盗",
+      "candidate_name_zh": "虚空裂痕海盗",
+      "faction_id": "AE",
+      "name_en": "Corsair Voidscarred",
+      "projected_name_zh": "虚空创痕海盗"
+    },
+    "000002639": {
+      "active_name_zh": "重锤魔",
+      "candidate_name_zh": "铸造魔/重锤魔",
+      "faction_id": "WE",
+      "name_en": "Maulerfiend",
+      "projected_name_zh": "铸造魔/重锤魔"
+    },
+    "000002682": {
+      "active_name_zh": "莱昂艾尔庄森，黑暗天使基因原体",
+      "candidate_name_zh": "莱昂艾尔庄森, 黑暗天使基因原体",
+      "faction_id": "SM",
+      "name_en": "Lion El’jonson",
+      "projected_name_zh": "莱昂艾尔庄森，黑暗天使基因原体"
+    },
+    "000002691": {
+      "active_name_zh": "装备近战活体武器的泰伦武士",
+      "candidate_name_zh": "骨刃利爪泰伦武士",
+      "faction_id": "TYR",
+      "name_en": "Tyranid Warriors With Melee Bio-weapons",
+      "projected_name_zh": "装备近战活体武器的泰伦武士"
+    },
+    "000002693": {
+      "active_name_zh": "冯·瑞恩跃袭者",
+      "candidate_name_zh": "冯瑞恩跳跃者",
+      "faction_id": "TYR",
+      "name_en": "Von Ryan’s Leapers",
+      "projected_name_zh": "冯·瑞恩跃袭者"
+    },
+    "000002701": {
+      "active_name_zh": "恐惧型装甲连长",
+      "candidate_name_zh": "先锋军连长",
+      "faction_id": "SM",
+      "name_en": "Captain In Phobos Armour",
+      "projected_name_zh": "先锋军连长"
+    },
+    "000002703": {
+      "active_name_zh": "百夫长突击小队（即将传奇）",
+      "candidate_name_zh": "百夫长突击小队",
+      "faction_id": "SM",
+      "name_en": "Centurion Assault Squad",
+      "projected_name_zh": "百夫长突击小队"
+    },
+    "000002707": {
+      "active_name_zh": "裁决者",
+      "candidate_name_zh": "裁决士",
+      "faction_id": "SM",
+      "name_en": "Judiciar",
+      "projected_name_zh": "裁决士"
+    },
+    "000002713": {
+      "active_name_zh": "坎托战团长",
+      "candidate_name_zh": null,
+      "faction_id": "SM",
+      "name_en": "Pedro Kantor",
+      "projected_name_zh": "坎托战团长"
+    },
+    "000002714": {
+      "active_name_zh": "歼灭者型猎食者坦克（即将传奇）",
+      "candidate_name_zh": "歼灭者型猎食者坦克",
+      "faction_id": "SM",
+      "name_en": "Predator Annihilator",
+      "projected_name_zh": "歼灭者型猎食者坦克"
+    },
+    "000002715": {
+      "active_name_zh": "破坏者型猎食者坦克（即将传奇）",
+      "candidate_name_zh": "破坏者型猎食者坦克",
+      "faction_id": "SM",
+      "name_en": "Predator Destructor",
+      "projected_name_zh": "破坏者型猎食者坦克"
+    },
+    "000002722": {
+      "active_name_zh": "处决者型反击者坦克",
+      "candidate_name_zh": "反击者突击艇",
+      "faction_id": "SM",
+      "name_en": "Repulsor Executioner",
+      "projected_name_zh": "处决者型反击者坦克"
+    },
+    "000002727": {
+      "active_name_zh": "旋风火箭炮（即将传奇）",
+      "candidate_name_zh": "旋风火箭炮",
+      "faction_id": "SM",
+      "name_en": "Whirlwind",
+      "projected_name_zh": "旋风火箭炮"
+    },
+    "000002737": {
+      "active_name_zh": "装备跳跃背包的死亡连小队",
+      "candidate_name_zh": "跳跃背包死亡连队战士",
+      "faction_id": "SM",
+      "name_en": "Death Company Marines With Jump Packs",
+      "projected_name_zh": "装备跳跃背包的死亡连小队"
+    },
+    "000002753": {
+      "active_name_zh": "神经刀斧虫",
+      "candidate_name_zh": "神经利卡特",
+      "faction_id": "TYR",
+      "name_en": "Neurolictor",
+      "projected_name_zh": "神经刀斧虫"
+    },
+    "000002758": {
+      "active_name_zh": "有翼混沌恶魔王子",
+      "candidate_name_zh": "有翼混沌恶魔亲王",
+      "faction_id": "CD",
+      "name_en": "Daemon Prince Of Chaos With Wings",
+      "projected_name_zh": "有翼混沌恶魔王子"
+    },
+    "000002790": {
+      "active_name_zh": "处决者型反击者坦克",
+      "candidate_name_zh": "反击者突击艇",
+      "faction_id": "SM",
+      "name_en": "Repulsor Executioner",
+      "projected_name_zh": "处决者型反击者坦克"
+    },
+    "000002792": {
+      "active_name_zh": "格瑞马都斯牧师",
+      "candidate_name_zh": "格里玛度斯教士",
+      "faction_id": "SM",
+      "name_en": "Chaplain Grimaldus",
+      "projected_name_zh": "格瑞马都斯牧师"
+    },
+    "000002794": {
+      "active_name_zh": "至高大元帅赫尔贝茨",
+      "candidate_name_zh": "至高元帅赫尔布雷彻",
+      "faction_id": "SM",
+      "name_en": "High Marshal Helbrecht",
+      "projected_name_zh": "至高大元帅赫尔贝茨"
+    },
+    "000003698": {
+      "active_name_zh": "内环伙友",
+      "candidate_name_zh": "内环近卫",
+      "faction_id": "SM",
+      "name_en": "Inner Circle Companions",
+      "projected_name_zh": "内环伙友"
+    },
+    "000003699": {
+      "active_name_zh": "(XV8)危机日铸战斗服",
+      "candidate_name_zh": "(XV8)危机日铸战斗服小队",
+      "faction_id": "TAU",
+      "name_en": "Crisis Sunforge Battlesuits",
+      "projected_name_zh": "(XV8)危机日铸战斗服小队"
+    },
+    "000003700": {
+      "active_name_zh": "(XV8)危机火刃战斗服",
+      "candidate_name_zh": "(XV8)危机火刃战斗服小队",
+      "faction_id": "TAU",
+      "name_en": "Crisis Fireknife Battlesuits",
+      "projected_name_zh": "(XV8)危机火刃战斗服小队"
+    },
+    "000003701": {
+      "active_name_zh": "(XV8)危机星镰战斗服",
+      "candidate_name_zh": "(XV8)危机星镰战斗服小队",
+      "faction_id": "TAU",
+      "name_en": "Crisis Starscythe Battlesuits",
+      "projected_name_zh": "(XV8)危机星镰战斗服小队"
+    },
+    "000003706": {
+      "active_name_zh": "克鲁特狂兽",
+      "candidate_name_zh": "克鲁特狂兽小队",
+      "faction_id": "TAU",
+      "name_en": "Krootox Rampagers",
+      "projected_name_zh": "克鲁特狂兽小队"
+    },
+    "000003714": {
+      "active_name_zh": "装备跳跃背包的大修女",
+      "candidate_name_zh": "跳包大修女",
+      "faction_id": "AS",
+      "name_en": "Canoness with Jump Pack",
+      "projected_name_zh": "装备跳跃背包的大修女"
+    },
+    "000003820": {
+      "active_name_zh": "审判庭奇美拉装甲车",
+      "candidate_name_zh": "審判庭奇美拉裝甲車",
+      "faction_id": "AoI",
+      "name_en": "Inquisitorial Chimera",
+      "projected_name_zh": "审判庭奇美拉装甲车"
+    },
+    "000003831": {
+      "active_name_zh": "圣血连长",
+      "candidate_name_zh": "圣血天使连长",
+      "faction_id": "SM",
+      "name_en": "Blood Angels Captain",
+      "projected_name_zh": "圣血连长"
+    },
+    "000003877": {
+      "active_name_zh": "死亡跃袭者",
+      "candidate_name_zh": "死亡跳跃者",
+      "faction_id": "GC",
+      "name_en": "Deathleaper",
+      "projected_name_zh": "死亡跃袭者"
+    },
+    "000003878": {
+      "active_name_zh": "摩崔克斯寄生虫",
+      "candidate_name_zh": "摩崔克斯寄生者",
+      "faction_id": "GC",
+      "name_en": "Parasite Of Mortrex",
+      "projected_name_zh": "摩崔克斯寄生虫"
+    },
+    "000003879": {
+      "active_name_zh": "有翼虫巢暴君",
+      "candidate_name_zh": "虫巢暴君",
+      "faction_id": "GC",
+      "name_en": "Winged Hive Tyrant",
+      "projected_name_zh": "有翼虫巢暴君"
+    },
+    "000003882": {
+      "active_name_zh": "孢子舱",
+      "candidate_name_zh": "孢子空投仓",
+      "faction_id": "GC",
+      "name_en": "Tyrannocyte",
+      "projected_name_zh": "孢子舱"
+    },
+    "000003883": {
+      "active_name_zh": "刀斧虫",
+      "candidate_name_zh": "利卡特",
+      "faction_id": "GC",
+      "name_en": "Lictor",
+      "projected_name_zh": "刀斧虫"
+    },
+    "000003885": {
+      "active_name_zh": "神经刀斧虫",
+      "candidate_name_zh": "神经利卡特",
+      "faction_id": "GC",
+      "name_en": "Neurolictor",
+      "projected_name_zh": "神经刀斧虫"
+    },
+    "000003888": {
+      "active_name_zh": "冯·瑞恩跃袭者",
+      "candidate_name_zh": "冯瑞恩跳跃者",
+      "faction_id": "GC",
+      "name_en": "Von Ryan’s Leapers",
+      "projected_name_zh": "冯·瑞恩跃袭者"
+    },
+    "000004076": {
+      "active_name_zh": "洒血狂",
+      "candidate_name_zh": "洒血狂杀戮小队",
+      "faction_id": "WE",
+      "name_en": "Goremongers",
+      "projected_name_zh": "洒血狂"
+    },
+    "000004091": {
+      "active_name_zh": "重锤魔",
+      "candidate_name_zh": "铸造魔/重锤魔",
+      "faction_id": "EC",
+      "name_en": "Maulerfiend",
+      "projected_name_zh": "重锤魔"
+    },
+    "000004103": {
+      "active_name_zh": "缚魔战狂",
+      "candidate_name_zh": "附魔战狂",
+      "faction_id": "WE",
+      "name_en": "Slaughterbound",
+      "projected_name_zh": "缚魔战狂"
+    },
+    "000004117": {
+      "active_name_zh": "超适应蛇虫",
+      "candidate_name_zh": "蛇虫",
+      "faction_id": "TYR",
+      "name_en": "Hyperadapted Raveners",
+      "projected_name_zh": "超适应蛇虫"
+    },
+    "000004118": {
+      "active_name_zh": "超适应蛇虫",
+      "candidate_name_zh": "蛇虫",
+      "faction_id": "GC",
+      "name_en": "Hyperadapted Raveners",
+      "projected_name_zh": "超适应蛇虫"
+    },
+    "000004125": {
+      "active_name_zh": "火妖",
+      "candidate_name_zh": "神尊火妖",
+      "faction_id": "TS",
+      "name_en": "Flamers",
+      "projected_name_zh": "火妖"
+    },
+    "000004130": {
+      "active_name_zh": "狼卫指挥官",
+      "candidate_name_zh": "狼卫战斗领袖",
+      "faction_id": "SM",
+      "name_en": "Wolf Guard Battle Leader",
+      "projected_name_zh": "狼卫指挥官"
+    },
+    "000004131": {
+      "active_name_zh": "狼卫猎头者",
+      "candidate_name_zh": "狼卫夺首者",
+      "faction_id": "SM",
+      "name_en": "Wolf Guard Headtakers",
+      "projected_name_zh": "狼卫猎头者"
+    },
+    "000004143": {
+      "active_name_zh": "装备重型爆燃解离枪的 钢甲铁裔",
+      "candidate_name_zh": "钢甲铁裔射击型",
+      "faction_id": "LoV",
+      "name_en": "Ironkin Steeljacks with Heavy Volkanite Disintegrators",
+      "projected_name_zh": "装备重型爆燃解离枪的 钢甲铁裔"
+    },
+    "000004144": {
+      "active_name_zh": "装备近战武器的钢甲铁裔",
+      "candidate_name_zh": "钢甲铁裔格斗型",
+      "faction_id": "LoV",
+      "name_en": "Ironkin Steeljacks with Melee Weapons",
+      "projected_name_zh": "装备近战武器的钢甲铁裔"
+    },
+    "000004157": {
+      "active_name_zh": "装备毒晶卡宾枪天灾",
+      "candidate_name_zh": "装备毒晶卡宾枪的天灾",
+      "faction_id": "DRU",
+      "name_en": "Scourges with Shardcarbines",
+      "projected_name_zh": "装备毒晶卡宾枪天灾"
+    },
+    "000004169": {
+      "active_name_zh": "虚空创痕海盗",
+      "candidate_name_zh": "虚空裂痕海盗",
+      "faction_id": "DRU",
+      "name_en": "Corsair Voidscarred",
+      "projected_name_zh": "虚空创痕海盗"
+    }
+  }
+}

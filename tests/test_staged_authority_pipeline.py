@@ -117,7 +117,7 @@ def test_full_actual_restoration_and_review_on_copied_inputs(inputs):
     assert [r["name"] for r in result["stages"]] == [
         "build", "fp_errata", "fp_rules", "source_reconcile", "mfm_apply", "official_zh",
         "dsl_apply", "aliases", "aliases_blackforum", "aliases_community", "zh_details",
-        "retired_aliases", "zh_weapons", "crosscheck", "mfm_check"]
+        "retired_aliases", "zh_weapons", "f3_reviewed_zh_projection", "crosscheck", "mfm_check"]
     assert result["stages"][-1]["warning"]  # Small fixture is not represented as full coverage.
     archive = next(r for r in result["stages"] if r["name"] == "zh_details")["detail"]["source_archive"]
     assert archive["cached_at"].startswith("2023-11-14T")
@@ -134,6 +134,41 @@ def test_full_actual_restoration_and_review_on_copied_inputs(inputs):
     status = json.loads((stage / "run-status.json").read_text(encoding="utf-8"))
     assert status["status"] == "complete_pending_review" and not status["publication"]
     assert "discard-private-account" not in (stage / "trial/db_sources/blacklibrary/units.json").read_text(encoding="utf-8")
+    verify_outputs(stage)
+
+
+def test_offline_stage_projects_reviewed_zh_after_f12_and_records_final_values(inputs):
+    _, cfg, _, _ = inputs
+    with (cfg.csv_dir / "Datasheets.csv").open("a", encoding="utf-8") as stream:
+        stream.write("000000025|Kommandos|ORK|\n")
+    with (cfg.csv_dir / "Factions.csv").open("a", encoding="utf-8") as stream:
+        stream.write("ORK|Orks||\n")
+    units = json.loads(cfg.blacklibrary_cache.read_bytes())
+    units.append({"id": 25, "gameId": 2, "topName": "Orks", "unitName": "特战队",
+                  "unitEnglishName": "Kommandos"})
+    write(cfg.blacklibrary_cache, units)
+    assert stage_build(cfg).ok
+
+    stage = run(inputs)
+    result = json.loads((stage / "pipeline-result.json").read_bytes())
+    names = [row["name"] for row in result["stages"]]
+    index = names.index("f3_reviewed_zh_projection")
+    assert names.index("zh_details") < names.index("retired_aliases") < index
+    assert result["stages"][index]["detail"]["name_changes"] == 1
+    assert result["stages"][index]["warning"]  # Other reviewed units are missing from the fixture.
+
+    database = stage / "trial/db/wh40k.sqlite"
+    with closing(sqlite3.connect(database)) as conn:
+        assert conn.execute("SELECT name_zh FROM units WHERE id='000000025'").fetchone() == ("特战小子",)
+    diff = json.loads((stage / "database-diff.json").read_bytes())["tables"]
+    [kommandos] = [row for row in diff["units"]["added_rows"] if row["id"] == "000000025"]
+    assert kommandos["name_zh"] == "特战小子"
+    assert {"alias": "特战队", "canonical_id": "000000025", "lang": "zh", "source": "blackforum"} in (
+        diff["aliases"]["added_rows"])
+    manifest = json.loads((stage / "output-manifest.json").read_bytes())
+    manifest_paths = {row["path"] for row in manifest["files"]}
+    assert {"trial/db_compile/f3_reviewed_zh_projection.json", "trial/db/wh40k.sqlite",
+            "database-diff.json"} <= manifest_paths
     verify_outputs(stage)
 
 
