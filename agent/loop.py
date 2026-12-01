@@ -36,7 +36,8 @@ _MUST_VERIFY_INTENTS = ("查", "判", "算", "谋")
 # 零工具直答被拦下时，先给模型一次纠偏机会，逼它改走工具查证。
 _FORCE_TOOL_NUDGE = (
     "你还没有调用任何工具就想直接作答。属性/数值/规则/点数类问题必须先用工具查证："
-    "数值属性走 get_datasheet，技能/背景/军表走 get_entity，USR 定义走 get_keyword_definition，"
+    "按武器名查属性走 get_weapon_profile，按单位名查属性走 get_datasheet，"
+    "技能/背景/军表走 get_entity，USR 定义走 get_keyword_definition，"
     "都查不到再用 rag_search 兜底。不要凭记忆给出任何数字或书页引用，请先输出一个 tool_call。"
 )
 
@@ -81,6 +82,9 @@ _EMPTY_CHECKS: Dict[str, Callable[[Dict[str, Any]], bool]] = {
     # 本身就是它被问到的那个问题的实质答案，两者不可混为一谈。
     "get_datasheet": lambda r: (not r.get("found")
                                 and r.get("reason") not in ("ambiguous", "price_selector")),
+    # get_weapon_profile is deliberately absent. Let the model see its miss so it
+    # can retry the spelling, check a known carrier, or explicitly search the corpus.
+    # The normal step-budget fallback still applies.
     # 一个名字都没解析到时降级兜底，别把「工具空手」留给模型自由发挥（基准 #109 硬错：
     # 四个中文名全查空后模型编出「泰坦军团不是 40K 阵营、无官方点数」的否定性断言）。
     # 只要有一个单位查到就不算空——「查到了但库里没点数」是诚实答案，不该被兜底吞掉。
@@ -201,6 +205,8 @@ def _has_usable_evidence(tool_name: str, result: Any) -> bool:
                  or bool(unit.get("official_prices")))
             for unit in _evidence_unit_rows(result)
         )
+    if tool_name == "get_weapon_profile":
+        return bool(result.get("found") and result.get("matches"))
     if tool_name == "get_datasheet":
         return bool(result.get("found")
                     and (result.get("datasheet") is not None
@@ -451,6 +457,23 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
                     facts.append(f"{label} / {model.get('name') or '模型'}：{stats}")
             qualify(start, datasheet)
         qualify(0, historical)
+    elif tool_name == "get_weapon_profile":
+        for match in result.get("matches", []):
+            unit = match["unit"]
+            label = unit["name_en"]
+            if unit.get("faction") or unit.get("faction_id"):
+                label += f"（{unit.get('faction') or unit['faction_id']}）"
+            name = match["name_zh"] or match["name_en"]
+            profile = match["profile"]
+            stats = " / ".join(f"{key} {profile[field]}" for key, field in (
+                ("射程", "range"), ("A", "a"), ("WS" if profile["kind"] == "melee" else "BS", "bs_ws"),
+                ("S", "s"), ("AP", "ap"), ("D", "d"),
+            ) if profile[field] is not None)
+            if profile["keywords"]:
+                stats += " / " + ", ".join(profile["keywords"])
+            facts.append(f"{name} · {label}：{stats}")
+        if result.get("next_offset") is not None or result.get("offset", 0) > 0:
+            facts.insert(0, f"结构库匹配 {result['total']} 条武器记录，本页列出 {len(result['matches'])} 条。")
     elif tool_name in ("get_entity", "get_keyword_definition"):
         page_fact(result.get("page"), "规则条目")
         historical = result.get("historical_record") or {}

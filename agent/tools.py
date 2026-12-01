@@ -1,4 +1,4 @@
-"""agent/tools.py — L5 Agent 工具箱（spec 第七节，13 个工具）。
+"""agent/tools.py — L5 Agent 工具箱（spec 第七节）。
 
 已具备能力接真实实现（只读调用 wiki_engine / db_compile / app.py 的既有检索链，
 不修改这些模块）；未建模能力（模拟/判定/验表/归档写入）诚实打桩，明确注明计划期数，
@@ -1008,6 +1008,32 @@ def get_datasheet(
     return out
 
 
+def get_weapon_profile(name: str, offset: int = 0, *,
+                       db_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Look up a complete Chinese or English weapon name in the structured DB."""
+    from db_compile.datasheet import lookup_weapon_profiles
+
+    if not isinstance(name, str) or not name.strip() or type(offset) is not int or offset < 0:
+        return {"found": False, "matches": [], "reason": "invalid_arguments",
+                "note": "请传入完整的中文或英文武器名，并使用非负整数 offset。"}
+    path = db_path or DB_PATH
+    if not path.is_file():
+        return {"found": False, "matches": [], "reason": "db_unavailable",
+                "note": "武器结构库不可用，不能据此判断武器是否存在。可用 rag_search 查保留语料。"}
+    # Small pages keep each profile, carrier, and its sources together in the tool message.
+    result = lookup_weapon_profiles(path, name, offset, limit=3)
+    found = bool(result["total"])
+    out = {"found": found, "ambiguous": result["profile_count"] > 1, **result}
+    if not found:
+        out["note"] = ("本次按完整名称查询未命中结构库武器行，不代表该武器不存在。"
+                       "请换用已知的中英文全称、按持有单位查 get_datasheet，或用 rag_search 查保留语料。")
+    elif not out["matches"]:
+        out["note"] = "本次 offset 已超出匹配范围，请从 offset=0 重查。"
+    elif out["ambiguous"]:
+        out["note"] = "该名称匹配到多种武器属性，请按持有单位及阵营说明差异。"
+    return out
+
+
 # ── ⑩ 兜底：只读包装 app.py 现有混合检索（绝不修改 app.py）──────────
 
 # rag_search 是**唯一**一个空手结果一定会被模型看到的工具：loop.py 的降级分支显式排除了它
@@ -1576,6 +1602,7 @@ PUBLIC_TOOL_ARGUMENTS = MappingProxyType({
     "critique_roster": frozenset({"roster_text"}),
     "calc_points": frozenset({"unit_list"}),
     "get_datasheet": frozenset({"name_or_id"}),
+    "get_weapon_profile": frozenset({"name", "offset"}),
     "archive_answer": frozenset({"title", "content"}),
     "rag_search": frozenset({"query"}),
     "entity_resolver": frozenset({"name"}),
@@ -1593,6 +1620,7 @@ TOOL_SPECS: List[Dict[str, str]] = [
     {"name": "calc_points", "description": "精确算分"},
     {"name": "get_datasheet", "description": "权威兵牌：能力名称见 ability_index，英文原文见 abilities。"
      "黑图书馆阵营标签只供识别来源，不计为能力，也不证明适用性。另提供属性、武器及点数"},
+    {"name": "get_weapon_profile", "description": "按完整中英文武器名查结构库的属性、持有单位、阵营及兵牌来源；同名异属性分别列出"},
     {"name": "archive_answer", "description": "把判定/结论存为 wiki 页（本迭代未接线）"},
     {"name": "rag_search", "description": "现有混合检索（兜底）"},
     {"name": "entity_resolver", "description": "中文名/英文名/社区俗名 → canonical id"},
@@ -1609,6 +1637,7 @@ TOOLS: Dict[str, Callable[..., Dict[str, Any]]] = {
     "critique_roster": critique_roster,
     "calc_points": calc_points,
     "get_datasheet": get_datasheet,
+    "get_weapon_profile": get_weapon_profile,
     "archive_answer": archive_answer,
     "rag_search": rag_search,
     "entity_resolver": entity_resolver,
