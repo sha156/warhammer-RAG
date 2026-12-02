@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from wiki_engine._io import atomic_write_text
+from wiki_engine.lifecycle import current_page
 from wiki_engine.models import (
     GENERATED_MD_NAMES,
     LogEntry,
@@ -228,6 +229,8 @@ def write_log(log_path: Path, entry: LogEntry) -> None:
 def build_all_outputs(
     wiki_root: Path,
     log_entries: Optional[List[LogEntry]] = None,
+    *,
+    policy=None,
 ) -> Dict[str, Any]:
     """全量构建输出：index.md + 各阵营 index.md + log.md 追加。
 
@@ -237,6 +240,8 @@ def build_all_outputs(
     if not pages:
         print("wiki/ 下没有找到实体页，跳过构建。")
         return {"index": "", "faction_indexes": 0, "log_entries": 0}
+    all_pages = pages
+    pages = [page for page in pages if current_page(page.fm, policy)]
 
     # 全局索引（原子写：避免中途崩溃留半截索引）
     index_md = build_global_index(pages, wiki_root)
@@ -246,20 +251,19 @@ def build_all_outputs(
 
     # 阵营索引
     factions_seen: set = set()
-    for page in pages:
+    for page in all_pages:
         if page.fm.faction:
             factions_seen.add(page.fm.faction)
 
     faction_count = 0
     for faction in sorted(factions_seen):
         faction_index = build_faction_index(pages, faction, wiki_root)
-        if faction_index:
-            fs = faction_slug(faction)
-            fi_path = wiki_root / "factions" / fs / "index.md"
-            atomic_write_text(fi_path, faction_index)
-            faction_count += 1
-            print("  factions/{}/index.md: {} 个实体".format(fs,
-                  len([p for p in pages if p.fm.faction == faction])))
+        fs = faction_slug(faction)
+        fi_path = wiki_root / "factions" / fs / "index.md"
+        atomic_write_text(fi_path, faction_index or f"# {faction}\n")
+        faction_count += 1
+        print("  factions/{}/index.md: {} 个实体".format(fs,
+              len([p for p in pages if p.fm.faction == faction])))
 
     # log
     log_count = 0

@@ -8,24 +8,26 @@ points_json 现已导入（Wahapedia 档位 + 官方 MFM 覆写），仅极少�
 from __future__ import annotations
 
 import json
-import sqlite3
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import List, Optional
 
 from db_compile.tool_provenance import canonical_points_source
+from db_compile.lifecycle import Decision, Lifecycle, read_only
 
 MISSING_COST_NOTE = "该单位在 Wahapedia 点数表中无记录，无法计算点数"
 UNKNOWN_UNIT_NOTE = "未找到该 unit id"
 
 
-def _min_points(points_json: Optional[str]) -> Optional[int]:
+def _min_points(points_json: Optional[str], *, historical: bool = False) -> Optional[int]:
     """取基准档最小 cost（与 datasheet._parse_points 一致）；无 items 时回退顶层 points。"""
     try:
         data = json.loads(points_json)
     except (json.JSONDecodeError, TypeError):
         return None
-    if (data.get("mfm") or {}).get("current") is False:
+    if not isinstance(data, dict):
+        return None
+    if not historical and (data.get("mfm") or {}).get("current") is False:
         return None
     items = data.get("items") or []
     from db_compile.point_tiers import minimum_unit_cost
@@ -46,12 +48,17 @@ class UnitPoints:
     points: Optional[int]
     note: Optional[str]
     points_source: Optional[dict] = None
+    lifecycle: Optional[Decision] = None
+    historical_points: Optional[int] = None
+    historical_points_source: Optional[dict] = None
 
 
-def calc_points(db_path: Path, unit_ids: List[str]) -> List[UnitPoints]:
-    conn = sqlite3.connect(str(db_path))
+def calc_points(db_path: Path, unit_ids: List[str], *,
+                include_historical: bool = False) -> List[UnitPoints]:
+    conn = read_only(db_path)
     try:
         cur = conn.cursor()
+        policy = Lifecycle(conn)
         out: List[UnitPoints] = []
         for uid in unit_ids:
             cur.execute(
@@ -61,6 +68,18 @@ def calc_points(db_path: Path, unit_ids: List[str]) -> List[UnitPoints]:
                 out.append(UnitPoints(uid, None, None, UNKNOWN_UNIT_NOTE))
                 continue
             name_en, points_json = row
+            decision = policy.unit_decision(conn, uid)
+            if decision:
+                prior = _min_points(points_json, historical=True) if include_historical and points_json else None
+                provenance = None
+                if include_historical:
+                    provenance = {**(canonical_points_source(points_json, prior) or {}),
+                                  "status": "historical", "lifecycle": asdict(decision)}
+                out.append(UnitPoints(uid, name_en, None,
+                                      "该单位已归档，点数不计入现行总分",
+                                      lifecycle=decision, historical_points=prior,
+                                      historical_points_source=provenance))
+                continue
             pts = _min_points(points_json) if points_json is not None else None
             source = canonical_points_source(points_json, pts)
             if pts is None:

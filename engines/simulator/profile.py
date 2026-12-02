@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from db_compile.lifecycle import Lifecycle
 from engines.simulator.contracts import AbilityRecord, TargetProfile, WeaponProfile
 from engines.simulator.parse import (
     expected_dice,
@@ -85,6 +86,8 @@ def load_weapon_pool(db_path, unit_id: str) -> List[WeaponProfile]:
     """单位的全部武器（选项池，非已装配 loadout）。"""
     conn = sqlite3.connect(str(db_path))
     try:
+        if Lifecycle(conn).unit_decision(conn, unit_id):
+            return []
         rows = conn.execute(
             "SELECT name_zh, name_en, range, a, bs_ws, s, ap, d, keywords_json "
             "FROM weapons WHERE unit_id = ? ORDER BY id", (unit_id,)
@@ -118,20 +121,90 @@ def load_faction_options(db_path, unit_id: str) -> Dict:
     """
     conn = sqlite3.connect(str(db_path))
     try:
+        policy = Lifecycle(conn)
         u = conn.execute("SELECT faction_id FROM units WHERE id = ?", (unit_id,)).fetchone()
-        if not u or not u[0]:
+        if not u or not u[0] or policy.archived(u[0], "unit", unit_id):
             return {"faction_id": None, "faction_name": None, "detachments": []}
         fid = u[0]
         fac = conn.execute("SELECT name FROM factions WHERE id = ?", (fid,)).fetchone()
         dets = conn.execute(
             "SELECT DISTINCT name_en FROM detachments WHERE faction = ? ORDER BY name_en",
             (fid,)).fetchall()
+        if policy.containers or policy.decisions:
+            dets = [
+                (name,) for _, _, name in policy.detachment_catalogue(conn, faction_id=fid)
+            ] if any(faction == fid for faction, _ in policy.containers) else dets
     finally:
         conn.close()
     # 'KEYWORDS' 等抓取噪声名剔除
     names = [d[0] for d in dets if d[0] and d[0].upper() != "KEYWORDS"]
     return {"faction_id": fid, "faction_name": (fac[0] if fac else fid),
             "detachments": names}
+
+
+def unavailable_choice(conn, policy, unit_id, detachment, enhancements):
+    """Identify a reviewed unavailable choice before loading the combat body."""
+    from engines.simulator.dsl import _norm_token
+
+    if not (policy.containers or policy.decisions) or not (detachment or enhancements):
+        return None
+    owner = conn.execute("SELECT faction_id FROM units WHERE id=?", (unit_id,)).fetchone()
+    if not owner:
+        return None
+    faction = owner[0]
+    selected = set()
+    if isinstance(detachment, str):
+        key = _norm_token(detachment)
+        selected = {did for _, did, name in policy.detachment_catalogue(
+            conn, faction_id=faction, include_unavailable=True
+        ) if key in {did, _norm_token(name or "")}}
+        if selected and not any(policy.current(faction, "detachment", did) for did in selected):
+            return "detachment_unavailable", detachment
+    if not enhancements:
+        return None
+    columns = {r[1] for r in conn.execute("PRAGMA table_info(enhancements)")}
+    if not {"id", "name", "faction_id", "detachment_id"}.issubset(columns):
+        return None
+    zh = "name_zh" if "name_zh" in columns else "NULL"
+    states = {}
+    for eid, did, en, cn in conn.execute(
+        f"SELECT id,detachment_id,name,{zh} FROM enhancements WHERE faction_id=?", (faction,)
+    ):
+        if not selected or did in selected:
+            current = policy.current(faction, "enhancement", eid, parent_id=did)
+            for label in (eid, en, cn):
+                if label:
+                    states.setdefault(_norm_token(label), set()).add(current)
+    return next((("enhancement_unavailable", token) for token in enhancements
+                 if states.get(_norm_token(str(token))) == {False}), None)
+
+
+def _current_projection(conn, policy, table, row_id, payload):
+    if table == "abilities":
+        materialized = payload.get("materialize") or {}
+        if materialized.get("from_table") == "detachments":
+            row = conn.execute(
+                "SELECT faction,detachment_id,detachment_name FROM detachments WHERE id=?",
+                (materialized["from_id"],),
+            ).fetchone()
+            return bool(row and policy.current(row[0], "detachment_rule", materialized["from_id"],
+                                              parent_id=row[1], parent_name=row[2]))
+        owner = conn.execute(
+            "SELECT owner_id FROM abilities WHERE id=?", (row_id,)
+        ).fetchone()
+        if owner and owner[0] and policy.unit_decision(conn, owner[0]):
+            return False
+        return policy.current(payload["faction"], "ability", row_id,
+                              parent_name=payload.get("detachment"))
+    if table == "stratagems":
+        faction, parent = conn.execute(
+            "SELECT faction,detachment FROM stratagems WHERE id=?", (row_id,)
+        ).fetchone()
+        return policy.current(faction, "stratagem", row_id, parent_name=parent)
+    faction, parent = conn.execute(
+        "SELECT faction_id,detachment_id FROM enhancements WHERE id=?", (row_id,)
+    ).fetchone()
+    return policy.current(faction, "enhancement", row_id, parent_id=parent)
 
 
 def load_unit_dsl(db_path, unit_id: str) -> Tuple:
@@ -144,24 +217,34 @@ def load_unit_dsl(db_path, unit_id: str) -> Tuple:
     from engines.simulator.dsl import parse_db_payload  # 延迟避免循环
     conn = sqlite3.connect(str(db_path))
     try:
+        policy = Lifecycle(conn)
         u = conn.execute("SELECT faction_id FROM units WHERE id = ?", (unit_id,)).fetchone()
-        if not u or not u[0]:
+        if not u or not u[0] or policy.archived(u[0], "unit", unit_id):
             return ()
         fid = u[0]
         rows = []
         for table in ("abilities", "stratagems", "enhancements"):   # PR4：增强层投影
-            rows.extend(conn.execute(
-                f"SELECT effect_dsl_json FROM {table} "
-                f"WHERE effect_dsl_json IS NOT NULL").fetchall())
+            if not (policy.containers or policy.decisions):
+                rows.extend(raw for (raw,) in conn.execute(
+                    f"SELECT effect_dsl_json FROM {table} WHERE effect_dsl_json IS NOT NULL"
+                ))
+                continue
+            for row_id, raw in conn.execute(
+                f"SELECT id,effect_dsl_json FROM {table} WHERE effect_dsl_json IS NOT NULL"
+            ):
+                if _current_projection(conn, policy, table, row_id, json.loads(raw)):
+                    rows.append(raw)
     finally:
         conn.close()
-    entries = [parse_db_payload(r[0]) for r in rows]
+    entries = [parse_db_payload(raw) for raw in rows]
     return tuple(e for e in entries if e.faction == fid)
 
 
 def load_unit_header(db_path, unit_id: str) -> Optional[UnitHeader]:
     conn = sqlite3.connect(str(db_path))
     try:
+        if Lifecycle(conn).unit_decision(conn, unit_id):
+            return None
         u = conn.execute(
             "SELECT name_en, name_zh, points_json, keywords_json FROM units WHERE id = ?",
             (unit_id,)).fetchone()

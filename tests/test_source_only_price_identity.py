@@ -266,9 +266,12 @@ def test_older_database_without_ledger_keeps_canonical_lookup(price_db):
     assert calculate(price_db, "Current Squad")["points"] == 90
 
 
-def test_lookup_is_read_only_and_public_tool_signature_is_unchanged(price_db):
+def test_lookup_is_read_only_and_historical_lookup_is_opt_in(price_db):
     before = price_db.read_bytes()
     official_points.exact_unit(price_db, "Chapter Hero")
     calculate(price_db, "Kaius")
     assert price_db.read_bytes() == before
-    assert list(inspect.signature(tools.calc_points).parameters) == ["unit_list", "db_path", "resolver"]
+    parameters = inspect.signature(tools.calc_points).parameters
+    assert list(parameters) == ["unit_list", "db_path", "resolver", "include_historical"]
+    assert parameters["include_historical"].kind == inspect.Parameter.KEYWORD_ONLY
+    assert parameters["include_historical"].default is False

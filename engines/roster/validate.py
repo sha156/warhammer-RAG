@@ -10,6 +10,7 @@ from collections import Counter
 from contextlib import closing
 from typing import List, Optional, Set
 
+from db_compile.lifecycle import Lifecycle
 from engines.roster.compose_rules import (MAX_ENHANCEMENTS, RULE_OF_THREE,
                                           SIZE_LIMITS, datasheet_copy_limit,
                                           is_character, is_epic_hero,
@@ -19,18 +20,23 @@ from engines.roster.contracts import (ERROR, WARN, Roster, ValidationIssue,
 from engines.roster.points import recompute, total_points
 
 
-def _valid_enhancement_names(db_path, detachment_id: Optional[str]) -> Optional[Set[str]]:
+def _valid_enhancement_names(db_path, detachment_id: Optional[str],
+                             faction_id: str) -> Optional[Set[str]]:
     """该 detachment 的合法强化名集合；无 detachment 或无数据 → None（触发 surface）。"""
     if not detachment_id:
         return None
     from db_compile.enhancements import list_for_detachment
-    names = {e["name"] for e in list_for_detachment(db_path, detachment_id)}
+    names = {e["name"] for e in list_for_detachment(db_path, detachment_id, faction_id=faction_id)}
     if names:
         return names
     # An archived-only catalogue is known to have no current choices. Treating
     # it as missing data would downgrade a confirmed removed selection to WARN.
-    return set() if list_for_detachment(
-        db_path, detachment_id, include_removed=True) else None
+    if list_for_detachment(db_path, detachment_id, include_removed=True, faction_id=faction_id):
+        return set()
+    with closing(sqlite3.connect(str(db_path))) as conn:
+        if (faction_id, detachment_id) in Lifecycle(conn).containers:
+            return set()
+    return None
 
 
 def _faction_issues(db_path, roster: Roster) -> List[ValidationIssue]:
@@ -66,10 +72,14 @@ def _faction_issues(db_path, roster: Roster) -> List[ValidationIssue]:
 def _detachment_faction_issues(conn, roster: Roster) -> List[ValidationIssue]:
     if not roster.detachment_id:
         return []
-    # Match the detachment catalogue exposed by the roster UI and text importer.
-    owners = {row[0] for row in conn.execute(
-        "SELECT DISTINCT faction_id FROM enhancements WHERE detachment_id = ?",
-        (roster.detachment_id,)) if row[0]}
+    policy = Lifecycle(conn)
+    fid, did = roster.faction_id, roster.detachment_id
+    if policy.archived(fid, "detachment", did):
+        return [ValidationIssue("detachment_retired", ERROR, f"分队「{did}」已归档")]
+    if not policy.current(fid, "detachment", did):
+        return [ValidationIssue("detachment_wrong_mode", ERROR, f"分队「{did}」不属于当前游戏模式")]
+    owners = {faction for faction, _, _ in policy.detachment_catalogue(
+        conn, detachment_id=did) if faction}
     if not owners:
         return [ValidationIssue(
             "detachment_unverified", WARN,
@@ -99,6 +109,12 @@ def validate(db_path, roster: Roster) -> ValidationReport:
     issues.extend(enh_point_issues)
     # 一次性取全部单位关键词（避免按单位 N+1 连库）；不在返回里的 id = 单位不在库
     kw_map = unit_keywords_bulk(db_path, [u.canonical_id for u in priced.units])
+    with closing(sqlite3.connect(str(db_path))) as conn:
+        policy = Lifecycle(conn)
+        retired_ids = {uid for uid in {u.canonical_id for u in priced.units}
+                       if policy.unit_decision(conn, uid)}
+    for uid in sorted(retired_ids):
+        issues.append(ValidationIssue("unit_retired", ERROR, f"单位「{uid}」已归档"))
 
     # ⓪′ 未知单位：只说系统知道的事实，跳过关键词/档位类断言——对不存在的单位断言
     # 「非 CHARACTER」「模型数不在档位内」全是编造（gnhf 审查模块 3 F3，诚实降级红线）。
@@ -114,7 +130,7 @@ def validate(db_path, roster: Roster) -> ValidationReport:
 
     # A stale/missing keyword body cannot prove current character eligibility
     # or copy limits. Preserve price checks and surface the coverage limitation.
-    unchecked_ids = unknown_ids | unchecked_keywords
+    unchecked_ids = unknown_ids | unchecked_keywords | retired_ids
 
     # ⓪ 未知规模档：显式 surface（size_limit 会回退 2000，但不静默——否则报错消息会撒谎）
     size_label = priced.size
@@ -135,7 +151,7 @@ def validate(db_path, roster: Roster) -> ValidationReport:
     # ② 无法定价的单位（模型数不在档位内）—— warn，不静默计 0。
     # 未知单位跳过：它没定上价是因为不在库，「模型数不在档位内」的归因是编造的
     for u in priced.units:
-        if u.points is None and u.canonical_id not in unknown_ids:
+        if u.points is None and u.canonical_id not in (unknown_ids | retired_ids):
             issues.append(ValidationIssue(
                 "unit_unpriced", WARN,
                 f"{u.name_en}（{u.models} 模型）无法完整定价：请核对现行档位、重复单位数量与需付费的武器装配；未计入总分",
@@ -216,22 +232,34 @@ def _enhancement_points(db_path, roster: Roster):
     if not enhanced:
         return 0, []
     catalog = {}
+    archived = set()
     if roster.detachment_id:
         from db_compile.enhancements import list_for_detachment
         catalog = {e["name"]: e["cost"]
-                   for e in list_for_detachment(db_path, roster.detachment_id)}
+                   for e in list_for_detachment(db_path, roster.detachment_id, faction_id=roster.faction_id)}
+        archived = {e["name"] for e in list_for_detachment(
+            db_path, roster.detachment_id, include_removed=True, faction_id=roster.faction_id
+        ) if e.get("lifecycle")}
     total = 0
     issues: List[ValidationIssue] = []
-    for u in enhanced:
-        cost = catalog.get(u.enhancement)
-        if cost is None:
+    with closing(sqlite3.connect(str(db_path))) as conn:
+        policy = Lifecycle(conn)
+        for u in enhanced:
+            if u.enhancement not in catalog and u.enhancement in archived:
+                issues.append(ValidationIssue(
+                    "enh_retired", ERROR, f"强化「{u.enhancement}」已归档"))
+                continue
+            if policy.unit_decision(conn, u.canonical_id):
+                continue
+            cost = catalog.get(u.enhancement)
+            if cost is not None:
+                total += cost
+                continue
             issues.append(ValidationIssue(
                 "enh_unpriced", WARN,
                 f"强化「{u.enhancement}」点数未知（无分队数据、不属于当前分队或库中"
                 "缺 cost），未计入总分",
                 surfaced_only=True))
-        else:
-            total += cost
     return total, issues
 
 
@@ -273,7 +301,7 @@ def _validate_enhancements(db_path, roster: Roster, kw_map, unknown_ids,
                 anchor="11版 军表构筑·Enhancements"))
 
     # 属于本 detachment（数据缺口则 surface 不假通过）
-    valid = _valid_enhancement_names(db_path, roster.detachment_id)
+    valid = _valid_enhancement_names(db_path, roster.detachment_id, roster.faction_id)
     if valid is None:
         issues.append(ValidationIssue(
             "enh_unverified", WARN,

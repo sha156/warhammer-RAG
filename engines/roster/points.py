@@ -13,6 +13,7 @@ from collections import Counter
 from dataclasses import replace
 from typing import Dict, List, Optional
 
+from db_compile.lifecycle import Lifecycle
 from engines.roster.contracts import Roster, RosterUnit
 
 # 与 engines/simulator/assembly.py 对齐的严格档位正则：必须 "N model(s)"，避免把复合
@@ -195,6 +196,9 @@ def recompute(db_path, roster: Roster) -> Roster:
             identities = {r[0]: r[1:] for r in conn.execute(
                 "SELECT id,name_en,faction_id,points_json," + keyword_column
                 + " FROM units WHERE id IN (" + ",".join("?" for _ in ids) + ")", ids)}
+        policy = Lifecycle(conn)
+        identities = {uid: row for uid, row in identities.items()
+                      if policy.current(row[1], "unit", uid)}
         chapter = _roster_price_slug(conn, roster, identities, has_keywords) if roster.faction_id == "SM" else None
         chapter_rows = {}
         receipts = {}

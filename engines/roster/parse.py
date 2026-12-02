@@ -14,6 +14,9 @@ from contextlib import closing
 import re
 import sqlite3
 
+from db_compile.enhancements import list_for_detachment
+from db_compile.lifecycle import Lifecycle
+
 
 def _key(text):
     return " ".join(text.strip().casefold().replace("’", "'").replace("·", ".").split())
@@ -27,7 +30,8 @@ def parse_roster(db_path, text, faction_id=None, detachment_id=None, size="strik
     with closing(sqlite3.connect(str(db_path))) as conn:
         factions = list(conn.execute("SELECT id,name FROM factions"))
         catalogue = list(conn.execute("SELECT id,faction_id,name_en,name_zh FROM units"))
-        detachments = list(conn.execute("SELECT DISTINCT detachment_id,detachment_name,faction_id FROM enhancements"))
+        policy = Lifecycle(conn)
+        detachments = policy.detachment_catalogue(conn, include_unavailable=True)
         def issue(number, value, reason):
             issues.append({"line": number, "text": value, "reason": reason})
         # Resolve explicit headers before units, independent of their position.
@@ -51,11 +55,17 @@ def parse_roster(db_path, text, faction_id=None, detachment_id=None, size="strik
         for number, line in lines:
             header = re.fullmatch(r"\s*(?:Detachment|分队)\s*[:：]\s*(.+)", line, re.I)
             if header:
-                hits = {did for did, name, fid in detachments if fid == faction_id and _key(header[1]) in (_key(did or ""), _key(name or ""))}
+                hits = {did for fid, did, name in detachments if fid == faction_id
+                        and _key(header[1]) in (_key(did), _key(name or ""))}
                 if len(hits) != 1 or (detachment_id and detachment_id not in hits):
                     issue(number, line, "分队未知、重名或与所选分队冲突")
                 else:
                     detachment_id = hits.pop()
+        if detachment_id and not policy.current(faction_id, "detachment", detachment_id):
+            issue(0, detachment_id, "分队已归档或属于其他游戏模式")
+        enhancement_choices = list_for_detachment(
+            db_path, detachment_id, faction_id=faction_id
+        ) if detachment_id else []
         if not faction_id:
             issue(0, "", "请指定 Faction: 阵营名，或先选择阵营")
         if size not in ("incursion", "strike_force", "onslaught"):
@@ -77,7 +87,9 @@ def parse_roster(db_path, text, faction_id=None, detachment_id=None, size="strik
                         and _key(name) in {_key(n) for n in (r[0], r[2], r[3]) if n}]
                 if len(hits) != 1:
                     raise ValueError("单位未精确匹配或有重名；请使用图鉴中的完整名称或 canonical id")
-                uid, _, name_en, _ = hits[0]
+                uid, owner, name_en, _ = hits[0]
+                if not policy.current(owner, "unit", uid):
+                    raise ValueError("单位已归档")
                 warlord, enhancement, weapons = False, None, []
                 seen = set()
                 for field in parts:
@@ -91,7 +103,7 @@ def parse_roster(db_path, text, faction_id=None, detachment_id=None, size="strik
                     elif key == "models" and sep and value.isdigit() and count is None:
                         count = int(value)
                     elif key == "enhancement" and sep:
-                        hits_e = [n for (n,) in conn.execute("SELECT name FROM enhancements WHERE detachment_id=?", (detachment_id,)) if _key(n) == _key(value)]
+                        hits_e = [e["name"] for e in enhancement_choices if _key(e["name"]) == _key(value)]
                         if len(set(hits_e)) != 1:
                             raise ValueError("强化未在所选分队中精确匹配")
                         enhancement = hits_e[0]
