@@ -106,10 +106,11 @@ def test_revision_union_drift_stops_real_pipeline(tmp_path, monkeypatch, entry):
 
 @pytest.mark.parametrize("entry", [update.restore_authority_layers, update.run_update])
 def test_explicit_critical_failure_stops_downstream(tmp_path, monkeypatch, entry):
+    db, _ = _fixture(tmp_path)
     calls = []
     _spy_pipeline(monkeypatch, calls, source_result=update.StageResult(
         "source_reconcile", False, "synthetic required failure", warning="failure warning"))
-    report = entry(update.UpdateConfig(db=tmp_path / "unused.sqlite"))
+    report = entry(update.UpdateConfig(db=db))
     assert not report.ok and report.aborted_at == "source_reconcile"
     assert report.stages[-1].warning == "failure warning"
     assert calls[-1][0] == "stage_source_reconcile"
@@ -118,19 +119,24 @@ def test_explicit_critical_failure_stops_downstream(tmp_path, monkeypatch, entry
 
 @pytest.mark.parametrize("entry", [update.restore_authority_layers, update.run_update])
 @pytest.mark.parametrize("optional_failure", [False, True])
-def test_legacy_success_and_optional_warning_continue(tmp_path, monkeypatch, entry, optional_failure):
+def test_legacy_warning_continues_but_failure_stops_restore(tmp_path, monkeypatch, entry, optional_failure):
     db, manifest = _fixture(tmp_path)
     monkeypatch.setattr(source_reconcile, "MANIFEST", manifest)
     calls = []
     _spy_pipeline(monkeypatch, calls, optional_failure=optional_failure)
     report = entry(update.UpdateConfig(db=db, offline=True))
-    assert report.aborted_at is None
     assert report.ok is (not optional_failure)
     assert next(s for s in report.stages if s.name == "fp_rules").warning == "retained warning"
-    assert "stage_mfm_apply" in [name for name, _ in calls]
-    assert "stage_zh_weapons" in [name for name, _ in calls]
-    with sqlite3.connect(db) as conn:
-        assert conn.execute("SELECT text_zh FROM abilities ORDER BY id").fetchall() == [("new",), ("new",)]
+    if optional_failure:
+        assert report.aborted_at == "fp_rules"
+        assert calls[-1][0] == "stage_fp_rules"
+    else:
+        assert report.aborted_at is None
+        assert "stage_mfm_apply" in [name for name, _ in calls]
+        assert "stage_zh_weapons" in [name for name, _ in calls]
+    expected = "old" if optional_failure else "new"
+    with closing(sqlite3.connect(db)) as conn:
+        assert conn.execute("SELECT text_zh FROM abilities ORDER BY id").fetchall() == [(expected,), (expected,)]
 
 
 def test_plain_build_cli_restores_legacy_mfm_cache(tmp_path, monkeypatch):

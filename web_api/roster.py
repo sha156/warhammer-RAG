@@ -11,6 +11,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from db_compile.lifecycle import Lifecycle, MATCHED_PLAY
 from web_api.contract import (CritiqueReportOut, RosterIn, TargetScoreOut,
                               UnitAssessmentOut, ValidationIssueOut,
                               ValidationReportOut)
@@ -95,22 +96,22 @@ def critique_roster(db_path: Path, req: RosterIn, n: int = 1000) -> CritiqueRepo
         summary=list(rep.summary), not_modeled=list(rep.not_modeled))
 
 
-def list_detachments(db_path: Path, faction_id: str) -> List[Dict[str, Any]]:
-    """某阵营的分队目录（从 enhancements 表派生）：[{id,name}]，按名排序。"""
+def list_detachments(db_path: Path, faction_id: str, *,
+                     game_mode: str = MATCHED_PLAY) -> List[Dict[str, Any]]:
+    """Current detachment containers for the faction and game mode."""
     conn = sqlite3.connect(str(db_path))
     try:
-        rows = conn.execute(
-            "SELECT DISTINCT detachment_id, detachment_name FROM enhancements "
-            "WHERE faction_id = ? ORDER BY detachment_name", (faction_id,)).fetchall()
+        rows = Lifecycle(conn, game_mode).detachment_catalogue(conn, faction_id=faction_id)
     finally:
         conn.close()
-    return [{"id": r[0], "name": r[1]} for r in rows if r[0]]
+    return [{"id": did, "name": name} for _, did, name in rows]
 
 
-def list_enhancements(db_path: Path, detachment_id: str) -> List[Dict[str, Any]]:
+def list_enhancements(db_path: Path, detachment_id: str, *, game_mode: str = MATCHED_PLAY,
+                      faction_id: Optional[str] = None) -> List[Dict[str, Any]]:
     """某分队合法强化清单（强化下拉用）：[{id,name,cost}]，按点数排序。"""
     from db_compile.enhancements import list_for_detachment
-    return list_for_detachment(db_path, detachment_id)
+    return list_for_detachment(db_path, detachment_id, game_mode=game_mode, faction_id=faction_id)
 
 
 def unit_weapon_pool(db_path: Path, unit_id: str) -> Optional[List[str]]:

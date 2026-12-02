@@ -116,6 +116,39 @@
     "from_table": "detachments",
     "from_id": "000008430",
     "from_column": "rule_text"
+   },
+   "reviewed_revision": {
+    "prior_text_sha256": "b951db84ce5521a40ba11f480af0a4df547fabd1ff3bb452c2ad6f423c666c4d",
+    "provenance": {
+     "current_text": "Friendly WORLD EATERS units’ melee attacks have +1 A.",
+     "text_sha256": "a43d367271d4a45310217edda243c113d0f4a406065d6a0fab553dd30946fee4",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_world_eaters-rxxj1fzeoh-kfx1cectxb.pdf",
+      "sha256": "93e29f1b166d2a06fafa37a543890e56ae59c712b73b5a1e26f0a1c1ecf6a8e9",
+      "page": 7,
+      "title": "Faction Pack: World Eaters",
+      "kind": "official-faction-pack",
+      "version": "1.3",
+      "source_date": "2026-09-30"
+     }
+    },
+    "payload": {
+     "status": "encoded",
+     "effects": [
+      {
+       "phase": "attacks",
+       "op": "modify",
+       "params": [
+        1
+       ],
+       "condition": [
+        "phase_melee"
+       ],
+       "source": "无情狂怒：己方吞世者单位的近战攻击次数 +1"
+      }
+     ],
+     "not_modeled_notes_zh": []
+    }
    }
   },
   {
@@ -1810,7 +1843,30 @@
     "synthesis": "无需合成",
     "text_sha256": "ac03060c81b6d929e059450bca2d3ebbd61c4375ac1a823deea376c792b7903b"
    },
-   "encoded_by": "manual-2026-07-18"
+   "encoded_by": "manual-2026-07-18",
+   "reviewed_revision": {
+    "prior_text_sha256": "ac03060c81b6d929e059450bca2d3ebbd61c4375ac1a823deea376c792b7903b",
+    "provenance": {
+     "current_text": "WORLD EATERS INFANTRY model only. The bearer has the Infiltrators ability.",
+     "text_sha256": "9b1bff224039b42c14cb733e84bcf8e1e594482a48e2925bcf2db97adcfbd6ec",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_world_eaters-rxxj1fzeoh-kfx1cectxb.pdf",
+      "sha256": "93e29f1b166d2a06fafa37a543890e56ae59c712b73b5a1e26f0a1c1ecf6a8e9",
+      "page": 7,
+      "title": "Faction Pack: World Eaters",
+      "kind": "official-faction-pack",
+      "version": "1.3",
+      "source_date": "2026-09-30"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "获得渗透者能力。部署未建模。"
+     ]
+    }
+   }
   },
   {
    "table": "enhancements",
@@ -2025,7 +2081,30 @@
     "synthesis": "无需合成",
     "text_sha256": "82574e103ae6d9a684d22aaadce82c00faa7c84cb27328e3b5115809ef3b04c4"
    },
-   "encoded_by": "manual-2026-07-18"
+   "encoded_by": "manual-2026-07-18",
+   "reviewed_revision": {
+    "prior_text_sha256": "82574e103ae6d9a684d22aaadce82c00faa7c84cb27328e3b5115809ef3b04c4",
+    "provenance": {
+     "current_text": "LORD ON JUGGERNAUT model only. The bearer has the Deep Strike ability, and it has the BLOOD LEGIONS Faction keyword instead of the WORLD EATERS Faction keyword.",
+     "text_sha256": "cd7aa58a202ceb9f85546a1ee5f9381b0057005b9514b7dd9430cbe9f4204596",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_world_eaters-rxxj1fzeoh-kfx1cectxb.pdf",
+      "sha256": "93e29f1b166d2a06fafa37a543890e56ae59c712b73b5a1e26f0a1c1ecf6a8e9",
+      "page": 7,
+      "title": "Faction Pack: World Eaters",
+      "kind": "official-faction-pack",
+      "version": "1.3",
+      "source_date": "2026-09-30"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "获得深袭并变更阵营关键字。部署与动态阵营关键字未建模。"
+     ]
+    }
+   }
   },
   {
    "table": "enhancements",

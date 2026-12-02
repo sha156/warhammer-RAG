@@ -24,6 +24,13 @@ from pathlib import Path, PureWindowsPath
 from typing import Any, Iterable, Protocol
 
 
+ACTIVE_ASSETS = {
+    "db": "db/wh40k.sqlite",
+    "mfm_json": "db_sources/mfm/mfm_points.json",
+    "blacklibrary_cache": "db_sources/blacklibrary/units.json",
+}
+
+
 @dataclass(frozen=True)
 class SnapshotInput:
     """One required file or narrowly selected input directory."""
@@ -599,7 +606,8 @@ _CAPTURE_WORKER = (_AUTHORITY_WORKER
 def run_staged_update(
     cfg, *, project_root: Path, stage_dir: Path, mfm_raw: Path | None = None,
     downloads_catalogue: Path | None = None, protected_paths: Iterable[Path] = (),
-    retained_bundle: Path | None = None,
+    retained_bundle: Path | None = None, candidate_mfm_json: Path | None = None,
+    candidate_blacklibrary_cache: Path | None = None,
 ) -> Path:
     """Rebuild, restore and review retained inputs in an offline private copy.
 
@@ -614,23 +622,42 @@ def run_staged_update(
         raise ValueError("Offline staged update requires raw MFM and catalogue inputs")
     if not cfg.offline and (mfm_raw is not None or downloads_catalogue is not None):
         raise ValueError("Fresh staged update cannot substitute retained capture inputs")
+    candidate_caches = {}
+    for field, path in (("mfm_json", candidate_mfm_json),
+                        ("blacklibrary_cache", candidate_blacklibrary_cache)):
+        if path is not None:
+            candidate_caches[ACTIVE_ASSETS[field]] = _absolute(path)
+    if candidate_caches:
+        if not cfg.offline:
+            raise ValueError("Candidate caches require an offline staged update")
+        root = _absolute(project_root)
+        for field, relative in ACTIVE_ASSETS.items():
+            if _absolute(getattr(cfg, field)) != root / relative:
+                raise ValueError(f"Candidate caches require an active baseline at {root / relative}")
+        for path in candidate_caches.values():
+            if not path.is_file():
+                raise ValueError(f"Candidate cache must be a file: {path}")
     from db_compile.authority_rebuild import authority_code_paths
     from db_compile.mfm_history import DEFAULT_SNAPSHOT
 
     code_root = Path(__file__).resolve().parents[1]
     path_fields = {
-        "db": "db/wh40k.sqlite", "csv_dir": "db_sources/wahapedia",
-        "terms": "wiki/terms.json", "mfm_json": "db_sources/mfm/mfm_points.json",
+        "db": ACTIVE_ASSETS["db"], "csv_dir": "db_sources/wahapedia",
+        "terms": "wiki/terms.json", "mfm_json": ACTIVE_ASSETS["mfm_json"],
         "fp_errata": "db_compile/fp_errata_patches.json",
         "fp_rules": "db_compile/fp_rules_patches.json",
         "official_zh_map": "db_compile/official_zh_names.json",
         "dsl_payloads": "dsl_payloads", "refined": "data_refined",
-        "blacklibrary_cache": "db_sources/blacklibrary/units.json",
+        "blacklibrary_cache": ACTIVE_ASSETS["blacklibrary_cache"],
         "blacklibrary_details": "db_sources/blacklibrary/details.json",
         "manifest": "db_sources/downloads/manifest.json",
     }
     selected = [SnapshotInput(destination, getattr(cfg, name))
                 for name, destination in path_fields.items()]
+    candidate_paths = {relative: f"authority-inputs/candidate-caches/{relative}"
+                       for relative in candidate_caches}
+    selected.extend(SnapshotInput(destination, candidate_caches[relative])
+                    for relative, destination in candidate_paths.items())
     for name, filename in (("source_reconcile_manifest", "source-reconcile.json"),
                            ("source_reconcile_bootstrap_manifest", "source-bootstrap.json")):
         path = getattr(cfg, name)
@@ -689,6 +716,18 @@ def run_staged_update(
     process = None
     try:
         _write_json(stage / "run-status.json", status)
+        if candidate_paths:
+            trial = stage / "trial"
+            manifest = json.loads((stage / "input-manifest.json").read_bytes())
+            pinned = {row["path"]: row for row in manifest["files"]}
+            for relative, candidate in candidate_paths.items():
+                source, target = trial / candidate, trial / relative
+                _reject_links(source)
+                _reject_links(target)
+                source.replace(target)
+                _reject_links(target)
+                if _fingerprint(target) != {key: pinned[candidate][key] for key in ("bytes", "sha256")}:
+                    raise ValueError(f"Candidate cache changed before the trial: {target}")
         # History's established fallback uses the source file's mtime. A copy
         # timestamp is not a newly captured historical/body source timestamp.
         details_stamp = _absolute(cfg.blacklibrary_details).stat()
@@ -832,7 +871,8 @@ def run_staged_update(
 # copy the full repository, assets, archives, models or a second environment.
 _BUILD_CODE = (
     "db_compile/__init__.py", "db_compile/update.py", "db_compile/build.py",
-    "db_compile/schema.py", "db_compile/source_archive.py", "db_compile/blacklibrary.py",
+    "db_compile/schema.py", "db_compile/lifecycle.py", "db_compile/source_archive.py",
+    "db_compile/blacklibrary.py",
     "db_compile/enhancements.py", "db_compile/mfm.py", "db_compile/mfm_source.py",
     "db_compile/mfm_history.py", "db_compile/mfm_history_bindings.json",
     "wiki_compile/__init__.py", "wiki_compile/canonical.py",

@@ -5,6 +5,7 @@ from contextlib import closing
 
 import pytest
 
+from db_compile import update
 from db_compile.blacklibrary import build_blacklibrary_docs, load_zh_detail
 from db_compile.source_reconcile import apply_patches, stale_translation_ids
 from db_compile.zh_weapons import build_zh_weapon_names
@@ -61,6 +62,44 @@ def test_weapon_stat_revision_uses_the_prior_pairing_input(tmp_path, pistol_revi
         apply_patches(db, manifest)
         build_zh_weapon_names(db, history_path=tmp_path / "no-history.json")
         assert _pistol_names(db) == [("bolt", "5", "爆弹手枪"), ("las", "4", "激光手枪")]
+
+
+@pytest.mark.parametrize("entry", [update.restore_authority_layers, update.run_update])
+def test_weapon_reference_write_failure_rolls_back_official_restore(
+        tmp_path, monkeypatch, pistol_revision, entry):
+    db, manifest = pistol_revision
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.executescript("""
+            CREATE TABLE abilities (id TEXT PRIMARY KEY, text_zh TEXT);
+            INSERT INTO abilities VALUES ('legacy', 'Original wording');
+            CREATE TABLE official_weapon_pairing_references (
+                weapon_id TEXT PRIMARY KEY, prior_json TEXT NOT NULL, current_json TEXT NOT NULL);
+            CREATE TRIGGER reject_las_reference BEFORE INSERT ON official_weapon_pairing_references
+            WHEN NEW.weapon_id = 'las' BEGIN
+                SELECT RAISE(ABORT, 'weapon reference write failed');
+            END;
+        """)
+    source_manifest = tmp_path / "source.json"
+    source_manifest.write_text(json.dumps(manifest), encoding="utf-8")
+    fp_rules = tmp_path / "fp-rules.json"
+    fp_rules.write_text(json.dumps({"text_patches": [
+        {"table": "abilities", "id": "legacy", "column": "text_zh",
+         "from_text": "Original wording", "to_text": "Corrected wording"}
+    ]}), encoding="utf-8")
+    if entry is update.run_update:
+        # Start after the network and CSV rebuild stages, using the fixture database.
+        monkeypatch.setattr(update, "_PIPELINE", update._PIPELINE[3:])
+    before = db.read_bytes()
+
+    report = entry(update.UpdateConfig(db=db, fp_errata=tmp_path / "no-errata.json",
+                                       fp_rules=fp_rules, source_reconcile_manifest=source_manifest))
+
+    assert report.aborted_at == "stage_source_reconcile"
+    assert report.stages[-2].detail["text_applied"] == 1
+    assert "weapon reference write failed" in report.stages[-1].summary
+    # The earlier official rule, both weapon edits, the first reference write,
+    # and the reference column migration must all be rolled back.
+    assert db.read_bytes() == before
 
 
 @pytest.mark.parametrize("refresh_before_first_apply", [False, True])

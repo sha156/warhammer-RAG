@@ -395,9 +395,12 @@ def build_blacklibrary_docs(db_path):
                 "WHERE source='blackforum'").fetchall()
         except sqlite3.OperationalError:
             return []
+        from db_compile.lifecycle import Lifecycle
         from db_compile.source_reconcile import profile_translation_revisions, requires_current_english
         profiles = profile_translation_revisions(conn)
-        rows = [row for row in rows if not requires_current_english(conn, row[0])]
+        archived_ids = Lifecycle(conn).archived_unit_ids(conn)
+        rows = [row for row in rows if row[0] not in archived_ids
+                and not requires_current_english(conn, row[0])]
         identities = {}
         if rows:
             if not conn.execute(

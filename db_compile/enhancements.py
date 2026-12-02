@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import sqlite3
 import urllib.request
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from db_compile.lifecycle import Lifecycle, MATCHED_PLAY
 from wiki_compile.canonical import parse_wahapedia_csv
 
 CSV_URL = "https://wahapedia.ru/wh40k10ed/Enhancements.csv"
@@ -152,7 +154,8 @@ def check_enhancements(db_path, rows: List[Dict[str, str]]) -> Dict[str, Any]:
 
 
 def list_for_detachment(db_path, detachment_id: str, *,
-                        include_removed: bool = False) -> List[Dict[str, Any]]:
+                        include_removed: bool = False, game_mode: str = MATCHED_PLAY,
+                        faction_id: Optional[str] = None) -> List[Dict[str, Any]]:
     """Current enhancement choices, sorted by cost; legacy schemas remain readable.
 
     ``include_removed`` is only for distinguishing an archived catalogue from
@@ -163,9 +166,23 @@ def list_for_detachment(db_path, detachment_id: str, *,
         columns = {r[1] for r in conn.execute("PRAGMA table_info(enhancements)")}
         current = ("AND COALESCE(fp_status, '') != 'removed_11e' "
                    if "fp_status" in columns and not include_removed else "")
+        owner = "faction_id" if "faction_id" in columns else "NULL"
+        price = "cost" if "cost" in columns else "NULL"
+        policy = Lifecycle(conn, game_mode)
         rows = conn.execute(
-            "SELECT id, name, cost FROM enhancements WHERE detachment_id = ? "
-            + current + "ORDER BY cost, name", (detachment_id,)).fetchall()
+            f"SELECT id, name, {price} AS price, {owner} FROM enhancements WHERE detachment_id = ? "
+            + current + "ORDER BY price, name", (detachment_id,)).fetchall()
+        out = []
+        for eid, name, cost, faction in rows:
+            if faction_id is not None and faction is not None and faction_id != faction:
+                continue
+            decision = policy.archived(faction, "enhancement", eid, parent_id=detachment_id)
+            current_choice = policy.current(faction, "enhancement", eid, parent_id=detachment_id)
+            if current_choice or (include_removed and decision):
+                item = {"id": eid, "name": name, "cost": cost}
+                if decision:
+                    item["lifecycle"] = asdict(decision)
+                out.append(item)
     finally:
         conn.close()
-    return [{"id": r[0], "name": r[1], "cost": r[2]} for r in rows]
+    return out

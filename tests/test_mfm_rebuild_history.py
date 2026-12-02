@@ -13,10 +13,10 @@ from contextlib import closing
 
 import pytest
 
-from db_compile import build, mfm_history
+from db_compile import build, mfm_history, update
 from db_compile.mfm_source import parse_source_page, write_ledger
 from db_compile.mfm_sync import apply_snapshot
-from db_compile.update import UpdateConfig, stage_build, stage_mfm_apply
+from db_compile.update import UpdateConfig, stage_build, stage_fp_errata, stage_mfm_apply
 
 
 def _csv(path, name, fields, rows):
@@ -75,7 +75,8 @@ def trial(tmp_path, monkeypatch):
 
 def _prices(db):
     with closing(sqlite3.connect(db)) as c:
-        return {uid: json.loads(raw) for uid, raw in c.execute("SELECT id,points_json FROM units")}
+        return {uid: json.loads(raw) for uid, raw in c.execute(
+            "SELECT id,points_json FROM units WHERE points_json IS NOT NULL")}
 
 
 def _rename(db):
@@ -235,6 +236,102 @@ def test_source_binding_and_skeleton_drift_rejects(trial, change):
         stage_build(cfg)
     assert cfg.db.read_bytes() == before and not cfg.db.with_suffix(".tmp.sqlite").exists()
     _rename(cfg.db)
+
+
+def _seed_f13(trial, *, toughness="4"):
+    cfg, _, _ = trial
+    _seed(trial, "afb")
+    with closing(sqlite3.connect(cfg.db)) as c, c:
+        c.execute("INSERT INTO units (id, faction_id, name_en, points_json) "
+                  "VALUES ('000002627', 'WE', 'Khorne Berzerkers', '{}')")
+        c.execute("INSERT INTO models (unit_id, name, m, t) VALUES ('000002627', 'Khorne Berzerkers', '8\"', ?)",
+                  (toughness,))
+    return cfg
+
+
+def test_f13_corrects_retained_price_and_toughness_once(trial):
+    cfg = _seed_f13(trial)
+    assert stage_fp_errata(cfg).ok
+    with closing(sqlite3.connect(cfg.db)) as c:
+        assert c.execute("SELECT m,t FROM models WHERE unit_id='000002627'").fetchone() == ('8"', "5")
+    for uid, cost, section in (("000002713", 80, "IMPERIAL FISTS"),
+                               ("000004183", 155, "ULTRAMARINES")):
+        price = _prices(cfg.db)[uid]
+        assert price["points"] == price["items"][0]["cost"] == cost
+        assert price["mfm"]["current"] is False
+        assert price["mfm"]["checked_at"] == "2026-10-03T19:00:56Z"
+        row, = price["mfm"]["historical_source_rows"]
+        assert (row["cost"], row["section"]) == (cost, section)
+    before = cfg.db.read_bytes()
+    assert stage_fp_errata(cfg).ok
+    assert cfg.db.read_bytes() == before
+
+
+def test_f13_historical_price_rolls_back_with_official_reconciliation(trial):
+    cfg = _seed_f13(trial)
+    cfg.source_reconcile_manifest = cfg.db.with_name("reconcile.json")
+    cfg.source_reconcile_manifest.write_text(json.dumps({"patches": [{
+        "table": "abilities", "key": {"id": "rule"},
+        "from": {"text_zh": "expected"}, "to": {"text_zh": "reviewed"},
+        "source": {"url": "https://example.com/rules.pdf", "page": 1, "sha256": "a" * 64},
+    }]}), encoding="utf-8")
+    blocked = _prices(cfg.db)["000004183"]
+    blocked.pop("mfm")
+    with closing(sqlite3.connect(cfg.db)) as conn, conn:
+        conn.execute("INSERT INTO abilities(id, text_zh) VALUES ('rule', 'drift')")
+        conn.execute("UPDATE units SET points_json=? WHERE id='000004183'", (json.dumps(blocked),))
+    before = cfg.db.read_bytes()
+    pending_prices = []
+
+    def stage_source_reconcile(config):
+        conn = config._official_connection
+        raw, = conn.execute("SELECT points_json FROM units WHERE id='000002713'").fetchone()
+        pending_prices.append(json.loads(raw)["points"])
+        return update.stage_source_reconcile(config)
+
+    report = update._run_stages(cfg, [
+        ("Faction Pack errata", update.stage_fp_errata, False),
+        ("Official reconciliation", stage_source_reconcile, True),
+    ])
+
+    errata, reconcile = report.stages
+    assert errata.ok, errata.summary
+    assert pending_prices == [80]
+    assert errata.detail["historical_prices"]["applied"] == ["000002713"]
+    assert "000004183" in errata.warning
+    assert report.aborted_at == "stage_source_reconcile"
+    assert "prior-value mismatch" in reconcile.summary
+    assert cfg.db.read_bytes() == before
+
+
+@pytest.mark.parametrize("drift", ["toughness", "price"])
+def test_f13_wrong_prior_value_rolls_back_entire_errata_apply(trial, drift):
+    cfg = _seed_f13(trial, toughness="6" if drift == "toughness" else "4")
+    if drift == "price":
+        with closing(sqlite3.connect(cfg.db)) as c, c:
+            payload = _prices(cfg.db)["000004183"]
+            payload["items"][0]["cost"] = 141
+            c.execute("UPDATE units SET points_json=? WHERE id='000004183'", (json.dumps(payload),))
+    before = cfg.db.read_bytes()
+    with pytest.raises(ValueError, match="from-guard|prior price/source mismatch"):
+        stage_fp_errata(cfg)
+    assert cfg.db.read_bytes() == before
+
+
+@pytest.mark.parametrize("source", [None, {"current": True}, {"source_url": "legacy"}])
+def test_f13_reports_and_preserves_price_when_membership_could_change(trial, source):
+    cfg = _seed_f13(trial)
+    payload = _prices(cfg.db)["000004183"]
+    if source is None:
+        payload.pop("mfm")
+    else:
+        payload["mfm"] = source
+    with closing(sqlite3.connect(cfg.db)) as c, c:
+        c.execute("UPDATE units SET points_json=? WHERE id='000004183'", (json.dumps(payload),))
+    result = stage_fp_errata(cfg)
+    assert result.detail["historical_prices"]["membership_blocked"] == ["000004183"]
+    assert _prices(cfg.db)["000004183"] == payload
+    assert _prices(cfg.db)["000002713"]["points"] == 80
 
 
 def test_prior_official_ledger_mismatch_rejects(trial):

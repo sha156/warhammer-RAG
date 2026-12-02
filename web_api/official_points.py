@@ -6,6 +6,8 @@ import re
 import sqlite3
 from urllib.parse import quote, unquote
 
+from db_compile.lifecycle import Lifecycle
+
 
 class PriceSelectorError(ValueError):
     """Explicit/ambiguous price intent must never fall back to another identity."""
@@ -96,6 +98,17 @@ def exact_unit(db_path, name, *, faction_slug=None):
             raise ValueError("官方完整点数快照尚未同步")
         ledger = [dict(r) for r in conn.execute(
             "SELECT * FROM official_mfm_points WHERE kind='unit' ORDER BY faction_slug,ordinal")]
+        policy = Lifecycle(conn)
+        if policy.has_decisions("unit"):
+            from db_compile.mfm_context import canonical_price_slug
+            identities = {}
+            for uid, faction, name_en, keywords in conn.execute(
+                "SELECT id,faction_id,name_en,keywords_json FROM units"
+            ):
+                identity = (canonical_price_slug(faction, keywords), name_en.casefold())
+                identities.setdefault(identity, set()).add(policy.current(faction, "unit", uid))
+            ledger = [r for r in ledger if identities.get(
+                (r["faction_slug"], r["unit_name"].casefold())) != {False}]
     rows = [r for r in ledger if r["unit_name"].casefold() == name.casefold()]
     if faction_slug is None and not literal:
         qualified = _legacy_selector(name)

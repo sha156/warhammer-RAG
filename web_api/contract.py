@@ -164,6 +164,7 @@ class EntityCard(_CamelModel):
     faction: str
     src: str
     wiki: str
+    lifecycle: Optional[Dict[str, Any]] = Field(default=None, exclude_if=lambda value: value is None)
 
 
 # ── E7 封蜡引用 ───────────────────────────────────────────────────

@@ -57,9 +57,10 @@ export function fetchUnitCard(
   unitId: string,
   lang: CodexLang = "zh",
   signal?: AbortSignal,
+  includeLegacy = false,
 ): Promise<EntityCard> {
   return getJson<{ card: EntityCard }>(
-    `/codex/units/${encodeURIComponent(unitId)}?lang=${lang}`,
+    `/codex/units/${encodeURIComponent(unitId)}?lang=${lang}${includeLegacy ? "&include_legacy=1" : ""}`,
     signal,
   ).then((d) => d.card);
 }

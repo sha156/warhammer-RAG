@@ -372,8 +372,13 @@ def generate_faction(conn, fid: str, wiki_root: Path,
     conflicts: List[str] = []
     used_slugs: Dict[str, int] = {}
     zh_kw = load_keyword_zh(conn)          # 全阵营共用一份，别每个单位查一次
+    from db_compile.lifecycle import Lifecycle
+    from wiki_engine.lifecycle import mark_page
+    policy = Lifecycle(conn)
     for uid in uids:
         page, drift = render_unit(conn, uid, faction_zh, zh_kw)
+        if policy.has_decisions("unit"):
+            mark_page(page, policy, faction=fid)
         base = slugify(page.fm.name_en or page.fm.name_zh or uid)
         used_slugs[base] = used_slugs.get(base, 0) + 1
         slug = base if used_slugs[base] == 1 else "{}-{}".format(base, used_slugs[base])

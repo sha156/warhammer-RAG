@@ -3,7 +3,19 @@
  "source": "29 Faction Packs first iteration (legal 2026-06-20), reprinted datasheet tables",
  "generated": "2026-07-11",
  "policy": "apply 前校验库现值==from；已等于 to 则幂等跳过；既非 from 也非 to 则跳过并告警（不盲覆盖）",
+ "restore_historical_prices": true,
  "stat_patches": [
+  {
+   "unit_id": "000002627",
+   "faction": "WE",
+   "unit": "Khorne Berzerkers",
+   "field": "t",
+   "from": "4",
+   "to": "5",
+   "strict": true,
+   "src": "Faction Pack: World Eaters v1.3 (2026-09-30), PDF p. 7, Datasheets",
+   "source_sha256": "93e29f1b166d2a06fafa37a543890e56ae59c712b73b5a1e26f0a1c1ecf6a8e9"
+  },
   {
    "unit_id": "000001564",
    "faction": "AC",

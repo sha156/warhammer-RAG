@@ -98,7 +98,7 @@ def _slim(p: dict) -> dict:
     return {"table": p.get("table"), "id": p.get("id"), "name": p.get("name_en")}
 
 
-def _apply_text_patches(conn, patches: List[dict], report: Dict) -> None:
+def _apply_text_patches(conn, patches: List[dict], report: Dict, superseding) -> None:
     for p in patches:
         table, column, pid = p.get("table"), p.get("column"), p.get("id")
         if (table, column) not in _TEXT_TARGETS or not pid:
@@ -110,6 +110,10 @@ def _apply_text_patches(conn, patches: List[dict], report: Dict) -> None:
             report["text_skipped"].append({**_slim(p), "reason": "行不存在"})
             continue
         cur = row[0]
+        newer = superseding.get((table, pid, column), {})
+        if p.get("to_text") in newer and cur == newer[p["to_text"]]:
+            report["text_superseded"] += 1
+            continue
         gc, gf, gt = _norm_text(cur), _norm_text(p.get("from_text")), _norm_text(p.get("to_text"))
         if gc == gt:
             report["text_already"] += 1            # 幂等：已是 11 版文本
@@ -275,10 +279,10 @@ def _apply_inserts(conn, patches: List[dict], report: Dict) -> None:
         report["ins_changes"].append({**slim, "fp_source": p.get("fp_source")})
 
 
-def apply_fp_rules(db_path, patches: dict) -> Dict:
+def apply_fp_rules(db_path, patches: dict, *, connection=None, superseding=None) -> Dict:
     """应用 fp_rules 文本/中文名/失效标记/补录插行补丁到库，返回结构化报告。"""
     report = {
-        "text_applied": 0, "text_already": 0,
+        "text_applied": 0, "text_already": 0, "text_superseded": 0,
         "text_changes": [], "text_mismatch": [], "text_skipped": [], "text_invalid": [],
         "name_applied": 0, "name_already": 0, "name_superseded_by_official": 0,
         "name_changes": [], "name_mismatch": [], "name_skipped": [], "name_invalid": [],
@@ -287,18 +291,20 @@ def apply_fp_rules(db_path, patches: dict) -> Dict:
         "ins_applied": 0, "ins_already": 0,
         "ins_changes": [], "ins_mismatch": [], "ins_invalid": [],
     }
-    conn = sqlite3.connect(str(db_path))
+    conn = connection if connection is not None else sqlite3.connect(str(db_path))
     try:
         # inserts 先于 text/deact：同一批补丁里对补录行的文本/失效引用应立即可见
         _apply_inserts(conn, patches.get("inserts", []), report)
-        _apply_text_patches(conn, patches.get("text_patches", []), report)
+        _apply_text_patches(conn, patches.get("text_patches", []), report, superseding or {})
         _apply_name_patches(conn, patches.get("name_patches", []), report)
         _apply_deactivations(conn, patches.get("deactivations", []), report)
-        conn.commit()
+        if connection is None:
+            conn.commit()
     finally:
-        conn.close()
+        if connection is None:
+            conn.close()
     return report
 
 
-def apply_from_file(db_path, patches_path) -> Dict:
-    return apply_fp_rules(db_path, load_patches(patches_path))
+def apply_from_file(db_path, patches_path, **kwargs) -> Dict:
+    return apply_fp_rules(db_path, load_patches(patches_path), **kwargs)

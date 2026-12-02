@@ -307,12 +307,15 @@ def _parse_frontmatter_yaml(text: str) -> Optional[Dict]:
     return result
 
 
-def load_link_targets(pages_dir: Path) -> Dict[str, str]:
+def load_link_targets(pages_dir: Path, *, policy=None, unavailable_paths=None) -> Dict[str, str]:
     """扫描 wiki/ 下所有 .md 文件，构建 {名称: 相对路径} 索引。
 
     索引键包含：中文名、英文名、所有别名。
     值为 wiki/ 根目录下的相对路径（用于 [[path|name]] 语法）。
     """
+    from wiki_engine.lifecycle import current_page
+    from wiki_engine.models import WikiPageFrontmatter
+
     targets: Dict[str, str] = {}
     for md_file in sorted(pages_dir.rglob("*.md")):
         try:
@@ -320,7 +323,12 @@ def load_link_targets(pages_dir: Path) -> Dict[str, str]:
         except (OSError, UnicodeDecodeError):
             continue
         fm = _parse_frontmatter_yaml(text)
-        if fm is None:
+        if not fm:
+            continue
+        rel_path = md_file.relative_to(pages_dir).as_posix()
+        if not current_page(WikiPageFrontmatter.from_dict(fm), policy):
+            if unavailable_paths is not None:
+                unavailable_paths.add(rel_path.removesuffix(".md"))
             continue
         if fm.get("type") == "core-rule":
             # 核心技能/武器技能术语页不参与通用实体名自动加链：
@@ -329,7 +337,6 @@ def load_link_targets(pages_dir: Path) -> Dict[str, str]:
             # 自动扫描注入，会把 [双联] 错误改写成嵌套的 [[[...]]]。
             # 这类裸关键词断链改由 canonicalize_known_terms() 精确修复。
             continue
-        rel_path = str(md_file.relative_to(pages_dir)).replace("\\", "/")
 
         # 注册各种名称
         names_found: List[str] = []
@@ -495,13 +502,16 @@ def inject_all(
     pages_dir: Path,
     terms_path: Optional[Path] = None,
     units_only: bool = False,
+    *,
+    policy=None,
 ) -> List[str]:
     """遍历 wiki/ 所有实体页，注入交叉链接后写回。
 
     返回修改的文件相对路径列表。
     """
-    targets = load_link_targets(pages_dir)
-    if not targets:
+    unavailable_paths = set()
+    targets = load_link_targets(pages_dir, policy=policy, unavailable_paths=unavailable_paths)
+    if not targets and not unavailable_paths:
         print("未找到可链接的 wiki 页面。")
         return []
 
@@ -514,6 +524,7 @@ def inject_all(
     # 链接注入是流水线自动改写：同步刷新 .gen_hashes.json 登记值，
     # 否则下一次 synthesize 会把注入后的页面误判为"人工编辑"而拒绝更新（配合 H16）。
     from wiki_engine._io import load_gen_hashes, save_gen_hashes, text_sha256
+    from wiki_engine.lifecycle import current_page
     gen_hashes = load_gen_hashes(pages_dir)
     hashes_dirty = False
 
@@ -527,14 +538,26 @@ def inject_all(
             continue
 
         parsed = WikiPage.from_markdown(text)
-        if parsed is None:
+        if parsed is None or not current_page(parsed.fm, policy):
             continue
+        rel = md_file.relative_to(pages_dir).as_posix()
+        if (unavailable_paths or policy and (policy.decisions or policy.containers)) and (
+                rel in gen_hashes and text_sha256(text) != gen_hashes[rel]):
+            continue
+        if unavailable_paths and rel in gen_hashes:
+            def remove_unavailable_link(match):
+                path, label = match.groups()
+                if path.removesuffix(".md") in unavailable_paths:
+                    return label or path
+                return match[0]
+
+            parsed.body = re.sub(r"\[\[([^|\]\\]+)(?:\\?\|([^\]]*))?\]\]",
+                                 remove_unavailable_link, parsed.body)
 
         canonical_body = canonicalize_known_terms(parsed.body)
         if canonical_body != parsed.body:
             parsed = WikiPage(fm=parsed.fm, body=canonical_body)
 
-        rel = str(md_file.relative_to(pages_dir)).replace("\\", "/")
         result = inject_wikilinks(parsed, dict(targets), term_aliases,
                                   self_path=rel)
         escaped_body = escape_table_pipes(result.body)

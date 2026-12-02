@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from db_compile.calc_points import _min_points as _canonical_min_points
+from db_compile.lifecycle import Lifecycle
 from web_api.contract import EntityCard
 from web_api.entity_card import build_entity_card
 
@@ -103,6 +104,7 @@ def list_units(db_path, faction_id: str,
     conn = sqlite3.connect(str(db_path))
     try:
         current = _current_unit_ids(conn)
+        policy = Lifecycle(conn)
         rows = conn.execute(
             "SELECT id, name_en, name_zh, points_json FROM units "
             "WHERE faction_id = ? ORDER BY name_en",
@@ -114,11 +116,17 @@ def list_units(db_path, faction_id: str,
             if legacy and not include_legacy:
                 continue
             pmin = _min_points(pj)
-            out.append({
+            decision = policy.archived(faction_id, "unit", uid)
+            item = {
                 "id": uid, "nameEn": en, "nameZh": zh,
                 "pts": ("{} 分起".format(pmin) if pmin is not None else None),
                 "legacy": legacy,
-            })
+            }
+            if decision:
+                item["pts"] = None
+                item["lifecycle"] = asdict(decision)
+                item["historicalPoints"] = _canonical_min_points(pj, historical=True) if pj else None
+            out.append(item)
         return out
     finally:
         conn.close()
@@ -291,6 +299,7 @@ def _localize_composition(ds_dict: Dict[str, Any]) -> None:
 
 def unit_card(
     db_path, unit_id: str, lang: str = "zh", hot_weapon: Optional[str] = None,
+    *, include_legacy: bool = False,
 ) -> Optional[EntityCard]:
     """单位 id → 完整 EntityCard（属性/武器/能力/装备/受损档/关键词，复用 build_entity_card）。
 
@@ -300,11 +309,14 @@ def unit_card(
     from db_compile.blacklibrary import load_zh_detail
     from db_compile.datasheet import load_abilities, lookup_datasheet
 
-    ds = lookup_datasheet(db_path, unit_id)
-    if ds is None:
-        return None
     conn = sqlite3.connect(str(db_path))
     try:
+        decision = Lifecycle(conn).unit_decision(conn, unit_id)
+        if decision and not include_legacy:
+            return None
+        ds = lookup_datasheet(db_path, unit_id)
+        if ds is None:
+            return None
         zh = load_zh_detail(db_path, unit_id)
         ds_dict = asdict(ds)
         meta = _load_meta(conn, unit_id)
@@ -332,7 +344,10 @@ def unit_card(
         }
     finally:
         conn.close()
-    return build_entity_card(res, hot_weapon)
+    card = build_entity_card(res, hot_weapon)
+    if card is not None and decision:
+        card.lifecycle = asdict(decision)
+    return card
 
 
 def faction_exists(db_path, faction_id: str) -> bool:

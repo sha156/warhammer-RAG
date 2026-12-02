@@ -91,6 +91,17 @@ def test_direct_update_rejects_private_authority_inputs(inputs, tmp_path, flag):
     assert inventory(root) == before
 
 
+@pytest.mark.parametrize("flag", ["--candidate-mfm-json", "--candidate-blacklibrary-cache"])
+@pytest.mark.parametrize("mode", [[], ["--stage-only"]])
+def test_candidate_cache_flags_require_offline_stage(inputs, flag, mode):
+    root, cfg, *_ = inputs
+    before = inventory(root)
+    result = cli(root, [*mode, flag, str(cfg.mfm_json)])
+    assert result.returncode == 2
+    assert "Candidate caches require --stage-only --offline" in result.stderr
+    assert inventory(root) == before
+
+
 @pytest.mark.parametrize("mismatch", [False, True])
 def test_cli_retained_bundle_rebind_and_prior_guard(inputs, tmp_path, mismatch):
     import hashlib
@@ -410,3 +421,173 @@ main()
             for p in (stage / "baseline").rglob("*") if p.is_file()} == expected
     for row in inputs["files"]:
         assert (stage / "baseline" / row["path"]).read_bytes() == Path(row["source"]).read_bytes()
+
+
+@pytest.fixture
+def bound_cache_inputs(inputs):
+    import shutil
+
+    root, cfg, _, _ = inputs
+    candidate_mfm = cfg.mfm_json
+    candidate_list = cfg.blacklibrary_cache
+    for field, relative in (
+        ("db", "db/wh40k.sqlite"),
+        ("mfm_json", "db_sources/mfm/mfm_points.json"),
+        ("blacklibrary_cache", "db_sources/blacklibrary/units.json"),
+    ):
+        active = root / relative
+        active.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(getattr(cfg, field), active)
+        setattr(cfg, field, active)
+    shutil.copyfile(candidate_list.with_name("aliases_history.json"),
+                    cfg.blacklibrary_cache.with_name("aliases_history.json"))
+    active_units = json.loads(cfg.blacklibrary_cache.read_bytes())
+    active_units[0]["unitName"] = "原有镜像单位"
+    write(cfg.blacklibrary_cache, active_units)
+    cfg.mfm_json.write_bytes(cfg.mfm_json.read_bytes() + b"\n")
+    flags = ["--candidate-mfm-json", str(candidate_mfm),
+             "--candidate-blacklibrary-cache", str(candidate_list)]
+    return inputs, flags
+
+
+def verify_cli(root, stage):
+    digest = hashlib.sha256((stage / "output-manifest.json").read_bytes()).hexdigest()
+    env = dict(os.environ, PYTHONPATH=str(CODE), PYTHONDONTWRITEBYTECODE="1")
+    return subprocess.run(
+        [sys.executable, "-B", "-X", "utf8", "-m", "db_compile", "verify-staged-update",
+         "--project-root", str(root), "--stage-dir", str(stage),
+         "--approved-manifest-sha256", digest],
+        cwd=root, env=env, capture_output=True, text=True, encoding="utf-8", timeout=90)
+
+
+def test_bound_candidates_keep_live_baseline_and_pass_promotion(bound_cache_inputs):
+    stage_inputs, flags = bound_cache_inputs
+    root, cfg, *_ = stage_inputs
+    stage = root / "db_sources/staged-update-owned/bound"
+    before = inventory(root)
+    result = cli(root, ["--stage-only", *arguments(stage_inputs, stage), *flags])
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert_outside_stage_unchanged(root, stage, before)
+    manifest = json.loads((stage / "input-manifest.json").read_bytes())
+    rows = {row["path"]: row for row in manifest["files"]}
+    for active, candidate in ((cfg.mfm_json, Path(flags[1])),
+                              (cfg.blacklibrary_cache, Path(flags[3]))):
+        relative = active.relative_to(root).as_posix()
+        retained = f"authority-inputs/candidate-caches/{relative}"
+        assert rows[relative]["source"] == str(active)
+        assert rows[relative]["sha256"] == hashlib.sha256(active.read_bytes()).hexdigest()
+        assert rows[retained]["source"] == str(candidate)
+        assert rows[retained]["sha256"] == hashlib.sha256(candidate.read_bytes()).hexdigest()
+        assert (stage / "baseline" / relative).read_bytes() == active.read_bytes()
+        assert (stage / "baseline" / retained).read_bytes() == candidate.read_bytes()
+    assert (stage / "trial/db_sources/mfm/mfm_points.json").read_bytes() == Path(flags[1]).read_bytes()
+    trial_list = json.loads((stage / "trial/db_sources/blacklibrary/units.json").read_bytes())
+    assert trial_list[0]["unitName"] == "新镜像单位"
+    assert "userId" not in trial_list[0]
+    with closing(sqlite3.connect(stage / "trial/db/wh40k.sqlite")) as conn:
+        chinese_aliases = conn.execute("SELECT alias FROM aliases WHERE canonical_id='new'").fetchall()
+        assert ("新镜像单位",) in chinese_aliases and ("原有镜像单位",) not in chinese_aliases
+    before_verify = inventory(root)
+    result = verify_cli(root, stage)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert inventory(root) == before_verify
+    added = stage_inputs[2] / "added.html"
+    added.write_bytes(b"unexpected input after staging")
+    result = verify_cli(root, stage)
+    assert result.returncode == 1
+    assert "Input file inventory changed" in result.stderr
+
+
+def test_promotion_rejects_legacy_unbound_override(bound_cache_inputs):
+    from dataclasses import replace
+
+    stage_inputs, flags = bound_cache_inputs
+    root, cfg, raw, catalogue = stage_inputs
+    overridden = (root, replace(cfg, mfm_json=Path(flags[1]),
+                                blacklibrary_cache=Path(flags[3])), raw, catalogue)
+    stage = root / "db_sources/staged-update-owned/unbound"
+    result = cli(root, ["--stage-only", *arguments(overridden, stage)])
+    assert result.returncode == 0, result.stdout + result.stderr
+    result = verify_cli(root, stage)
+    assert result.returncode == 1
+    assert "Input manifest does not bind active destination: db_sources/mfm/mfm_points.json" in result.stderr
+
+
+def test_promotion_rejects_active_baseline_drift(bound_cache_inputs):
+    stage_inputs, flags = bound_cache_inputs
+    root, cfg, *_ = stage_inputs
+    stage = root / "db_sources/staged-update-owned/drift"
+    result = cli(root, ["--stage-only", *arguments(stage_inputs, stage), *flags])
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert verify_cli(root, stage).returncode == 0
+    cfg.blacklibrary_cache.write_bytes(cfg.blacklibrary_cache.read_bytes() + b" ")
+    result = verify_cli(root, stage)
+    assert result.returncode == 1
+    assert "Evidence or active asset changed:" in result.stderr
+    assert str(cfg.blacklibrary_cache) in result.stderr
+
+
+def test_pinning_rejects_candidate_edited_after_hash(bound_cache_inputs, monkeypatch):
+    import shutil
+
+    stage_inputs, flags = bound_cache_inputs
+    root, cfg, raw, catalogue = stage_inputs
+    stage = root / "db_sources/staged-update-owned/race"
+    candidate = Path(flags[1])
+    copyfile = shutil.copyfile
+
+    def concurrent_edit(source, destination):
+        if source == candidate and "baseline" in destination.parts:
+            candidate.write_bytes(candidate.read_bytes() + b" ")
+        return copyfile(source, destination)
+
+    monkeypatch.setattr(shutil, "copyfile", concurrent_edit)
+    with pytest.raises(ValueError, match="Input changed while copying"):
+        run_staged_update(cfg, project_root=root, stage_dir=stage, mfm_raw=raw,
+                          downloads_catalogue=catalogue, candidate_mfm_json=candidate)
+    status = json.loads((stage / "run-status.json").read_bytes())
+    assert status["status"] == "failed_incomplete" and not status["promotable"]
+    assert not (stage / "authority-worker.py").exists()
+
+
+def test_staging_rejects_candidate_changed_at_trial_handoff(bound_cache_inputs, monkeypatch):
+    stage_inputs, flags = bound_cache_inputs
+    root, cfg, raw, catalogue = stage_inputs
+    stage = root / "db_sources/staged-update-owned/handoff"
+    cached_copy = stage / "trial/authority-inputs/candidate-caches/db_sources/mfm/mfm_points.json"
+    replace = Path.replace
+
+    def edit_during_move(path, target):
+        if path == cached_copy:
+            path.write_bytes(path.read_bytes() + b" ")
+        return replace(path, target)
+
+    monkeypatch.setattr(Path, "replace", edit_during_move)
+    with pytest.raises(ValueError, match="Candidate cache changed before the trial"):
+        run_staged_update(cfg, project_root=root, stage_dir=stage, mfm_raw=raw,
+                          downloads_catalogue=catalogue, candidate_mfm_json=Path(flags[1]))
+    status = json.loads((stage / "run-status.json").read_bytes())
+    assert status["status"] == "failed_incomplete" and not status["promotable"]
+    assert not (stage / "authority-worker.py").exists()
+
+
+def test_preflight_checks_the_status_bytes_it_parses(bound_cache_inputs, monkeypatch):
+    from db_compile.staged_review import verify_staged_update
+
+    stage_inputs, flags = bound_cache_inputs
+    root, cfg, raw, catalogue = stage_inputs
+    stage = root / "db_sources/staged-update-owned/preflight-handoff"
+    run_staged_update(cfg, project_root=root, stage_dir=stage, mfm_raw=raw,
+                      downloads_catalogue=catalogue, candidate_mfm_json=Path(flags[1]))
+    digest = hashlib.sha256((stage / "output-manifest.json").read_bytes()).hexdigest()
+    status = stage / "run-status.json"
+    read_bytes = Path.read_bytes
+
+    def edit_status_before_parse(path):
+        if path == status:
+            path.write_bytes(read_bytes(path) + b" ")
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", edit_status_before_parse)
+    with pytest.raises(ValueError, match="Evidence or active asset changed"):
+        verify_staged_update(project_root=root, stage_dir=stage, approved_manifest_sha256=digest)

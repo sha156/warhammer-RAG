@@ -341,6 +341,10 @@ def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
     """生成全部 分队/战略/增强 页，返回对账报告。"""
     conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
+    from db_compile.lifecycle import Lifecycle
+    from wiki_engine.lifecycle import mark_page
+    policy = Lifecycle(conn)
+    reviewed = bool(policy.containers or policy.decisions)
     gen_hashes = load_gen_hashes(wiki_root)
     zh_names = load_payload_names()
     report: Dict[str, Any] = {
@@ -397,6 +401,11 @@ def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
                 key = ((row["faction"] or "").strip(), name)
                 c = containers.setdefault(key, {"faction": row["faction"], "enh": [], "strat": []})
                 c["strat"].append((row, _rel))
+        if reviewed:
+            for (fid, did), modes in policy.containers.items():
+                name = modes.get(policy.game_mode) or next(iter(modes.values()))
+                containers.setdefault((fid, name), {"faction": fid, "enh": [], "strat": []})
+                containers[(fid, name)]["id"] = did
         report["detachments"]["containers"] = len(containers)
 
         # 值是**列表**：同一阵营内同名容器可挂多条规则（混沌恶魔 Daemonic Incursion
@@ -411,6 +420,8 @@ def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
         for row, rel, _slug in plan_s:
             fzh = _faction_zh(row["faction"])
             page, warns = render_stratagem(row, fzh or "", zh_names, det_zh)
+            if reviewed:
+                mark_page(page, policy, faction=row["faction"])
             _write_entity(wiki_root, rel, page, by_identity.get((page.fm.type, page.fm.id), {}),
                           gen_hashes, report)
             _collect(report, "stratagems", row["id"], warns, page.fm.name_zh,
@@ -418,6 +429,10 @@ def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
         for row, rel, _slug in plan_e:
             fzh = _faction_zh(row["faction_id"])
             page, warns = render_enhancement(row, fzh or "", zh_names, det_zh)
+            if reviewed:
+                mark_page(page, policy, faction=row["faction_id"], parent_id=row["detachment_id"])
+                if page.fm.current_play is False:
+                    page.fm.detachment_id = row["detachment_id"]
             _write_entity(wiki_root, rel, page, by_identity.get((page.fm.type, page.fm.id), {}),
                           gen_hashes, report)
             _collect(report, "enhancements", row["id"], warns, page.fm.name_zh,
@@ -432,21 +447,33 @@ def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
                 report["detachments"]["no_rule"].append("{}（阵营 id 未知）".format(name))
                 continue
             rules = rule_by_container.get(key, [])
+            parent_id = info.get("id") or (_row_get(rules[0], "detachment_id") if rules else None)
+            det_id = str(rules[0]["id"]) if rules else parent_id or synthetic_detachment_id(name)
+            container_current = policy.current(fid, "detachment", parent_id, parent_name=name)
+            if reviewed and container_current:
+                rules = [r for r in rules if policy.current(
+                    fid, "detachment_rule", r["id"], parent_id=_row_get(r, "detachment_id"),
+                    parent_name=name)]
             if not rules:
                 report["detachments"]["no_rule"].append("{}/{}".format(fid or "通用", name))
             enh_links = sorted((rel, _title(_zh_name(r["name"],
                                                      _row_get(r, "name_zh") or None,
                                                      zh_names.get("enhancements", {})),
                                             r["name"]))
-                               for r, rel in info["enh"])
+                               for r, rel in info["enh"] if not container_current or policy.current(
+                                   fid, "enhancement", r["id"], parent_id=r["detachment_id"]))
             strat_links = sorted((rel, _title(_zh_name(r["name_en"], r["name_zh"],
                                                        zh_names.get("stratagems", {})),
                                               r["name_en"]))
-                                 for r, rel in info["strat"])
-            det_id = str(rules[0]["id"]) if rules else synthetic_detachment_id(name)
+                                 for r, rel in info["strat"] if not container_current or policy.current(
+                                     fid, "stratagem", r["id"], parent_name=name))
             page, warns = render_detachment(name, fzh or "", rules, enh_links,
                                             strat_links, zh_names, det_id,
                                             det_zh.get(name))
+            if reviewed and parent_id and ((fid, parent_id) in policy.containers
+                                           or policy.archived(fid, "detachment", parent_id)):
+                page.fm.detachment_id = parent_id
+                mark_page(page, policy, faction=fid, parent_id=parent_id)
             # slug 去重按阵营各算各的：同名容器分处两个阵营目录，不该互相加 -2 后缀
             slug = _alloc_slug(used_det, "{}/{}".format(fzh or "core", slugify(name)))
             slug = slug.split("/", 1)[1]

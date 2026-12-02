@@ -98,6 +98,7 @@ export interface DamagedProfile {
 
 /** E6 官方版式兵牌（Wahapedia datasheet 复刻） */
 export interface EntityCard {
+  lifecycle?: { status: "retired" | "superseded"; source: string; revision: string; reason: string };
   nameZh: string;
   nameEn: string;
   pts: string; // 如 "80 / 170 / 270"

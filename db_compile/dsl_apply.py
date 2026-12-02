@@ -47,7 +47,37 @@ def _fingerprint(text) -> str:
     return hashlib.sha256(_norm_text(text).encode("utf-8")).hexdigest()
 
 
-def _materialize_row(conn, entry, raw, payload: str, report, slim) -> None:
+def _reviewed_payload(raw, text):
+    """Select only a pinned official body; report drift against the active pin."""
+    revision = raw.get("reviewed_revision")
+    base = {key: value for key, value in raw.items() if key != "reviewed_revision"}
+    if revision is None:
+        pin = base.get("provenance", {}).get("text_sha256") if base.get("effects") else None
+        return base, pin
+
+    from db_compile.source_reconcile import _validate_source
+
+    if set(revision) != {"prior_text_sha256", "provenance", "payload"}:
+        raise ValueError(f"Invalid reviewed DSL revision for {raw['id']}")
+    prior = revision["prior_text_sha256"]
+    provenance = revision["provenance"]
+    changes = revision["payload"]
+    if (not isinstance(prior, str) or len(prior) != 64 or any(c not in "0123456789abcdef" for c in prior)
+            or (base.get("provenance") or {}).get("text_sha256", prior) != prior
+            or set(provenance) != {"current_text", "reviewed_source", "text_sha256"}
+            or provenance["text_sha256"] != _fingerprint(provenance["current_text"])
+            or provenance["text_sha256"] == prior
+            or not {"status", "effects", "not_modeled_notes_zh"} <= changes.keys()
+            or changes.keys() - {"status", "effects", "not_modeled_notes_zh", "side", "name_en",
+                                 "name_zh", "requires_toggles"}):
+        raise ValueError(f"Invalid reviewed DSL provenance or payload for {raw['id']}")
+    _validate_source(provenance["reviewed_source"])
+    if text == provenance["current_text"]:
+        return {**base, **changes, "provenance": provenance}, provenance["text_sha256"]
+    return base, prior
+
+
+def _materialize_row(conn, entry, raw, report, slim) -> None:
     """分队规则条目物化（PR3，spec D5）：读源表正文 → 指纹核 → INSERT OR REPLACE
     abilities 新行（owner_id=NULL）。指纹漂移时整行删除——物化行本身就是投影，
     留着旧正文+旧编码就是喂错数据（同 H2 降级语义，且比清列更彻底）。"""
@@ -67,15 +97,19 @@ def _materialize_row(conn, entry, raw, payload: str, report, slim) -> None:
         report["skipped"].append(
             {**slim, "reason": f"materialize 源行不存在：{mat['from_table']}:{mat['from_id']}"})
         return
+    from engines.simulator.dsl import parse_entry
+
     src_text = src[0]
-    want = entry.provenance.get("text_sha256") if entry.provenance else None
-    if entry.effects and want and _fingerprint(src_text) != want:
+    payload_raw, want = _reviewed_payload(raw, src_text)
+    entry = parse_entry(payload_raw)
+    if want and _fingerprint(src_text) != want:
         cleared = conn.execute(
             "DELETE FROM abilities WHERE id = ?", (entry.row_id,)).rowcount > 0
         report["fingerprint_mismatch"].append(
             {**slim, "expected": want[:12], "db_now": _fingerprint(src_text)[:12],
              "stale_projection_cleared": cleared})
         return
+    payload = json.dumps(payload_raw, ensure_ascii=False, sort_keys=True)
     cur = conn.execute(
         "SELECT text_zh, effect_dsl_json, dsl_status FROM abilities WHERE id = ?",
         (entry.row_id,)).fetchone()
@@ -122,9 +156,7 @@ def apply_dsl(db_path, payload_dir) -> Dict:
                 seen.add(key)
                 slim = {"table": entry.table, "id": entry.row_id, "name": entry.name_en}
                 if raw.get("materialize") is not None:
-                    # 分队规则物化路径（PR3）：payload 序列化与常规路径同款
-                    payload = json.dumps(raw, ensure_ascii=False, sort_keys=True)
-                    _materialize_row(conn, entry, raw, payload, report, slim)
+                    _materialize_row(conn, entry, raw, report, slim)
                     continue
                 if entry.table not in _PROJECTION_TABLES:
                     report["skipped"].append(
@@ -138,8 +170,9 @@ def apply_dsl(db_path, payload_dir) -> Dict:
                     report["skipped"].append({**slim, "reason": "行不存在"})
                     continue
                 cur_text, cur_json, cur_status = row
-                want = entry.provenance.get("text_sha256") if entry.provenance else None
-                if entry.effects and want and _fingerprint(cur_text) != want:
+                payload_raw, want = _reviewed_payload(raw, cur_text)
+                entry = parse_entry(payload_raw)
+                if want and _fingerprint(cur_text) != want:
                     # 原文变了而 DSL 没重核——让路告警，不投影过期编码；
                     # 审查 H2：若库里残留着旧投影，必须同步降级清空——否则模拟层
                     # 会继续把"已不再经文本核验"的旧编码当有效 DSL 消费
@@ -154,7 +187,7 @@ def apply_dsl(db_path, payload_dir) -> Dict:
                          "db_now": _fingerprint(cur_text)[:12],
                          "stale_projection_cleared": cleared})
                     continue
-                payload = json.dumps(raw, ensure_ascii=False, sort_keys=True)
+                payload = json.dumps(payload_raw, ensure_ascii=False, sort_keys=True)
                 if cur_json == payload and cur_status == entry.status:
                     report["already"] += 1
                     report["by_status"][entry.status] += 1
