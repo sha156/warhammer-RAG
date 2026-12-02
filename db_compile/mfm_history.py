@@ -115,10 +115,7 @@ def _prior_ledger(conn, binding):
         conn.row_factory = None
 
 
-def _prior_price(conn, binding):
-    payload = _identity(conn, binding)
-    if payload is None:
-        return "absent"
+def _validate_prior_price(conn, binding, payload):
     source = payload.get("mfm", {})
     if not isinstance(source, dict):
         raise ValueError("Historical MFM prior provenance is malformed")
@@ -165,6 +162,43 @@ def _prior_price(conn, binding):
     return "eligible"
 
 
+def apply_historical_prices(conn, snapshot_dir=None):
+    """Correct reviewed historical prices inside the caller's transaction."""
+    bindings = json.loads(BINDINGS.read_text(encoding="utf-8"))
+    report = {"status": "not_applicable", "applied": [], "already": [], "membership_blocked": []}
+    present = [binding for binding in bindings["records"] if conn.execute(
+        "SELECT 1 FROM units WHERE id=?", (binding["canonical"]["id"],),
+    ).fetchone()]
+    if not present:
+        return report
+    snapshot_dir = Path(snapshot_dir) if snapshot_dir is not None else DEFAULT_SNAPSHOT
+    if _verified_source(snapshot_dir, bindings) is None:
+        return dict(report, status="unavailable", snapshot=str(snapshot_dir))
+
+    for binding in present:
+        uid = binding["canonical"]["id"]
+        payload = _identity(conn, binding)
+        source = payload.get("mfm", {})
+        if not isinstance(source, dict):
+            raise ValueError("Historical MFM prior provenance is malformed: " + uid)
+        # Missing and implicit-current provenance must remain untouched. In
+        # particular adding a new MFM block can change legacy readers' scope.
+        if source.get("current") is not False:
+            report["membership_blocked"].append(uid)
+            continue
+        _validate_prior_price(conn, binding, payload)
+        target = _historical_payload(binding)
+        if "checked_at" in source:
+            target["mfm"]["checked_at"] = source["checked_at"]
+        if target == payload:
+            report["already"].append(uid)
+            continue
+        conn.execute("UPDATE units SET points_json=? WHERE id=?",
+                     (json.dumps(target, ensure_ascii=False), uid))
+        report["applied"].append(uid)
+    return dict(report, status="verified")
+
+
 def preserve_historical_prices(source_db_path, destination, snapshot_dir=None):
     """Validate the complete narrow batch before writing in the builder transaction.
 
@@ -195,8 +229,8 @@ def preserve_historical_prices(source_db_path, destination, snapshot_dir=None):
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as source:
             has_units = source.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='units'").fetchone()
             for binding in candidates:
-                status = _prior_price(source, binding) if has_units else "absent"
-                if status == "newer_current":
+                payload = _identity(source, binding) if has_units else None
+                if payload is not None and _validate_prior_price(source, binding, payload) == "newer_current":
                     report["newer_current"].append(binding["canonical"]["id"])
                 else:
                     eligible.append(binding)
