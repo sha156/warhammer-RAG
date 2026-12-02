@@ -716,9 +716,18 @@ def run_staged_update(
     process = None
     try:
         _write_json(stage / "run-status.json", status)
-        trial = stage / "trial"
-        for relative, candidate in candidate_paths.items():
-            (trial / candidate).replace(trial / relative)
+        if candidate_paths:
+            trial = stage / "trial"
+            manifest = json.loads((stage / "input-manifest.json").read_bytes())
+            pinned = {row["path"]: row for row in manifest["files"]}
+            for relative, candidate in candidate_paths.items():
+                source, target = trial / candidate, trial / relative
+                _reject_links(source)
+                _reject_links(target)
+                source.replace(target)
+                _reject_links(target)
+                if _fingerprint(target) != {key: pinned[candidate][key] for key in ("bytes", "sha256")}:
+                    raise ValueError(f"Candidate cache changed before the trial: {target}")
         # History's established fallback uses the source file's mtime. A copy
         # timestamp is not a newly captured historical/body source timestamp.
         details_stamp = _absolute(cfg.blacklibrary_details).stat()

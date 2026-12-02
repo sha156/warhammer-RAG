@@ -53,12 +53,20 @@ def verify_staged_update(*, project_root: Path, stage_dir: Path,
               if path != manifest_path}
     if len(output) != len(output_rows) or actual.keys() != output.keys():
         raise ValueError("Stage file inventory changed")
+    decision_files = ("run-status.json", "pipeline-result.json", "input-manifest.json")
+    decision_bytes = {}
     for name, path in actual.items():
-        if _fingerprint(path) != {key: output[name][key] for key in ("sha256", "bytes")}:
+        if name in decision_files:
+            data = path.read_bytes()
+            decision_bytes[name] = data
+            fingerprint = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+        else:
+            fingerprint = _fingerprint(path)
+        if fingerprint != {key: output[name][key] for key in ("sha256", "bytes")}:
             raise ValueError(f"Evidence or active asset changed: {path}")
 
-    status = json.loads(actual["run-status.json"].read_bytes())
-    result = json.loads(actual["pipeline-result.json"].read_bytes())
+    status = json.loads(decision_bytes["run-status.json"])
+    result = json.loads(decision_bytes["pipeline-result.json"])
     if (status.get("status") != "complete_pending_review"
             or any(status.get(key) is not True for key in (
                 "promotable", "original_inputs_preserved", "output_manifest_complete"))
@@ -67,7 +75,7 @@ def verify_staged_update(*, project_root: Path, stage_dir: Path,
             or result.get("publication") is not False):
         raise ValueError("Stage blocked")
 
-    input_rows = json.loads(actual["input-manifest.json"].read_bytes())["files"]
+    input_rows = json.loads(decision_bytes["input-manifest.json"])["files"]
     inputs = {row["path"]: row for row in input_rows}
     if len(inputs) != len(input_rows):
         raise ValueError("Duplicate input manifest destination")

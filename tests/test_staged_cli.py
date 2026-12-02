@@ -548,3 +548,46 @@ def test_pinning_rejects_candidate_edited_after_hash(bound_cache_inputs, monkeyp
     status = json.loads((stage / "run-status.json").read_bytes())
     assert status["status"] == "failed_incomplete" and not status["promotable"]
     assert not (stage / "authority-worker.py").exists()
+
+
+def test_staging_rejects_candidate_changed_at_trial_handoff(bound_cache_inputs, monkeypatch):
+    stage_inputs, flags = bound_cache_inputs
+    root, cfg, raw, catalogue = stage_inputs
+    stage = root / "db_sources/staged-update-owned/handoff"
+    cached_copy = stage / "trial/authority-inputs/candidate-caches/db_sources/mfm/mfm_points.json"
+    replace = Path.replace
+
+    def edit_during_move(path, target):
+        if path == cached_copy:
+            path.write_bytes(path.read_bytes() + b" ")
+        return replace(path, target)
+
+    monkeypatch.setattr(Path, "replace", edit_during_move)
+    with pytest.raises(ValueError, match="Candidate cache changed before the trial"):
+        run_staged_update(cfg, project_root=root, stage_dir=stage, mfm_raw=raw,
+                          downloads_catalogue=catalogue, candidate_mfm_json=Path(flags[1]))
+    status = json.loads((stage / "run-status.json").read_bytes())
+    assert status["status"] == "failed_incomplete" and not status["promotable"]
+    assert not (stage / "authority-worker.py").exists()
+
+
+def test_preflight_checks_the_status_bytes_it_parses(bound_cache_inputs, monkeypatch):
+    from db_compile.staged_review import verify_staged_update
+
+    stage_inputs, flags = bound_cache_inputs
+    root, cfg, raw, catalogue = stage_inputs
+    stage = root / "db_sources/staged-update-owned/preflight-handoff"
+    run_staged_update(cfg, project_root=root, stage_dir=stage, mfm_raw=raw,
+                      downloads_catalogue=catalogue, candidate_mfm_json=Path(flags[1]))
+    digest = hashlib.sha256((stage / "output-manifest.json").read_bytes()).hexdigest()
+    status = stage / "run-status.json"
+    read_bytes = Path.read_bytes
+
+    def edit_status_before_parse(path):
+        if path == status:
+            path.write_bytes(read_bytes(path) + b" ")
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", edit_status_before_parse)
+    with pytest.raises(ValueError, match="Evidence or active asset changed"):
+        verify_staged_update(project_root=root, stage_dir=stage, approved_manifest_sha256=digest)

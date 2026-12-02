@@ -41,22 +41,28 @@ Use a maintenance window for the approved stage. Promotion can involve the datab
 2. In the target checkout, set `$stage` to the absolute evidence path and `$approvedManifestHash` to the digest from step 1. Confirm the input manifest's `db/wh40k.sqlite` entry points to the target checkout's live database. Check that the selected source directories still have the recorded membership, including the CSVs, BSData catalogues and raw receipts.
 
    ```powershell
-   .\.venv\Scripts\python.exe -m db_compile verify-staged-update `
+   .\.venv\Scripts\python.exe -B -m db_compile verify-staged-update `
      --project-root "$((Get-Location).Path)" --stage-dir "$stage" `
      --approved-manifest-sha256 "$approvedManifestHash"
    if ($LASTEXITCODE -ne 0) { throw 'Staged update verification failed' }
    ```
 
-   For manual inspection, the manifest and file checks are also available in PowerShell. Check all three active destination bindings and the selected directory membership before using this inspection.
+   Load the two manifests from verified bytes and use these in-memory rows for every backup and swap below. Do not reload them after the first replacement. Keep the stage as well as the active checkout quiescent until promotion or rollback completes.
 
    ```powershell
-   if ((Get-FileHash -LiteralPath "$stage/output-manifest.json" -Algorithm SHA256 -ErrorAction Stop).Hash -ne
-       $approvedManifestHash) { throw 'Approved manifest changed' }
-   $status = Get-Content -Raw -Encoding UTF8 -LiteralPath "$stage/run-status.json" | ConvertFrom-Json
-   $result = Get-Content -Raw -Encoding UTF8 -LiteralPath "$stage/pipeline-result.json" | ConvertFrom-Json
-   if ($status.status -ne 'complete_pending_review' -or !$status.promotable -or
-       !$status.output_manifest_complete -or !$status.original_inputs_preserved -or
-       $status.publication -ne $false -or !$result.ok -or !$result.promotable) { throw 'Stage blocked' }
+   function Read-VerifiedJson($path, $expectedHash) {
+       $bytes = [System.IO.File]::ReadAllBytes($path)
+       $sha = [System.Security.Cryptography.SHA256]::Create()
+       try { $hash = [System.BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') }
+       finally { $sha.Dispose() }
+       if ($hash -ne $expectedHash) { throw "Manifest changed: $path" }
+       [System.Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json -ErrorAction Stop
+   }
+
+   $output = Read-VerifiedJson "$stage/output-manifest.json" $approvedManifestHash
+   $inputRow = @($output.files | Where-Object path -eq 'input-manifest.json')
+   if ($inputRow.Count -ne 1) { throw 'Expected one bound input manifest' }
+   $inputManifest = Read-VerifiedJson "$stage/input-manifest.json" $inputRow[0].sha256
 
    function Assert-StageHash($path, $row) {
        if ((Get-Item -LiteralPath $path -ErrorAction Stop).Length -ne $row.bytes -or
@@ -65,7 +71,6 @@ Use a maintenance window for the approved stage. Promotion can involve the datab
        }
    }
 
-   $output = Get-Content -Raw -Encoding UTF8 -LiteralPath "$stage/output-manifest.json" | ConvertFrom-Json
    $root = (Resolve-Path -LiteralPath $stage).Path.TrimEnd('\') + '\'
    $actual = @(Get-ChildItem -LiteralPath $stage -Recurse -Force -File | ForEach-Object {
        $_.FullName.Substring($root.Length).Replace('\','/')
@@ -74,7 +79,6 @@ Use a maintenance window for the approved stage. Promotion can involve the datab
        throw 'Stage file inventory changed'
    }
    foreach ($row in $output.files) { Assert-StageHash (Join-Path $stage $row.path) $row }
-   $inputManifest = Get-Content -Raw -Encoding UTF8 -LiteralPath "$stage/input-manifest.json" | ConvertFrom-Json
    foreach ($relative in 'db/wh40k.sqlite','db_sources/mfm/mfm_points.json','db_sources/blacklibrary/units.json') {
        $binding = @($inputManifest.files | Where-Object path -eq $relative)
        $active = (Resolve-Path -LiteralPath (Join-Path (Get-Location).Path $relative) -ErrorAction Stop).Path
@@ -85,6 +89,6 @@ Use a maintenance window for the approved stage. Promotion can involve the datab
    foreach ($row in $inputManifest.files) { Assert-StageHash $row.source $row }
    ```
 
-3. Create a new directory under `db/backups/` for the promotion. Copy each live file that will be replaced there, mirroring its relative path. Hash the backups and match them to `input-manifest.json`. The files eligible for replacement are `db/wh40k.sqlite`, `db_sources/mfm/mfm_points.json` and `db_sources/blacklibrary/units.json`, each from the same relative path under `trial/`. Include the two caches only when changed and approved. Use the matching raw snapshot already in `db_sources/mfm/snapshots/` or copy `trial/db_sources/mfm/raw/` into a new snapshot directory after verifying its receipts. The F1 default plan needs exactly one matching snapshot for the promoted cache. Keep the reviewed downloads manifest and PDFs in their existing workflow.
-4. For each approved replacement, copy the trial file to a fresh temporary file next to its active destination. Verify the temporary file against its `trial/` entry in the output manifest. Recheck the original destination against its input-manifest hash immediately before replacing it. Replace changed caches first and the database last using `[System.IO.File]::Replace($temporaryFile, $activeFile, $replaceBackup)` with absolute paths and a fresh `$replaceBackup` path on the same volume. Verify each installed hash against the trial hash. Run `PRAGMA integrity_check` on the installed SQLite database and require `ok`. If a verification or swap fails, keep services stopped and restore each replaced file from its verified backup using the same temporary-file and replace procedure. Move any newly installed raw snapshot back out of the active snapshot directory.
+3. Create a new directory under `db/backups/` for the promotion. Copy each live file that will be replaced there, mirroring its relative path. Hash the backups and match them to `input-manifest.json`. The files eligible for replacement are `db/wh40k.sqlite`, `db_sources/mfm/mfm_points.json` and `db_sources/blacklibrary/units.json`, each from the same relative path under `trial/`. Include the caches whenever their trial bytes differ, and obtain approval for those changes before proceeding. Use the matching raw snapshot already in `db_sources/mfm/snapshots/` or copy `trial/db_sources/mfm/raw/` to a temporary directory on the same volume, outside the active snapshots directory. Verify the copied file inventory and hashes against the approved `trial/db_sources/mfm/raw/` entries before moving the directory under a fresh snapshot name. Verify the active snapshot against those same entries before swapping any file. The F1 default plan needs exactly one matching snapshot for the promoted cache. Keep the reviewed downloads manifest and PDFs in their existing workflow.
+4. Copy each approved trial file to a fresh temporary file next to its active destination. Verify the temporary file against its approved `trial/` entry. Recheck the original destination against its input-manifest hash immediately before replacing it. Replace changed caches first and the database last using `[System.IO.File]::Replace($temporaryFile, $activeFile, $replaceBackup)` with absolute paths and a fresh `$replaceBackup` path on the same volume. Before the database swap, verify both active cache hashes against the trial, including any cache that required no replacement, and confirm that the active SQLite database still has no `-wal`, `-shm` or `-journal` sidecar. Verify all three installed hashes against the trial and require `PRAGMA integrity_check` to return `ok` on the installed database. If a verification or swap fails, keep services stopped. Record which files were replaced and restore them from verified backups, restoring caches before the database if both were replaced. Hash each restoration copy before its swap and each restored file afterward. Move any newly installed raw snapshot back out of the active snapshot directory. Confirm the restored asset hashes and database integrity before restarting services.
 5. Write `promotion-receipt.json` in the backup directory. Record the UTC time, operator, reviewed stage and its output-manifest hash, old and new hashes for every replaced file, backup paths, added snapshot and hashes, and SQLite integrity result. Keep the receipt and stage for rollback. Restart the API with `docker compose start api` and verify readiness before restoring normal operation.
