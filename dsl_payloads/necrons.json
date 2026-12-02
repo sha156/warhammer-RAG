@@ -407,7 +407,30 @@
    "not_modeled_notes_zh": [
     "疯狂之怒：移动——移动无载体"
    ],
-   "encoded_by": "manual-2026-07-19"
+   "encoded_by": "manual-2026-07-19",
+   "reviewed_revision": {
+    "prior_text_sha256": "bc225242ba50156bfc9dfb3b8ce6e2404b0dfdf346cae569d8a18d272491aa12",
+    "provenance": {
+     "current_text": "WHEN: Your opponent’s Shooting phase, when an enemy unit that targeted a friendly unengaged DESTROYER CULT/FLAYED ONES unit this phase has shot. TARGET: That DESTROYER CULT/FLAYED ONES unit. EFFECT: Your unit can make a surge move of up to D6\".",
+     "text_sha256": "b467d5824b3b60d84c60eb1a0841f6bdb00dead6bd8f1835527a275169fa5166",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_necrons-1urphgbmpy-wbhocjbaba.pdf",
+      "sha256": "fe9be8f7acdbbff581a099dd44dc8540dfee7a982573c6d0aa3d12d6467ea1ef",
+      "page": 29,
+      "version": "1.3",
+      "source_date": "2026-09-30",
+      "kind": "official-faction-pack",
+      "title": "Faction Pack: Necrons"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "符合条件的单位受射击后可作最多 D6 寸的涌动移动。移动未建模。"
+     ]
+    }
+   }
   },
   {
    "table": "stratagems",
@@ -574,7 +597,30 @@
    "not_modeled_notes_zh": [
     "永恒亡者协议：复活——复活无载体"
    ],
-   "encoded_by": "manual-2026-07-19"
+   "encoded_by": "manual-2026-07-19",
+   "reviewed_revision": {
+    "prior_text_sha256": "06656a6bc7f093ff20c7c4d38a978e1aa6b088d712fba328d8bbfc29ba6b2acf",
+    "provenance": {
+     "current_text": "<b>WHEN:</b> Any phase.<br><br><b>TARGET:</b> One Necrons Infantry Character model from your army that was just destroyed. You can use this Stratagem on that model even though it was just destroyed.<br><br><b>EFFECT:</b> At the end of the phase, set up the destroyed model on the battlefield, unengaged and as close as possible to where it was destroyed. That model is not part of an attached unit and its unit has a starting strength of 1. That model has half of its starting number of wounds remaining.<br><br><b>RESTRICTIONS:</b> Each model can only be targeted with this Stratagem once per battle.",
+     "text_sha256": "85711c952566a08c7c502d11f1c275c798e2b32d98b2e1f243f5a329b3b4a29d",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_necrons-1urphgbmpy-wbhocjbaba.pdf",
+      "sha256": "fe9be8f7acdbbff581a099dd44dc8540dfee7a982573c6d0aa3d12d6467ea1ef",
+      "page": 29,
+      "version": "1.3",
+      "source_date": "2026-09-30",
+      "kind": "official-faction-pack",
+      "title": "Faction Pack: Necrons"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "复活的角色独立成单位，初始规模为 1。复活与单位编成未建模。"
+     ]
+    }
+   }
   },
   {
    "table": "stratagems",
@@ -1895,7 +1941,30 @@
    "not_modeled_notes_zh": [
     "黑暗之幕：预备队——预备队无载体"
    ],
-   "encoded_by": "manual-2026-07-19"
+   "encoded_by": "manual-2026-07-19",
+   "reviewed_revision": {
+    "prior_text_sha256": "44e23da4669e2f8e637eddbdb6d57c9f3ceafb9877198538b6978438f20ec9cf",
+    "provenance": {
+     "current_text": "NECRONS model only. (Once per battle, per army) At the end of your opponent’s turn, if this unit is unengaged, you can use this ability. If you do: Place this unit in strategic reserves. This unit has Deep Strike until the start of your next Shooting phase. This unit must make an ingress move in your next Movement phase (including in your first turn).",
+     "text_sha256": "bab8429f5270ce68fbb7f5cb3f89f3bfff6476d92f55b7b95ee3472e6d0631a1",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_necrons-1urphgbmpy-wbhocjbaba.pdf",
+      "sha256": "fe9be8f7acdbbff581a099dd44dc8540dfee7a982573c6d0aa3d12d6467ea1ef",
+      "page": 29,
+      "version": "1.3",
+      "source_date": "2026-09-30",
+      "kind": "official-faction-pack",
+      "title": "Faction Pack: Necrons"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "撤入战略预备队，获得限时深袭，并在下一个移动阶段返场。部署未建模。"
+     ]
+    }
+   }
   },
   {
    "table": "enhancements",

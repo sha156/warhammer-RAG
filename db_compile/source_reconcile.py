@@ -11,7 +11,7 @@ import json
 import math
 import re
 import sqlite3
-from contextlib import closing
+from contextlib import closing, nullcontext
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -472,7 +472,22 @@ def _validate_empty_model_target(conn, key):
         raise ValueError(f"Missing or Ambiguous exact empty model target: {key}")
 
 
-def apply_patches(db_path, manifest=None, *, manifests=None):
+def superseding_cells(manifest):
+    """Index exact later cells that start at a previous writer's target value."""
+    cells = {}
+    for chain in _compile_rows(_ordered_manifests(manifest, None)):
+        key = dict(chain.key)
+        if chain.table not in {"abilities", "detachments", "stratagems", "weapons", "enhancements"}:
+            continue
+        final = chain.states[-1]
+        for transition in chain.transitions:
+            for field, prior in (transition["from"] or {}).items():
+                if final[field] != prior:
+                    cells.setdefault((chain.table, key["id"], field), {})[prior] = final[field]
+    return cells
+
+
+def apply_patches(db_path, manifest=None, *, manifests=None, connection=None):
     """Advance only an exact reviewed suffix; roll back every row on failure.
 
     Legacy callers pass one manifest. Ordered callers use ``manifests=[...]``
@@ -485,8 +500,10 @@ def apply_patches(db_path, manifest=None, *, manifests=None):
     chains = _compile_rows(declared)
     report = {"applied": 0, "already": 0, "inserted": 0,
               "total": sum(len(item["patches"]) for item in declared)}
-    with closing(sqlite3.connect(str(db_path))) as conn, conn:
-        conn.execute("BEGIN IMMEDIATE")
+    with (closing(sqlite3.connect(str(db_path))) if connection is None else nullcontext(connection)) as conn, (
+            conn if connection is None else nullcontext()):
+        if connection is None:
+            conn.execute("BEGIN IMMEDIATE")
         for chain in chains:
             table, key, fields = chain.table, dict(chain.key), chain.fields
             empty_model = table == "models" and key["name"] == ""

@@ -18,6 +18,7 @@ build 或关键官方规则恢复失败即中止（下游依赖已恢复的权�
 from __future__ import annotations
 
 import json
+import sqlite3
 import subprocess
 import time
 from dataclasses import dataclass, field, replace
@@ -235,6 +236,20 @@ def stage_mfm_apply(cfg: UpdateConfig) -> StageResult:
         detail=rep)
 
 
+def _source_manifest(cfg):
+    if cfg.source_reconcile_manifest is not None:
+        return json.loads(cfg.source_reconcile_manifest.read_text(encoding="utf-8"))
+    return None
+
+
+def _legacy_patch_options(cfg):
+    from db_compile.source_reconcile import superseding_cells
+
+    selected = _source_manifest(cfg)
+    return {"connection": getattr(cfg, "_official_connection", None),
+            "superseding": superseding_cells(selected) if selected is not None else {}}
+
+
 @_writes_db
 def stage_fp_errata(cfg: UpdateConfig) -> StageResult:
     """Faction Pack 兵牌级真漂移外科补丁（build 之后，否则被覆盖）。
@@ -246,7 +261,7 @@ def stage_fp_errata(cfg: UpdateConfig) -> StageResult:
         return StageResult("fp_errata", True, f"跳过（{cfg.fp_errata} 不存在）",
                            warning="fp_errata 补丁文件缺失，未补 11 版真漂移")
     from db_compile.fp_errata import apply_from_file
-    rep = apply_from_file(cfg.db, cfg.fp_errata)
+    rep = apply_from_file(cfg.db, cfg.fp_errata, **_legacy_patch_options(cfg))
     mismatches = len(rep["stat_mismatch"]) + len(rep["weapon_mismatch"])
     warn = None
     if mismatches:
@@ -272,7 +287,7 @@ def stage_fp_rules(cfg: UpdateConfig) -> StageResult:
         return StageResult("fp_rules", True, f"跳过（{cfg.fp_rules} 不存在）",
                            warning="fp_rules 补丁文件缺失，规则文本未 11 版化")
     from db_compile.fp_rules import apply_from_file
-    rep = apply_from_file(cfg.db, cfg.fp_rules)
+    rep = apply_from_file(cfg.db, cfg.fp_rules, **_legacy_patch_options(cfg))
     mismatches = (len(rep["text_mismatch"]) + len(rep["name_mismatch"])
                   + len(rep["deact_mismatch"]) + len(rep["ins_mismatch"]))
     warn = None
@@ -295,17 +310,16 @@ def stage_fp_rules(cfg: UpdateConfig) -> StageResult:
 def stage_source_reconcile(cfg: UpdateConfig) -> StageResult:
     """Restore reviewed official corrections before prices and DSL projections."""
     from db_compile.source_reconcile import apply_patches
+    connection = getattr(cfg, "_official_connection", None)
     if cfg.source_reconcile_bootstrap_manifest is not None:
         from db_compile.authority_rebuild import _manifests, _projection_patches
         manifests = _manifests(cfg)
         effective, projections = _projection_patches(manifests, cfg.dsl_payloads)
-        bootstrap = apply_patches(cfg.db, manifests[0])
-        rep = apply_patches(cfg.db, manifests=effective)
+        bootstrap = apply_patches(cfg.db, manifests[0], connection=connection)
+        rep = apply_patches(cfg.db, manifests=effective, connection=connection)
         rep = {**rep, "bootstrap": bootstrap, "derived_projections": sorted(projections)}
     else:
-        manifest = (json.loads(cfg.source_reconcile_manifest.read_text(encoding="utf-8"))
-                    if cfg.source_reconcile_manifest is not None else None)
-        rep = apply_patches(cfg.db, manifest)
+        rep = apply_patches(cfg.db, _source_manifest(cfg), connection=connection)
     return StageResult("source_reconcile", True,
                        f"Official corrections: {rep['applied']} updated, {rep['inserted']} inserted, {rep['already']} current",
                        detail=rep)
@@ -645,54 +659,70 @@ def restore_authority_layers(cfg: UpdateConfig) -> UpdateReport:
     强制离线：只用本地缓存，不联网。供 `db_compile build` CLI 在重建后自动补跑，
     杜绝「单独跑 build 静默把官方分回退成 Wahapedia 旧值并清空别名」这一脚枪。
 
-    Critical failures stop downstream stages. Earlier build/restoration stages
-    may already have committed: this is not a transaction across the pipeline.
+    The legacy Faction Pack stages and reviewed source reconciliation commit
+    together. Downstream projections run after that transaction finishes.
     """
-    cfg = replace(cfg, offline=True)
-    report = UpdateReport()
-    total = len(_RESTORE_STAGES)
     critical_stages = {fn for _, fn, critical in _PIPELINE if critical}
-    for idx, (title, fn) in enumerate(_RESTORE_STAGES, 1):
-        _banner(idx, total, title)
-        try:
-            res = fn(cfg)
-        except Exception as e:
-            res = StageResult(fn.__name__, False, f"未预期异常：{type(e).__name__}: {e}")
-        report.add(res)
-        mark = "✅" if res.ok else "❌"
-        print(f"    {mark} {res.summary}", flush=True)
-        if res.warning:
-            print(f"    ⚠️  {res.warning}", flush=True)
-        if fn in critical_stages and not res.ok:
-            report.aborted_at = res.name
-            print(f"\nCritical restoration stage [{res.name}] failed; downstream stages stopped.",
-                  flush=True)
-            break
+    stages = [(title, fn, fn in critical_stages) for title, fn in _RESTORE_STAGES]
+    report = _run_stages(replace(cfg, offline=True), stages, restoring=True)
     if report.ok:
         print("\n" + _L1_SYNC_HINT, flush=True)
     return report
 
 
+def _run_stages(cfg, stages, *, restoring=False):
+    report = UpdateReport()
+    connection = None
+    try:
+        for idx, (title, fn, critical) in enumerate(stages, 1):
+            _banner(idx, len(stages), title)
+            name = fn.__name__
+            finishes_official = name == "stage_source_reconcile"
+            savepoint = False
+            try:
+                if name == "stage_fp_errata" and cfg.db.is_file() and any(
+                        stage.__name__ == "stage_source_reconcile" for _, stage, _ in stages):
+                    connection = sqlite3.connect(cfg.db.resolve().as_uri() + "?mode=rw", uri=True)
+                    connection.execute("BEGIN IMMEDIATE")
+                    cfg._official_connection = connection
+                if connection is not None and not finishes_official:
+                    connection.execute("SAVEPOINT official_stage")
+                    savepoint = True
+                res = fn(cfg)
+                if finishes_official and connection is not None and res.ok:
+                    connection.commit()
+            except Exception as e:
+                res = StageResult(name, False, f"未预期异常：{type(e).__name__}: {e}")
+            if savepoint:
+                if not res.ok:
+                    connection.execute("ROLLBACK TO official_stage")
+                connection.execute("RELEASE official_stage")
+            if finishes_official and connection is not None:
+                connection.close()
+                connection = None
+                if hasattr(cfg, "_official_connection"):
+                    del cfg._official_connection
+            report.add(res)
+            mark = "✅" if res.ok else "❌"
+            print(f"    {mark} {res.summary}", flush=True)
+            if res.warning:
+                print(f"    ⚠️  {res.warning}", flush=True)
+            if critical and not res.ok:
+                report.aborted_at = res.name
+                message = (f"Critical restoration stage [{res.name}] failed; downstream stages stopped."
+                           if restoring else f"关键阶段 [{res.name}] 失败——中止（下游依赖重建后的库）")
+                print("\n" + message, flush=True)
+                break
+    finally:
+        if connection is not None:
+            connection.close()
+    return report
+
+
 def run_update(cfg: UpdateConfig) -> UpdateReport:
     """按序执行整条刷新管线，返回结构化报告。关键阶段失败即中止。"""
-    report = UpdateReport()
-    total = len(_PIPELINE)
     t0 = time.time()
-    for idx, (title, fn, critical) in enumerate(_PIPELINE, 1):
-        _banner(idx, total, title)
-        try:
-            res = fn(cfg)
-        except Exception as e:  # 阶段内未预期异常
-            res = StageResult(fn.__name__, False, f"未预期异常：{type(e).__name__}: {e}")
-        report.add(res)
-        mark = "✅" if res.ok else "❌"
-        print(f"    {mark} {res.summary}", flush=True)
-        if res.warning:
-            print(f"    ⚠️  {res.warning}", flush=True)
-        if critical and not res.ok:
-            report.aborted_at = res.name
-            print(f"\n关键阶段 [{res.name}] 失败——中止（下游依赖重建后的库）", flush=True)
-            break
+    report = _run_stages(replace(cfg), _PIPELINE)
     print(f"\n耗时 {time.time() - t0:.1f}s"
           + ("  管线全绿 ✅" if report.ok else "  有阶段未通过 ⚠️"), flush=True)
     if report.ok:
