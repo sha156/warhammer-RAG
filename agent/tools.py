@@ -243,12 +243,38 @@ def _source_price_result(name: str, db_path: Optional[Path],
     return result
 
 
+def _battle_sisters_ambiguity(name: str, db_path: Optional[Path]) -> Optional[Dict[str, Any]]:
+    """Disclose the reviewed Chinese homonym across two different English names."""
+    if name.strip() != "战斗修女小队" or db_path is None or not Path(db_path).exists():
+        return None
+
+    import sqlite3
+    from contextlib import closing
+
+    with closing(sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+        rows = conn.execute(
+            "SELECT id, name_en, faction_id FROM units "
+            "WHERE (id = '000000903' AND name_en = 'Battle Sisters Squad' AND faction_id = 'AS') "
+            "OR (id = '000003818' AND name_en = 'Sisters of Battle Squad' AND faction_id = 'AoI') "
+            "ORDER BY id").fetchall()
+    if len(rows) != 2:
+        return None
+    preview = [{"candidate": f"{en} ({faction})", "unit_id": cid, "faction": faction}
+               for cid, en, faction in rows]
+    return {"confidence": "ambiguous", "canonical_id": None, "name_en": None,
+            "candidates": [row["candidate"] for row in preview], "candidates_preview": preview,
+            "suggestions": [], "note": _RESOLVER_AMBIGUOUS_NOTE}
+
+
 def entity_resolver(name: str, resolver: Optional[EntityResolver] = None) -> Dict[str, Any]:
     """中文名/英文名/社区俗名 → canonical id（db_compile.entity_resolver）。
 
     解析不到时**必须**把「这条路径没命中」与「这个东西不存在」的界线说穿（见上方注释）。
     """
     r = resolver or _get_default_resolver()
+    homonym = _battle_sisters_ambiguity(name, getattr(r, "db_path", None))
+    if homonym:
+        return homonym
     result = r.resolve(name)
     archived = _archived_record(name, resolver=r)
     if archived:
@@ -406,6 +432,9 @@ def get_entity(
     wiki_root = wiki_root or WIKI_ROOT
     app_path = app_path or APP_PATH
     path = getattr(resolver, "db_path", None) if resolver is not None else DB_PATH
+    homonym = _battle_sisters_ambiguity(name_or_id, path)
+    if homonym:
+        return {"found": False, "page": None, "resolved_via": homonym, "note": homonym["note"]}
     price = _source_price_result(name_or_id, path, resolver)
     if price is not None:
         return price
@@ -677,6 +706,20 @@ def calc_points(
     unresolved: List[str] = []
     ambiguous_queries: List[str] = []
     for query, r in zip(unit_list, results):
+        homonym = _battle_sisters_ambiguity(str(query), db_path)
+        if homonym:
+            candidates = homonym["candidates_preview"]
+            values = _calc_points_impl(db_path, [candidate["unit_id"] for candidate in candidates])
+            units.append({
+                "unit_id": None, "name_en": None, "points": None,
+                "query": str(query), "ambiguous": True, "candidates": homonym["candidates"],
+                "same_name_other_factions": [
+                    {**candidate, "points": value.points, **_point_citation(value)}
+                    for candidate, value in zip(candidates, values)],
+                "note": _SAME_NAME_CROSS_FACTION_NOTE,
+            })
+            ambiguous_queries.append(str(query))
+            continue
         canonical_qualified = None
         if (isinstance(query, str) and query.strip().endswith((")", "）"))
                 and not query.strip().startswith(("@mfm:", "@literal:"))):
@@ -878,6 +921,9 @@ def get_datasheet(
         return {"found": False, "datasheet": None,
                 "note": "wh40k.sqlite 不存在，需先跑 db_compile build"}
 
+    homonym = _battle_sisters_ambiguity(name_or_id, db_path)
+    if homonym:
+        return {**homonym, "found": False, "datasheet": None, "reason": "ambiguous"}
     price = _source_price_result(name_or_id, db_path, resolver)
     if price is not None:
         return price
