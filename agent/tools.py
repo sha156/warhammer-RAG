@@ -57,14 +57,27 @@ def _import_app():
 # ── ①③⑪ 查询类：wiki_engine 只读封装 ──────────────────────────────
 
 def search_wiki(query: str, wiki_root: Optional[Path] = None) -> Dict[str, Any]:
-    """LLM Wiki Query：先查 index.md 定位，再全文检索（wiki_engine.operations.query_op）。"""
+    """Return a canonical entity page or search indexed wiki titles and summaries."""
     wiki_root = wiki_root or WIKI_ROOT
+    resolved = entity_resolver(query)
+    if resolved["confidence"] == "ambiguous":
+        return {"found": True, "page": None, "results": [],
+                "resolved_via": resolved, "note": resolved["note"]}
+
     index = load_index(wiki_root)
     if not index:
         return {"found": False, "page": None, "results": [],
                 "note": "wiki/index.md 不存在或为空"}
 
-    page = find_entity(query, index, wiki_root)
+    canonical_id = resolved["canonical_id"] if resolved["confidence"] == "exact" else None
+    page = find_entity(query, index, wiki_root, exact=bool(canonical_id))
+    if canonical_id and (page is None or page.fm.id != canonical_id):
+        canonical_page = find_entity_by_id(canonical_id, index, wiki_root)
+        if canonical_page is not None:
+            page = canonical_page
+        elif not (_is_legacy_entity_page(page, resolved["name_en"])
+                  and entity_resolver(resolved["name_en"])["confidence"] != "ambiguous"):
+            return {"found": False, "page": None, "results": [], "resolved_via": resolved}
     if page is not None:
         return {"found": True, "page": page, "results": []}
 
@@ -330,6 +343,11 @@ def _entity_page_result(page: WikiPage, resolved_via: Any,
     return out
 
 
+def _is_legacy_entity_page(page: Optional[WikiPage], name_en: Optional[str]) -> bool:
+    return bool(page and name_en and not str(page.fm.id).isdigit()
+                and (page.fm.name_en or "").casefold() == name_en.casefold())
+
+
 # Why (benchmark #41, Boyz): the generated page's 技能 section prefers the
 # Black Library community layer, and wiki_engine/from_db.render_unit only drops
 # that layer when it has FEWER entries than the official rows. It never checks
@@ -423,12 +441,7 @@ def get_entity(
     resolver: Optional[EntityResolver] = None,
     app_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """读实体页；先直接查 wiki，未命中则走「社区俗名 → 规则书译名」自动实体解析后重试。
-
-    wiki/index.md 目前只索引中文名（title_en 恒为 None，P1 既有限制，不在本迭代改动），
-    所以别名解析优先用 app.py 的 UNIT_ALIASES（俗名 → 规则书中文名）直接重试 wiki 查找；
-    entity_resolver 的 canonical_id/name_en 结果仍一并返回供上层引用/反问歧义候选。
-    """
+    """Read the wiki page for a name or ID, preserving canonical unit identity."""
     wiki_root = wiki_root or WIKI_ROOT
     app_path = app_path or APP_PATH
     path = getattr(resolver, "db_path", None) if resolver is not None else DB_PATH
@@ -445,9 +458,14 @@ def get_entity(
     resolver = resolver or _get_default_resolver()
     retired_alias = resolver.resolve_retired_alias(name_or_id)
     reviewed_ambiguity = retired_alias is not None and retired_alias.confidence == "ambiguous"
-    page = None if reviewed_ambiguity else find_entity(name_or_id, index, wiki_root, exact=True)
-    if page is not None:
-        return _entity_page_result(page, None, path)
+    resolved = entity_resolver(name_or_id, resolver=resolver)
+    confidence = resolved["confidence"]
+    canonical_id = resolved["canonical_id"] if confidence == "exact" else None
+    direct_page = None
+    if confidence != "ambiguous":
+        direct_page = find_entity(name_or_id, index, wiki_root, exact=True)
+        if direct_page is not None and (not canonical_id or direct_page.fm.id == canonical_id):
+            return _entity_page_result(direct_page, None, path)
 
     if name_or_id.strip().isdigit():
         page = find_entity_by_id(name_or_id.strip(), index, wiki_root)
@@ -456,27 +474,31 @@ def get_entity(
                 page, {"canonical_id": name_or_id.strip(), "confidence": "exact"}, path)
 
     alias_target = load_unit_aliases(app_path).get(name_or_id)
-    if alias_target and not reviewed_ambiguity:
-        page = find_entity(alias_target, index, wiki_root, exact=True)
-        if page is not None:
-            return _entity_page_result(page, {"alias_target": alias_target}, path)
+    alias_page = None
+    if alias_target and confidence != "ambiguous":
+        alias_page = find_entity(alias_target, index, wiki_root, exact=True)
+        if alias_page is not None and (not canonical_id or alias_page.fm.id == canonical_id):
+            return _entity_page_result(alias_page, {"alias_target": alias_target}, path)
 
-    resolved = entity_resolver(name_or_id, resolver=resolver)
-    if resolved["name_en"]:
+    if resolved["canonical_id"]:
         # Re-querying by English name discards the resolved faction and misses
         # translated index titles. Keep the identity all the way to the page.
         page = find_entity_by_id(str(resolved["canonical_id"]), index, wiki_root)
-        same_name = entity_resolver(resolved["name_en"], resolver=resolver)
-        if page is None and same_name["confidence"] != "ambiguous":
+        name_en = resolved["name_en"]
+        same_name = entity_resolver(name_en, resolver=resolver) if name_en else {}
+        if page is None and name_en and same_name["confidence"] != "ambiguous":
             # Older hand-authored pages use slug IDs. Keep their unique-name
             # lookup, but never replace a numeric canonical ID with another.
-            legacy = find_entity(resolved["name_en"], index, wiki_root, exact=True)
-            if (legacy is not None and not str(legacy.fm.id).isdigit()
-                    and (legacy.fm.name_en or "").casefold() == resolved["name_en"].casefold()):
+            if _is_legacy_entity_page(direct_page, name_en):
+                return _entity_page_result(direct_page, None, path)
+            if _is_legacy_entity_page(alias_page, name_en):
+                return _entity_page_result(alias_page, {"alias_target": alias_target}, path)
+            legacy = find_entity(name_en, index, wiki_root, exact=True)
+            if _is_legacy_entity_page(legacy, name_en):
                 page = legacy
         if page is not None:
             out = _entity_page_result(page, resolved, path)
-            if same_name["confidence"] == "ambiguous":
+            if same_name.get("confidence") == "ambiguous":
                 out["same_name_candidates"] = same_name["candidates"]
                 out["note"] = out.get("note", "") + (
                     "本页阵营：" + page.fm.faction + "。同名单位的阵营候选："
