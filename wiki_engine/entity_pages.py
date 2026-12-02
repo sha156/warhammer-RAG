@@ -376,6 +376,14 @@ def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
                        lambda r: r["faction_id"], lambda r: r["name"],
                        lambda r: (r["detachment_name"] or "").strip())
 
+        existing = _existing_entity_pages(wiki_root, gen_hashes)
+        by_identity = defaultdict(dict)
+        for rel, fm in existing.items():
+            if fm is not None:
+                by_identity[(fm.type, str(fm.id))][rel] = fm
+        plan_s = _keep_entity_paths(plan_s, existing, by_identity, "stratagem")
+        plan_e = _keep_entity_paths(plan_e, existing, by_identity, "enhancement")
+
         # ② 容器清单 = 增强容器 ∪ 战略容器 − 伪容器
         # 键 = (阵营 id, 容器名)。只按名字建键会把 Infestation Swarm 的
         # 基因窃取者教派版与泰伦虫族版并成一页（实测唯一一例跨阵营同名分队）。
@@ -406,13 +414,15 @@ def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
         for row, rel, _slug in plan_s:
             fzh = _faction_zh(row["faction"])
             page, warns = render_stratagem(row, fzh or "", zh_names, det_zh)
-            _write(wiki_root, rel, page, gen_hashes, report)
+            _write_entity(wiki_root, rel, page, by_identity.get((page.fm.type, page.fm.id), {}),
+                          gen_hashes, report)
             _collect(report, "stratagems", row["id"], warns, page.fm.name_zh,
                      page.fm.aliases)
         for row, rel, _slug in plan_e:
             fzh = _faction_zh(row["faction_id"])
             page, warns = render_enhancement(row, fzh or "", zh_names, det_zh)
-            _write(wiki_root, rel, page, gen_hashes, report)
+            _write_entity(wiki_root, rel, page, by_identity.get((page.fm.type, page.fm.id), {}),
+                          gen_hashes, report)
             _collect(report, "enhancements", row["id"], warns, page.fm.name_zh,
                      page.fm.aliases)
 
@@ -515,8 +525,62 @@ def _strat_discriminator(row) -> str:
     return re.split(r"\s*[–—-]\s*", raw)[0].strip() if raw else ""
 
 
+def _existing_entity_pages(wiki_root, gen_hashes):
+    pages = {}
+    for rel in sorted(gen_hashes):
+        if Path(rel).parent.name not in {"stratagems", "enhancements"}:
+            continue
+        target = wiki_root / rel
+        if not target.is_file():
+            continue
+        try:
+            page = WikiPage.from_markdown(target.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            page = None
+        pages[rel] = page.fm if page else None
+    return pages
+
+
+def _keep_entity_paths(plan, existing, by_identity, entity_type):
+    reserved = {rel for _, rel, _ in plan}
+    used = set()
+    output = []
+    for row, proposed, slug in plan:
+        owned = by_identity.get((entity_type, str(row["id"])), {})
+        parent = Path(proposed).parent
+        rel = proposed
+        if proposed not in owned:
+            rel = next((old for old in owned if Path(old).parent == parent
+                        and old not in reserved and old not in used), proposed)
+        if rel in used or (rel in existing and rel not in owned):
+            index = 2
+            while True:
+                rel = (parent / f"{slug}-{index}.md").as_posix()
+                if rel not in reserved and rel not in used and rel not in existing:
+                    break
+                index += 1
+        used.add(rel)
+        output.append((row, rel, Path(rel).stem))
+    return output
+
+
+def _write_entity(wiki_root, rel, page, prior, gen_hashes, report):
+    for fm in prior.values():
+        for name in [fm.name_en, *fm.aliases]:
+            if name and name not in (page.fm.name_en, page.fm.name_zh) and name not in page.fm.aliases:
+                page.fm.aliases.append(name)
+    if not _write(wiki_root, rel, page, gen_hashes, report):
+        return
+    for old in sorted(prior.keys() - {rel}):
+        # Keep incoming links to historical slugs. Link stubs have no entity ID
+        # and are excluded from indexes, but their links still undergo lint.
+        stub = WikiPage(WikiPageFrontmatter(id="", type="redirect"),
+                        f"已移至 [[{rel}|{page.fm.name_en}]]。\n")
+        _write(wiki_root, old, stub, gen_hashes, report)
+
+
 def _write(wiki_root: Path, rel: str, page: WikiPage,
-           gen_hashes: Dict[str, str], report: Dict[str, Any]) -> None:
+           gen_hashes: Dict[str, str], report: Dict[str, Any]) -> bool:
     """写页，带人工编辑保护（内容 ≠ 上次生成登记值 ⇒ 跳过并计入 conflicts）。"""
     target = wiki_root / rel
     text = page.to_markdown()
@@ -526,11 +590,13 @@ def _write(wiki_root: Path, rel: str, page: WikiPage,
             try:
                 if text_sha256(target.read_text(encoding="utf-8")) != registered:
                     report["conflicts"].append(rel)
-                    return
+                    return False
             except (OSError, UnicodeDecodeError):
-                pass
+                report["conflicts"].append(rel)
+                return False
     atomic_write_text(target, text)
     gen_hashes[rel] = text_sha256(text)
+    return True
 
 
 def _collect(report, bucket, rid, warns, name_zh, aliases=()) -> None:

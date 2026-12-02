@@ -31,6 +31,8 @@ FIELDS = {
 }
 IDENTITY = {table: {"id"} for table in FIELDS}
 IDENTITY["models"] = {"unit_id", "name"}
+WEAPON_PAIR_FIELDS = ("unit_id", "name_en", "range", "a", "bs_ws", "s", "ap", "d", "keywords_json")
+PROFILE_SECTIONS = frozenset({"stats", "weapons"})
 METADATA_DDL = {
     "official_rule_revisions": "CREATE TABLE IF NOT EXISTS official_rule_revisions "
         "(unit_id TEXT PRIMARY KEY, source_date TEXT NOT NULL)",
@@ -114,7 +116,13 @@ def _validate_metadata(manifest):
         raise ValueError("Unique canonical translation-invalidation IDs are required")
     if not isinstance(sources, dict) or any(not isinstance(uid, str) or not uid.strip() for uid in sources):
         raise ValueError("Official unit_sources requires canonical IDs and source lists")
-    if ids or sources or "source_date" in manifest:
+    profiles = manifest.get("invalidate_profile_translation_for", {})
+    if (not isinstance(profiles, dict) or not set(profiles) <= PROFILE_SECTIONS
+            or any(not isinstance(values, list)
+                   or any(not isinstance(uid, str) or not uid.strip() for uid in values)
+                   or len(set(values)) != len(values) for values in profiles.values())):
+        raise ValueError("Unique canonical profile-invalidation IDs are required by section")
+    if ids or sources or profiles or "source_date" in manifest:
         _iso_date(manifest.get("source_date"))
     for value in sources.values():
         _validate_sources(value)
@@ -429,13 +437,20 @@ def _restore_sources(conn, uid, incoming):
 def _restore_metadata(conn, manifests):
     for ddl in METADATA_DDL.values():
         conn.execute(ddl)
-    revisions, sources = {}, {}
+    revisions, sources, profiles = {}, {}, {}
     for item in manifests:
         for uid in item.get("invalidate_translation_for", []):
             revisions[uid] = item["source_date"]
         for uid, value in item.get("unit_sources", {}).items():
             sources.setdefault(uid, []).append((item["source_date"], value))
-    for uid in dict.fromkeys([*revisions, *sources]):
+        for section, ids in item.get("invalidate_profile_translation_for", {}).items():
+            for uid in ids:
+                profiles.setdefault(uid, {})[section] = item["source_date"]
+    if profiles:
+        conn.execute("CREATE TABLE IF NOT EXISTS official_profile_revisions "
+                     "(unit_id TEXT NOT NULL, section TEXT NOT NULL, source_date TEXT NOT NULL, "
+                     "PRIMARY KEY(unit_id,section))")
+    for uid in dict.fromkeys([*revisions, *sources, *profiles]):
         targets = conn.execute("SELECT id FROM units WHERE id=?", (uid,)).fetchall()
         if len(targets) != 1:
             raise ValueError(f"{'Missing' if not targets else 'Ambiguous'} official metadata target: {uid}")
@@ -451,6 +466,39 @@ def _restore_metadata(conn, manifests):
                 conn.execute("UPDATE official_rule_revisions SET source_date=? WHERE unit_id=?", (day, uid))
         if uid in sources:
             _restore_sources(conn, uid, sources[uid])
+        for section, day in profiles.get(uid, {}).items():
+            conn.execute("INSERT INTO official_profile_revisions VALUES (?,?,?) "
+                         "ON CONFLICT(unit_id,section) DO UPDATE SET source_date=excluded.source_date "
+                         "WHERE excluded.source_date > official_profile_revisions.source_date",
+                         (uid, section, day))
+
+
+def _weapon_reference_columns(conn, chains):
+    if not any(chain.table == "weapons" and chain.states[0] is not None for chain in chains):
+        return ()
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(weapons)")}
+    return WEAPON_PAIR_FIELDS if set(WEAPON_PAIR_FIELDS) <= columns else ()
+
+
+def _record_weapon_reference(conn, chain, row_id, prior_row, final_row):
+    """Remember the pre-overlay input to name matching, independently of name_zh."""
+    conn.execute("CREATE TABLE IF NOT EXISTS official_weapon_pairing_references "
+                 "(weapon_id TEXT PRIMARY KEY, prior_json TEXT NOT NULL, current_json TEXT NOT NULL)")
+    existing = conn.execute("SELECT prior_json,current_json FROM official_weapon_pairing_references "
+                            "WHERE weapon_id=?", (row_id,)).fetchone()
+    if existing:
+        if tuple(json.loads(existing[1])) not in (prior_row, final_row):
+            return  # A separate writer broke the reference; the projector falls back.
+        prior = existing[0]
+    else:
+        original = chain.states[0]
+        prior = json.dumps([original.get(field, value)
+                            for field, value in zip(WEAPON_PAIR_FIELDS, prior_row)])
+    current = json.dumps(final_row)
+    conn.execute("INSERT INTO official_weapon_pairing_references VALUES (?,?,?) "
+                 "ON CONFLICT(weapon_id) DO UPDATE SET prior_json=excluded.prior_json, "
+                 "current_json=excluded.current_json WHERE prior_json <> excluded.prior_json "
+                 "OR current_json <> excluded.current_json", (row_id, prior, current))
 
 
 def _validate_empty_model_target(conn, key):
@@ -487,6 +535,7 @@ def apply_patches(db_path, manifest=None, *, manifests=None):
               "total": sum(len(item["patches"]) for item in declared)}
     with closing(sqlite3.connect(str(db_path))) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
+        weapon_fields = _weapon_reference_columns(conn, chains)
         for chain in chains:
             table, key, fields = chain.table, dict(chain.key), chain.fields
             empty_model = table == "models" and key["name"] == ""
@@ -503,6 +552,13 @@ def apply_patches(db_path, manifest=None, *, manifests=None):
                     raise ValueError(f"Missing official patch target: {table}/{key}")
                 raise ValueError(f"Official patch prior-value mismatch: {table}/{key}")
             position = _select_position(conn, chain, declared, matches)
+            pair_changed = (table == "weapons" and weapon_fields and chain.states[0] is not None
+                            and any(chain.states[0].get(field) != chain.states[-1].get(field)
+                                    for field in weapon_fields))
+            if pair_changed:
+                weapon_sql = f"SELECT {','.join(weapon_fields)} FROM weapons WHERE id=?"
+                row_id = key["id"]
+                prior_weapon = conn.execute(weapon_sql, (row_id,)).fetchone()
             report["already"] += position
             for index in range(position, len(chain.transitions)):
                 if chain.states[index] is None:
@@ -513,6 +569,9 @@ def apply_patches(db_path, manifest=None, *, manifests=None):
                     values = chain.transitions[index]["to"]
                     conn.execute(f"UPDATE {table} SET {','.join(f'{field}=?' for field in values)} WHERE {where}", tuple(values.values()) + tuple(key.values()))
                     report["applied"] += 1
+            if pair_changed:
+                final_weapon = conn.execute(weapon_sql, (row_id,)).fetchone()
+                _record_weapon_reference(conn, chain, row_id, prior_weapon, final_weapon)
         _restore_metadata(conn, declared)
     return report
 
@@ -522,6 +581,18 @@ def requires_current_english(conn, unit_id):
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='official_rule_revisions'").fetchone():
         return False
     return conn.execute("SELECT 1 FROM official_rule_revisions WHERE unit_id=?", (unit_id,)).fetchone() is not None
+
+
+def profile_translation_revisions(conn, unit_id=None):
+    """Read which raw community profile sections a reviewed revision supersedes."""
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='official_profile_revisions'").fetchone():
+        return {}
+    query = "SELECT unit_id,section FROM official_profile_revisions"
+    rows = conn.execute(query) if unit_id is None else conn.execute(query + " WHERE unit_id=?", (unit_id,))
+    result = {}
+    for uid, section in rows:
+        result.setdefault(uid, set()).add(section)
+    return result
 
 
 def unit_sources(conn, unit_id):
@@ -534,13 +605,29 @@ def unit_sources(conn, unit_id):
 def stale_translation_ids(db_path, documents):
     """Identify obsolete Chinese chunks without touching official PDF chunks."""
     with closing(sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True)) as conn:
-        if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='official_rule_revisions'").fetchone():
+        profiles = profile_translation_revisions(conn)
+        rule_ids = set()
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE name='official_rule_revisions'").fetchone():
+            rule_ids = {uid for (uid,) in conn.execute("SELECT unit_id FROM official_rule_revisions")}
+        if not (rule_ids or profiles):
             return []
-        names = {row[0] for row in conn.execute(
-            "SELECT z.name_zh FROM unit_zh_detail z JOIN official_rule_revisions r "
-            "ON r.unit_id=z.canonical_id")}
-    return [key for key, doc in documents.items()
-            if doc.metadata.get("source") == "blacklibrary" and doc.metadata.get("unit") in names]
+        # Historical chunks may lack a canonical ID. A name only identifies
+        # possible stale units, so remove a legacy chunk if any candidate is stale.
+        by_name = {}
+        for uid, name in conn.execute("SELECT canonical_id,name_zh FROM unit_zh_detail"):
+            if uid in rule_ids or uid in profiles:
+                by_name.setdefault(name, set()).add(uid)
+    stale = []
+    for key, doc in documents.items():
+        meta = doc.metadata
+        if meta.get("source") != "blacklibrary":
+            continue
+        uid = meta.get("canonical_id")
+        candidates = {uid} if uid else by_name.get(meta.get("unit"), set())
+        omitted = set(meta.get("omitted_profile_sections") or ())
+        if candidates & rule_ids or any(profiles.get(unit, set()) - omitted for unit in candidates):
+            stale.append(key)
+    return stale
 
 
 def prune_index(db_path, index_path):

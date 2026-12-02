@@ -153,6 +153,8 @@ class WikiPageFrontmatter:
     def from_dict(cls, d: Dict[str, Any]) -> "WikiPageFrontmatter":
         """从 dict 反序列化（用于解析已有 .md 文件）。"""
         known = {k: v for k, v in d.items() if k in cls.__dataclass_fields__}
+        if known.get("type") == "redirect":
+            known.setdefault("id", "")
         # 旧格式文件的裸日期会被 YAML 解析成 date 对象 → 统一回 ISO 字符串
         if isinstance(known.get("updated"), (date, datetime)):
             known["updated"] = known["updated"].isoformat()

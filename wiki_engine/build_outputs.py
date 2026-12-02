@@ -34,7 +34,7 @@ def scan_wiki_pages(wiki_root: Path) -> List[WikiPage]:
         except (OSError, UnicodeDecodeError):
             continue
         parsed = WikiPage.from_markdown(text)
-        if parsed is None:
+        if parsed is None or parsed.fm.type == "redirect":
             continue
         # 填充路径信息：记真实相对路径（含 slug 去重 -N 后缀），供链接目标使用
         rel = str(md_file.relative_to(wiki_root)).replace("\\", "/")

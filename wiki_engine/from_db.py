@@ -44,61 +44,29 @@ _EMPTY_INVULN = {None, "", "-", "—", "N/A", "n/a"}
 
 # ── unit_zh_detail 解析（中文翻译层）────────────────────────────────────
 
+
 def _wkey(a, s, ap, d) -> Tuple[str, str, str, str]:
     return (str(a), str(s), str(ap), str(d))
 
 
-def _zh_weapons_indices(zh_weapons: Optional[dict]
-                        ) -> Tuple[Dict, Dict, List[Dict]]:
-    """zh weapons_json → (射击 idx, 近战 idx, 碰撞清单)，各 idx {(a,s,ap,d):(name,[skills])}。
-
-    分组避免同侧写跨类碰撞（双联手铳 vs 咬人跳跳 同 2/4/0/1）。但同侧两把不同武器侧写
-    完全相同时（如通刻警卫矛/堡主战斧的枪管侧写都 2/4/-1/2），(a,s,ap,d) 键碰撞、
-    last-write-wins 会让官方两行套同一个中文名（张冠李戴，全库 89 单位）。此处检测同键
-    异名，把歧义键**删除**——武器行回退官方英文名（不猜中文），碰撞记入返回清单供披露。
-    """
-    ranged: Dict = {}
-    melee: Dict = {}
-    ambiguous_r: set = set()
-    ambiguous_m: set = set()
-    for gname, group in (zh_weapons or {}).items():
-        is_melee = "近战" in gname
-        tgt = melee if is_melee else ranged
-        amb = ambiguous_m if is_melee else ambiguous_r
-        for w in group or []:
+def _zh_weapons_indices(raw):
+    """Legacy unit-page names for profiles unaffected by reviewed amendments."""
+    ranged, melee, collisions = {}, {}, []
+    for group, rows in raw.items():
+        is_melee = "近战" in group
+        target = melee if is_melee else ranged
+        ambiguous = set()
+        for w in rows or []:
             key = _wkey(w.get("攻击次数"), w.get("造伤"), w.get("破甲"), w.get("伤害"))
             name = w.get("name")
-            if key in tgt and tgt[key][0] != name:
-                amb.add(key)  # 同侧写不同名 → 歧义
-            tgt[key] = (name, w.get("skill") or [])
-    collisions: List[Dict] = []
-    for side, tgt, amb in (("射击", ranged, ambiguous_r), ("近战", melee, ambiguous_m)):
-        for key in amb:
-            collisions.append({"kind": "weapon_name_collision", "side": side,
+            if key in target and target[key] != name:
+                ambiguous.add(key)
+            target[key] = name
+        for key in sorted(ambiguous):
+            collisions.append({"kind": "weapon_name_collision", "side": "近战" if is_melee else "射击",
                                "statline": "/".join(key)})
-            del tgt[key]  # 歧义键回退英文名，绝不张冠李戴
+            del target[key]
     return ranged, melee, collisions
-
-
-def _zh_keywords(intro: Optional[list]) -> Tuple[List[str], List[str]]:
-    """intro_json → (阵营关键词, 普通关键词)。标签项后一项的文本即对应关键词组。"""
-    def texts(item):
-        if not isinstance(item, dict):
-            return []
-        return [c.get("text", "").strip()
-                for c in (item.get("content") or [])
-                if isinstance(c, dict) and c.get("text", "").strip()]
-    fac: List[str] = []
-    kws: List[str] = []
-    intro = intro or []
-    for i, item in enumerate(intro):
-        joined = "".join(texts(item))
-        if joined == "阵营关键词" and i + 1 < len(intro):
-            fac = texts(intro[i + 1])
-        elif joined == "关键词" and i + 1 < len(intro):
-            kws = texts(intro[i + 1])
-    return fac, kws
-
 
 def _flatten_zh_ability(ab: dict) -> Tuple[str, str]:
     """zh abilities_json 单条 → (显示名, 正文)。"""
@@ -205,7 +173,7 @@ def _fetch_unit(conn, uid):
         "SELECT scope,name_zh,name_en,text_zh FROM abilities WHERE owner_id=? ORDER BY rowid",
         (uid,)).fetchall()
     zd = conn.execute(
-        "SELECT stats_json,abilities_json,weapons_json,intro_json "
+        "SELECT stats_json,abilities_json,weapons_json "
         "FROM unit_zh_detail WHERE canonical_id=?", (uid,)).fetchone()
     return u, models, weapons, abils, zd
 
@@ -229,13 +197,15 @@ def render_unit(conn, uid: str, faction_zh: str,
     u, models, weapons, abils, zd = _fetch_unit(conn, uid)
     zstats = json.loads(zd["stats_json"]) if zd and zd["stats_json"] else []
     zabils = json.loads(zd["abilities_json"]) if zd and zd["abilities_json"] else []
-    zw_ranged, zw_melee, zw_collisions = _zh_weapons_indices(
-        json.loads(zd["weapons_json"]) if zd and zd["weapons_json"] else {})
-    zintro = json.loads(zd["intro_json"]) if zd and zd["intro_json"] else []
-    from db_compile.source_reconcile import requires_current_english
+    from db_compile.source_reconcile import profile_translation_revisions, requires_current_english
+    from db_compile.zh_weapons import has_reviewed_weapon_profiles
+    stale = profile_translation_revisions(conn, uid).get(uid, ())
+    raw_weapons = {}
+    if zd and zd["weapons_json"] and "weapons" not in stale and not has_reviewed_weapon_profiles(conn, uid):
+        raw_weapons = json.loads(zd["weapons_json"])
+    zw_ranged, zw_melee, zw_collisions = _zh_weapons_indices(raw_weapons or {})
     if requires_current_english(conn, uid):
         zabils = []
-        zintro = []
     else:
         from db_compile.blacklibrary import reviewed_abilities
         projected = reviewed_abilities(conn, uid, zabils)
@@ -245,7 +215,6 @@ def render_unit(conn, uid: str, faction_zh: str,
     # must not remove an official ability (e.g. Stonesinger's Support).
     if len(zabils or []) < len(abils):
         zabils = []
-    zfac_kw, zkw = _zh_keywords(zintro)
 
     pj = json.loads(u["points_json"] or "{}")
     kw = json.loads(u["keywords_json"] or "{}")
@@ -265,7 +234,8 @@ def render_unit(conn, uid: str, faction_zh: str,
 
         def cell(off_val, z_key, unit=""):
             # 官方值优先；官方缺失（-/空，多为 Wahapedia 抽取遗漏）时退回中文层
-            if str(off_val).strip() in _EMPTY_INVULN and isinstance(z, dict) and z.get(z_key):
+            if ("stats" not in stale and str(off_val).strip() in _EMPTY_INVULN
+                    and isinstance(z, dict) and z.get(z_key)):
                 zv = str(z[z_key])
                 return zv + unit if unit and not zv.endswith(unit) else zv
             return off_val
@@ -288,13 +258,12 @@ def render_unit(conn, uid: str, faction_zh: str,
     # 武器（官方侧写 + 中文名/技能兜底，USR 裸链）
     def wrows(rows, melee):
         hdr = "WS" if melee else "BS"
-        zidx = zw_melee if melee else zw_ranged
         out = ["| 武器 | 射程 | A | {} | S | AP | D | 技能 |".format(hdr),
                "|---|---|---|---|---|---|---|---|"]
+        names = zw_melee if melee else zw_ranged
         for w in rows:
-            zname, zskill = zidx.get(_wkey(w["a"], w["s"], w["ap"], w["d"]),
-                                    (None, None))
-            name = zname or w["name_zh"] or w["name_en"]
+            legacy_name = names.get(_wkey(w["a"], w["s"], w["ap"], w["d"]))
+            name = legacy_name or w["name_zh"] or w["name_en"]
             rng = "近战" if melee else "{}\"".format(w["range"])
             bs = "{}+".format(w["bs_ws"]) if str(w["bs_ws"]).isdigit() else w["bs_ws"]
             # 技能列一律走**官方关键词 + 官方中文词表**，不再用黑图的技能串。

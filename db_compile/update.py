@@ -506,16 +506,19 @@ def stage_zh_weapons(cfg: UpdateConfig) -> StageResult:
     kw = build_keyword_glossary(cfg.db)
     cov = coverage_report(cfg.db)
     left = leftover_radicals(cfg.db)
-    warn = None
+    warnings = []
     if left:
-        warn = f"归一后仍残留部首兼容字 {left} —— 需在 zh_weapons._RADICAL_FALLBACK 补对照"
+        warnings.append(f"归一后仍残留部首兼容字 {left} —— 需在 zh_weapons._RADICAL_FALLBACK 补对照")
+    english = rep["reviewed_weapon_profiles_english"]
+    if english:
+        warnings.append(f"{len(english)} 个修订武器侧写保留英文：" + "、".join(english))
     return StageResult(
         "zh_weapons", True,
         f"中文武器名 {cov['all'][0]}/{cov['all'][1]}（现役 {cov['current'][0]}/"
         f"{cov['current'][1]}）：指纹配对 {rep['paired_direct']}、术语表 "
         f"{rep['paired_glossary']}、人工 {rep['overrides_applied']}、"
         f"撞名撤回 {rep['dropped_by_dedupe']}；USR 关键词表 {kw['terms']} 条",
-        warning=warn, detail={**rep, "coverage": cov})
+        warning=" | ".join(warnings) or None, detail={**rep, "coverage": cov})
 
 
 def stage_crosscheck(cfg: UpdateConfig) -> StageResult:
