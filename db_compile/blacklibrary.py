@@ -169,7 +169,7 @@ def _en_to_ids(conn: sqlite3.Connection) -> Dict[str, List[str]]:
 def populate_zh_details(db_path, details: List[dict]) -> Dict[str, int]:
     """把黑图书馆中文 datasheet 灌进 `unit_zh_detail` 表（canonical_id 经 name_en 匹配）。
 
-    Five reviewed raw-source bindings resolve before name matching, independently
+    Reviewed raw-source bindings resolve before name matching, independently
     of old Chinese names or inventory spellings, with exact canonical guards.
     Other records retain the existing name-matching behavior below.
 

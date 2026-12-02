@@ -1,0 +1,21 @@
+{
+  "reviewed_at": "2026-12-01",
+  "sources": {
+    "grey_knights": "https://assets.warhammer-community.com/chi_30-09_wh40k_faction_pack_grey_knights-mnmswxxp8p-op1kd9edga.pdf",
+    "tau": "https://assets.warhammer-community.com/chi_22-07_warhammer_40,000_faction_pack_tau_empire-is9rpaspju-f1b6lgqjjo.pdf",
+    "black_library": "https://blackforum.czmakj.com/app/unit/detail"
+  },
+  "aliases": [
+    {"canonical_id": "000000395", "faction_id": "GK", "name_en": "Razorback", "alias": "豪猪装甲车", "source": "grey_knights", "page": 7},
+    {"canonical_id": "000000413", "faction_id": "TAU", "name_en": "Kroot Carnivores", "alias": "克鲁特食肉者小队", "source": "black_library", "source_id": 942},
+    {"canonical_id": "000000414", "faction_id": "TAU", "name_en": "Krootox Riders", "alias": "克鲁特猿兽骑兵小队", "source": "black_library", "source_id": 949},
+    {"canonical_id": "000000415", "faction_id": "TAU", "name_en": "Kroot Hounds", "alias": "克鲁特猎犬队", "source": "black_library", "source_id": 947},
+    {"canonical_id": "000000421", "faction_id": "TAU", "name_en": "Riptide Battlesuit", "alias": "激流战斗服", "source": "tau", "page": 12},
+    {"canonical_id": "000000426", "faction_id": "TAU", "name_en": "Sun Shark Bomber", "alias": "阳鲨轰炸机", "source": "tau", "page": 12},
+    {"canonical_id": "000000428", "faction_id": "TAU", "name_en": "Firesight Team", "alias": "神射手小队", "source": "black_library", "source_id": 452},
+    {"canonical_id": "000001364", "faction_id": "GK", "name_en": "Stormtalon Gunship", "alias": "风暴爪炮艇", "source": "grey_knights", "page": 7},
+    {"canonical_id": "000002532", "faction_id": "AE", "name_en": "Corsair Voidscarred", "alias": "虚空裂痕海盗", "source": "black_library", "source_id": 655},
+    {"canonical_id": "000002588", "faction_id": "TAU", "name_en": "Kroot Farstalkers", "alias": "克鲁特远猎者小队", "source": "black_library", "source_id": 946},
+    {"canonical_id": "000003706", "faction_id": "TAU", "name_en": "Krootox Rampagers", "alias": "克鲁特狂兽小队", "source": "black_library", "source_id": 948}
+  ]
+}

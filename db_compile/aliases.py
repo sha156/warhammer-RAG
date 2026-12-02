@@ -171,7 +171,7 @@ def load_zh_aliases(db_path) -> Dict[str, str]:
 
 
 def load_retired_aliases(db_path) -> Dict[str, List[str]]:
-    """Load the reviewed identity projection, preserving all its targets."""
+    """Load reviewed spellings and preserve identities already sharing them."""
     from db_compile.retired_aliases import SOURCE_PREFIX
 
     if not Path(db_path).exists():
@@ -181,7 +181,8 @@ def load_retired_aliases(db_path) -> Dict[str, List[str]]:
         try:
             rows = conn.execute(
                 "SELECT DISTINCT alias, canonical_id FROM aliases WHERE lang = 'zh' "
-                "AND source GLOB ? ORDER BY alias, canonical_id", (SOURCE_PREFIX + "*",)).fetchall()
+                "AND alias IN (SELECT alias FROM aliases WHERE lang = 'zh' AND source GLOB ?) "
+                "ORDER BY alias, canonical_id", (SOURCE_PREFIX + "*",)).fetchall()
         except sqlite3.OperationalError:
             return {}
         candidates: Dict[str, List[str]] = {}
@@ -215,7 +216,8 @@ def load_alias_expansions(db_path, min_alias_len: int = 3) -> Dict[str, str]:
                     "SELECT a.alias, u.name_zh, u.name_en "
                     "FROM aliases a JOIN units u ON a.canonical_id = u.id "
                     "WHERE a.lang = 'zh' AND a.alias NOT IN ("
-                    "SELECT alias FROM aliases WHERE lang = 'zh' AND source GLOB ? "
+                    "SELECT alias FROM aliases WHERE lang = 'zh' AND alias IN ("
+                    "SELECT alias FROM aliases WHERE lang = 'zh' AND source GLOB ?) "
                     "GROUP BY alias HAVING COUNT(DISTINCT canonical_id) > 1)",
                     (SOURCE_PREFIX + "*",),
                 ).fetchall()
