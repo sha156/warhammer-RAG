@@ -19,6 +19,7 @@ import time
 import json
 import re
 import sys
+from contextlib import closing
 from pathlib import Path
 
 # ── 镜像设置（必须在 HuggingFace 相关导入前）──
@@ -343,7 +344,7 @@ def build_bm25(_vectorstore):
     return _build_bm25(_vectorstore, json.dumps(_CORPUS_MANIFEST, sort_keys=True))
 
 
-def _scoped_bm25(vectorstore, retriever, filter_books):
+def _scoped_bm25(vectorstore, retriever, filter_books, *, eligible_source=None):
     """Select documents BEFORE BM25 statistics/scoring/top-K, including opt-in.
 
     Rebuild explicit selections from the complete docstore, since the default
@@ -362,8 +363,10 @@ def _scoped_bm25(vectorstore, retriever, filter_books):
                     raise ValueError("Historical BM25 scope requires an inspectable candidate corpus")
                 return retriever  # preserve absent-declaration legacy adapters
             docs = list(stored.values())
-    eligible = [doc for doc in docs
-                if _eligible_source(doc.metadata, _CORPUS_MANIFEST, filter_books)]
+    if eligible_source is None:
+        def eligible_source(metadata):
+            return _eligible_source(metadata, _CORPUS_MANIFEST, filter_books)
+    eligible = [doc for doc in docs if eligible_source(doc.metadata)]
     if not filter_books and getattr(retriever, "docs", None) is not None and len(eligible) == len(docs):
         return retriever
     if not eligible:
@@ -424,6 +427,11 @@ def hybrid_retrieve(
     # ── 查询扩展（社区译名 → 库内译名）──
     raw_query = query          # the section lane scores the user's own words
     query = expand_query(query)
+    from db_compile.lifecycle import Lifecycle, read_only
+    archived_ids = set()
+    if _DB_PATH.is_file():
+        with closing(read_only(_DB_PATH)) as conn:
+            archived_ids = Lifecycle(conn).archived_unit_ids(conn)
     # A registry declaration also scopes indexes whose stored tags predate it.
     historical_declared = any(entry.get("status") == "historical"
                               for entry in _CORPUS_MANIFEST.get("books", {}).values())
@@ -435,10 +443,12 @@ def hybrid_retrieve(
             "layer", doc.metadata.get("layer")) != doc.metadata.get("layer")
         for doc in stored_docs.values()
     )
-    scoped = bool(filter_books or historical_declared or historical_stored or exact_layer_override)
+    scoped = bool(filter_books or historical_declared or historical_stored
+                  or exact_layer_override or archived_ids)
 
     def eligible(metadata):
-        return _eligible_source(metadata, _CORPUS_MANIFEST, filter_books)
+        return metadata.get("canonical_id") not in archived_ids and _eligible_source(
+            metadata, _CORPUS_MANIFEST, filter_books)
 
     # ── FAISS 检索（支持按 book 过滤）──
     faiss_docs: list[Document] = []
@@ -457,7 +467,7 @@ def hybrid_retrieve(
     bm25_docs: list[Document] = []
     if bm25_retriever is not None or filter_books:
         try:
-            selected = _scoped_bm25(vectorstore, bm25_retriever, filter_books)
+            selected = _scoped_bm25(vectorstore, bm25_retriever, filter_books, eligible_source=eligible)
             if selected is not None:
                 bm25_docs = [doc for doc in selected.invoke(query) if eligible(doc.metadata)]
         except Exception as e:

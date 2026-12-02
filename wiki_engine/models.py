@@ -109,6 +109,9 @@ class WikiPageFrontmatter:
     phase: str = ""                  # stratagem：使用阶段原文
     stratagem_type: str = ""         # stratagem：官方类别（战斗战术/传奇伟业/装备…）
     cost: Optional[int] = None       # enhancement：点数（可为 0，与"没有"不同）
+    detachment_id: Optional[str] = None
+    lifecycle: Optional[Dict[str, object]] = None
+    current_play: Optional[bool] = None
 
     def to_yaml_text(self) -> str:
         """序列化为 YAML frontmatter 文本（不含外围 ---）。"""
@@ -117,7 +120,7 @@ class WikiPageFrontmatter:
             "id", "name_zh", "name_en", "aliases", "faction", "type",
             "detachment", "cp", "phase", "stratagem_type", "cost",
             "points", "keywords", "tags", "version", "sources", "raw",
-            "updated", "verify_warn",
+            "updated", "verify_warn", "detachment_id", "lifecycle", "current_play",
         ]
         for fname in field_order:
             val = getattr(self, fname, None)

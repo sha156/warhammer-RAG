@@ -218,12 +218,16 @@ def run_simulation(
     from agent.tools import simulate_combat_resolved
     from contextlib import closing
     from db_compile.coverage_notes import CoverageError, coverage_note
+    from db_compile.lifecycle import Lifecycle
 
     # A missing row can be an invalid declared identity, not an ordinary 404.
     # Qualifiers/warnings remain owned by the central simulation consumer.
     try:
         with closing(sqlite3.connect(str(db_path))) as conn:
+            policy = Lifecycle(conn)
             for uid in (attacker_id, defender_id):
+                if policy.unit_decision(conn, uid):
+                    return None
                 coverage_note(conn, unit_id=uid)
     except CoverageError as exc:
         return SimResponse(ok=False, reason="coverage_invalid", note=str(exc),

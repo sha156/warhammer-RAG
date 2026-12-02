@@ -31,7 +31,8 @@ _PROVIDERS: Dict[str, Any] = {
 _TOOL_ARG_HINTS: Dict[str, str] = {
     "list_faction_units": '{"faction": "阵营英文名/中文名/ID", "offset": 0, "limit": 20}（总数不受分页限制；不要从 search_wiki 的前十条搜索结果推断总数）',
     "search_wiki": '{"query": "中文关键词"}',
-    "get_entity": '{"name_or_id": "用户原文里的中文单位名（工具内部自动解析俗名/译名）"}',
+    "get_entity": ('{"name_or_id": "原文名称或准确 ID"}。用户明确查历史资料时，'
+                   '可加 "include_historical": true。'),
     "get_keyword_definition": '{"keyword": "USR 或核心概念名"}',
     "get_datasheet": ('{"name_or_id": "用户原文里的中文单位名（内部解析别名到 L3 结构库）。'
                       '单位称谓必须整串原样传入、禁止截短或改写——「机械教游侠」「死亡连无畏机兵」'
@@ -43,6 +44,7 @@ _TOOL_ARG_HINTS: Dict[str, str] = {
                            '（按 next_offset 翻页，total 是结构库匹配行数）'),
     "entity_resolver": '{"name": "中文/英文/俗名"}',
     "calc_points": ('{"unit_list": ["单位名", ...]}：中文名/英文名/canonical id 都可以，'
+                    '明确查历史点数时可加 "include_historical": true，历史点数不计入现行总分。'
                     '请保留普通/装备版本等完整限定名。historical_points是已删除资料的旧点数，'
                     '必须标注历史，不能当当前点数或替换成另一个同名版本；'
                     '一次问多个单位就把它们全部放进同一个 unit_list（返回值逐个对应，'
