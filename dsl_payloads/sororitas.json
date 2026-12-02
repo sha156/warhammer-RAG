@@ -450,7 +450,30 @@
     "获 PENITENT 关键字并可挂接 REPENTIA——关键字/挂接无载体"
    ],
    "provenance": {},
-   "encoded_by": "manual-2026-07-20"
+   "encoded_by": "manual-2026-07-20",
+   "reviewed_revision": {
+    "prior_text_sha256": "c4e199dfad98d445b6db192a3bb162a54127f1f9de09ca1e385b431ea71dd53b",
+    "provenance": {
+     "current_text": "CANONESS, PALATINE or MINISTORUM PRIEST model only. The bearer gains the PENITENT keyword.",
+     "text_sha256": "c50e7563a02b6b944290a3d3e2fcba5fb056bb1256628742f381e8fc85a02797",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_adepta_sororitas-zdvzxpr2rq-aljwir7fcg.pdf",
+      "sha256": "374073ef136463494e01ca7b0ad11a08fe6b63ef13203d4f632de862988177f8",
+      "page": 13,
+      "version": "1.3",
+      "source_date": "2026-09-30",
+      "kind": "official-faction-pack",
+      "title": "Faction Pack: Adepta Sororitas"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "携带者获得 PENITENT 关键字。动态关键字未建模。"
+     ]
+    }
+   }
   },
   {
    "table": "enhancements",
@@ -1309,7 +1332,43 @@
    "provenance": {
     "text_sha256": "315528cb87a945eee63a2058eb7dc90f970b6b8a6086f3a5ef59b7e8a6c5e373"
    },
-   "encoded_by": "manual-2026-07-20"
+   "encoded_by": "manual-2026-07-20",
+   "reviewed_revision": {
+    "prior_text_sha256": "315528cb87a945eee63a2058eb7dc90f970b6b8a6086f3a5ef59b7e8a6c5e373",
+    "provenance": {
+     "current_text": "<b>WHEN:</b> Your opponent's Shooting phase or the Fight phase, just after an enemy unit has selected its targets.<br><br><b>TARGET:</b> One <span class=\"kwb\">ADEPTA</span> <span class=\"kwb\">SORORITAS</span> <span class=\"kwb\">INFANTRY</span> unit from your army that was selected as the target of one or more of the attacking unit's attacks, or one friendly ADEPTA SORORITAS JUMP PACK unit within 3\" of such a unit.<br><br><b>EFFECT:</b> Until the end of the phase, each time an attack targets your unit, subtract 1 from the Hit roll. If you targeted an <span class=\"kwb\">ADEPTA</span> <span class=\"kwb\">SORORITAS</span> <span class=\"kwb\">JUMP</span> <span class=\"kwb\">PACK</span> unit from your army with this Stratagem, then until the end of the phase, while a friendly <span class=\"kwb\">ADEPTA</span> <span class=\"kwb\">SORORITAS</span> <span class=\"kwb\">INFANTRY</span> unit is unit is within 3\" of your unit, each time an attack targets that unit, subtract 1 from the Hit roll.",
+     "text_sha256": "293aea17e215e1729f77c9142a55302f383573fe5621eaf0138cfbadc13e286f",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_adepta_sororitas-zdvzxpr2rq-aljwir7fcg.pdf",
+      "sha256": "374073ef136463494e01ca7b0ad11a08fe6b63ef13203d4f632de862988177f8",
+      "page": 13,
+      "version": "1.3",
+      "source_date": "2026-09-30",
+      "kind": "official-faction-pack",
+      "title": "Faction Pack: Adepta Sororitas"
+     }
+    },
+    "payload": {
+     "status": "partial",
+     "effects": [
+      {
+       "phase": "hit",
+       "op": "modify",
+       "params": [
+        -1
+       ],
+       "condition": [
+        "target_has_keyword",
+        "infantry"
+       ],
+       "source": "炫目光辉：符合条件的步兵单位被攻击时命中 -1"
+      }
+     ],
+     "not_modeled_notes_zh": [
+      "需要符合战略使用条件。3 寸传导、非步兵跳包目标、战略次数和 CP 未建模。"
+     ]
+    }
+   }
   },
   {
    "table": "stratagems",

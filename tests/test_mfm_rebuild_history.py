@@ -13,7 +13,7 @@ from contextlib import closing
 
 import pytest
 
-from db_compile import build, mfm_history
+from db_compile import build, mfm_history, update
 from db_compile.mfm_source import parse_source_page, write_ledger
 from db_compile.mfm_sync import apply_snapshot
 from db_compile.update import UpdateConfig, stage_build, stage_fp_errata, stage_mfm_apply
@@ -264,6 +264,43 @@ def test_f13_corrects_retained_price_and_toughness_once(trial):
         assert (row["cost"], row["section"]) == (cost, section)
     before = cfg.db.read_bytes()
     assert stage_fp_errata(cfg).ok
+    assert cfg.db.read_bytes() == before
+
+
+def test_f13_historical_price_rolls_back_with_official_reconciliation(trial):
+    cfg = _seed_f13(trial)
+    cfg.source_reconcile_manifest = cfg.db.with_name("reconcile.json")
+    cfg.source_reconcile_manifest.write_text(json.dumps({"patches": [{
+        "table": "abilities", "key": {"id": "rule"},
+        "from": {"text_zh": "expected"}, "to": {"text_zh": "reviewed"},
+        "source": {"url": "https://example.com/rules.pdf", "page": 1, "sha256": "a" * 64},
+    }]}), encoding="utf-8")
+    blocked = _prices(cfg.db)["000004183"]
+    blocked.pop("mfm")
+    with closing(sqlite3.connect(cfg.db)) as conn, conn:
+        conn.execute("INSERT INTO abilities(id, text_zh) VALUES ('rule', 'drift')")
+        conn.execute("UPDATE units SET points_json=? WHERE id='000004183'", (json.dumps(blocked),))
+    before = cfg.db.read_bytes()
+    pending_prices = []
+
+    def stage_source_reconcile(config):
+        conn = config._official_connection
+        raw, = conn.execute("SELECT points_json FROM units WHERE id='000002713'").fetchone()
+        pending_prices.append(json.loads(raw)["points"])
+        return update.stage_source_reconcile(config)
+
+    report = update._run_stages(cfg, [
+        ("Faction Pack errata", update.stage_fp_errata, False),
+        ("Official reconciliation", stage_source_reconcile, True),
+    ])
+
+    errata, reconcile = report.stages
+    assert errata.ok, errata.summary
+    assert pending_prices == [80]
+    assert errata.detail["historical_prices"]["applied"] == ["000002713"]
+    assert "000004183" in errata.warning
+    assert report.aborted_at == "stage_source_reconcile"
+    assert "prior-value mismatch" in reconcile.summary
     assert cfg.db.read_bytes() == before
 
 

@@ -46,6 +46,29 @@
     "from_table": "detachments",
     "from_id": "000008384",
     "from_column": "rule_text"
+   },
+   "reviewed_revision": {
+    "prior_text_sha256": "e046884986cd34524b1fa156ab2c2366cd72131e9471c267d8f79d723c4ce055",
+    "provenance": {
+     "current_text": "<div class=\"whiteDiamondLine\">BATTLE ROUND<div class=\"whiteDiamondWrap\"><div class=\"redDiamondSpan\"><div class=\"whiteDiamondSpan\"><div class=\"whiteDiamondText\">1</div></div></div></div></div><span class=\"hi_custom\">BOMBARDMENT</span><br>At the start of the first battle round, for each enemy unit within your opponents deployment zone, your opponent must decide whether that unit will take cover or stand firm. You then roll one D6 for each of those enemy units and apply the relevant result below:<br><ul><li><b>Unit Standing Firm:</b> On a 3+, that unit suffers D3 mortal wounds.</li><li><b>Unit Taking Cover:</b> That unit is battle-shocked. On a 5+, that unit suffers D3 mortal wounds.</li></ul><br><div class=\"whiteDiamondLine\">BATTLE ROUND<div class=\"whiteDiamondWrap\"><div class=\"redDiamondSpan\"><div class=\"whiteDiamondSpan\"><div class=\"whiteDiamondText\">2</div></div></div></div>     &emsp;&emsp;&nbsp;&nbsp;&nbsp;&nbsp;ONWARDS</div><span class=\"hi_custom\">FALLOUT</span><br>At the start of your Command phase during the second, third, fourth and fifth battle rounds, roll one D6 for each enemy unit within your opponent’s deployment zone. On a 3+, that unit suffers 1 mortal wound and must take a Battle-shock test.",
+     "text_sha256": "fcd58ecb51b722ded4cc0419a0baa3bf4a2ce74e66dafa8943a0090021e92ff2",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_adeptus_mechanicus-7p0fj05rj2-fvax3wckco.pdf",
+      "sha256": "f01fb3cad6eab30e71ebea76c8217e8cb0ba591b221f0e86e8a7d07c8fe5c7f8",
+      "page": 17,
+      "title": "Faction Pack: Adeptus Mechanicus",
+      "kind": "official-faction-pack",
+      "version": "1.3",
+      "source_date": "2026-09-30"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "辐射轰炸涉及部署区、致命伤、战栗状态和检定，未建模。"
+     ]
+    }
    }
   },
   {
@@ -81,6 +104,37 @@
     "from_table": "detachments",
     "from_id": "000008559",
     "from_column": "rule_text"
+   },
+   "reviewed_revision": {
+    "prior_text_sha256": "7917da8b34dd82fa4c542b9d39371a85199f05b9eb14635e6f2dc0756c7933c9",
+    "provenance": {
+     "current_text": "Friendly SKITARII INFANTRY, SKITARII MOUNTED and IRONSTRIDER BALLISTARII units have Stealth.",
+     "text_sha256": "0f12b9e2c97acab78c5745605b8b8559ffa51d1ba112040a96df83711ff81b73",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_adeptus_mechanicus-7p0fj05rj2-fvax3wckco.pdf",
+      "sha256": "f01fb3cad6eab30e71ebea76c8217e8cb0ba591b221f0e86e8a7d07c8fe5c7f8",
+      "page": 17,
+      "title": "Faction Pack: Adeptus Mechanicus",
+      "kind": "official-faction-pack",
+      "version": "1.3",
+      "source_date": "2026-09-30"
+     }
+    },
+    "payload": {
+     "status": "encoded",
+     "effects": [
+      {
+       "phase": "save",
+       "op": "cover",
+       "params": [],
+       "condition": [
+        "shooting_skitarii_stealth"
+       ],
+       "source": "潜行优化：符合关键字的单位在射击阶段获得潜行"
+      }
+     ],
+     "not_modeled_notes_zh": []
+    }
    }
   },
   {

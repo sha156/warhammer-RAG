@@ -804,7 +804,40 @@
     "base_text": "Wahapedia 现文（PR10 工作单：11 版化后文本，FP 未触及或已滚入）",
     "text_sha256": "7a54bc41c8e5937b311f12440f3cdb910a9422a2f7e30c946ad609942a4ef53b"
    },
-   "encoded_by": "manual-2026-07-19"
+   "encoded_by": "manual-2026-07-19",
+   "reviewed_revision": {
+    "prior_text_sha256": "7a54bc41c8e5937b311f12440f3cdb910a9422a2f7e30c946ad609942a4ef53b",
+    "provenance": {
+     "current_text": "<b>WHEN:</b> Your opponent’s Charge phase, just after an enemy unit ends a Charge move.<br><br><b>TARGET:</b> One Rubric Marines unit from your army within Engagement Range of that enemy unit.<br><br><b>EFFECT:</b> Until the end of the turn, attacks that target your unit with a S greater than your unit’s T have -1 to wound rolls.",
+     "text_sha256": "546c4717d476093466dc7053c9b1ae45cd21dafa3f6954198d408e1695817da3",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+      "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+      "page": 9,
+      "title": "Faction Pack: Thousand Sons",
+      "kind": "official-faction-pack",
+      "version": "1.3",
+      "source_date": "2026-09-30"
+     }
+    },
+    "payload": {
+     "status": "encoded",
+     "effects": [
+      {
+       "phase": "wound",
+       "op": "modify",
+       "params": [
+        -1
+       ],
+       "condition": [
+        "melee_wound_s_gt_t"
+       ],
+       "source": "岿然阵列：近战攻击强度大于目标韧性时，致伤 -1"
+      }
+     ],
+     "not_modeled_notes_zh": []
+    }
+   }
   },
   {
    "table": "stratagems",
@@ -1124,7 +1157,30 @@
    "not_modeled_notes_zh": [
     "扭曲幻景：预备队部署——预备队无载体"
    ],
-   "encoded_by": "manual-2026-07-19"
+   "encoded_by": "manual-2026-07-19",
+   "reviewed_revision": {
+    "prior_text_sha256": "a9cf2cde608162815e9575a1c2c7d32eec777bb19b1f329a50c3d96fc556a90e",
+    "provenance": {
+     "current_text": "<b>WHEN:</b> Reinforcements step of your Movement phase.<br><br><b>TARGET:</b> One Tzeentch Mutant unit from your army that is arriving from Strategic Reserves this phase.<br><br><b>EFFECT:</b> Your unit can be set up anywhere on the battlefield that is more than 6\" horizontally away from all enemy units, or anywhere on the battlefield that is more than 8\" horizontally away from all enemy units if it is a Monster unit. In either case, until the end of the turn, it is not eligible to declare a charge.",
+     "text_sha256": "53c7ddbcea724033d421b4ed7ac8f3aeeacc21d6a32e22dd30e708dbde7b86d6",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+      "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+      "page": 10,
+      "title": "Faction Pack: Thousand Sons",
+      "kind": "official-faction-pack",
+      "version": "1.3",
+      "source_date": "2026-09-30"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "战略预备队布置距离及本回合冲锋限制未建模。"
+     ]
+    }
+   }
   },
   {
    "table": "stratagems",
@@ -1649,7 +1705,30 @@
    "not_modeled_notes_zh": [
     "本影晶石：撤入预备队——预备队无载体"
    ],
-   "encoded_by": "manual-2026-07-19"
+   "encoded_by": "manual-2026-07-19",
+   "reviewed_revision": {
+    "prior_text_sha256": "a009ddbd9e96d0526fef146833f1c51b013b81b06887cb9531c9c6cc6aaf1016",
+    "provenance": {
+     "current_text": "THOUSAND SONS model only. (Once per battle, per army) In your Command phase, if this unit is unengaged, you can use this ability. If you do:<br><ul><li>Place this unit in strategic reserves.</li><li>This unit has Deep Strike until the start of your next Shooting phase.</li><li>This unit must make an ingress move in your next Movement phase (including in your first turn).</li></ul>",
+     "text_sha256": "2541f63c7269b67d82dd55dc08caf1f5bff739440f59910c8ba52cdc2b9b29bc",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_thousand_sons-4lioijwxdj-otjrinzt8c.pdf",
+      "sha256": "5fdaea586b13dcfdc3254cd763de5a7af1d0851490b035322fc257a33a58049a",
+      "page": 9,
+      "title": "Faction Pack: Thousand Sons",
+      "kind": "official-faction-pack",
+      "version": "1.3",
+      "source_date": "2026-09-30"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "撤入战略预备队，获得限时深袭，并在下一个移动阶段返场。部署未建模。"
+     ]
+    }
+   }
   },
   {
    "table": "enhancements",

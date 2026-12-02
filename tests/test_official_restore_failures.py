@@ -106,10 +106,11 @@ def test_revision_union_drift_stops_real_pipeline(tmp_path, monkeypatch, entry):
 
 @pytest.mark.parametrize("entry", [update.restore_authority_layers, update.run_update])
 def test_explicit_critical_failure_stops_downstream(tmp_path, monkeypatch, entry):
+    db, _ = _fixture(tmp_path)
     calls = []
     _spy_pipeline(monkeypatch, calls, source_result=update.StageResult(
         "source_reconcile", False, "synthetic required failure", warning="failure warning"))
-    report = entry(update.UpdateConfig(db=tmp_path / "unused.sqlite"))
+    report = entry(update.UpdateConfig(db=db))
     assert not report.ok and report.aborted_at == "source_reconcile"
     assert report.stages[-1].warning == "failure warning"
     assert calls[-1][0] == "stage_source_reconcile"

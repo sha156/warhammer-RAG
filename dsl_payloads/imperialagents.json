@@ -925,7 +925,30 @@
     "于对手冲锋阶段末反向宣告冲锋（Callidus 经此冲锋则近战 +1 致伤）——冲锋宣告域 + Callidus 加成依附本战略触发的冲锋条件链，无载体"
    ],
    "encoded_by": "manual-2026-07-20",
-   "provenance": {}
+   "provenance": {},
+   "reviewed_revision": {
+    "prior_text_sha256": "b3e348ab0bf860e6ff1e9469cab8f0b9cb1702957af4a271a9fe86571edd93e8",
+    "provenance": {
+     "current_text": "<b>WHEN:</b> End of your opponent’s Charge phase.<br><br><b>TARGET:</b> One Agents of the Imperium Infantry unit from your army that is within 6\" of one or more enemy units and would be eligible to declare a charge against one or more of those enemy units.<br><br><b>EFFECT:</b> Your unit can declare a charge. When doing so, you must select one or more of those enemy units as the targets of that charge. In addition, if it is a Callidus Assassin unit and it makes a Charge move as a result of this Stratagem, until the end of the turn, each time a model in your unit makes a melee attack, add 1 to the Wound roll.",
+     "text_sha256": "10a1a5ce302e792dbd96fb5023dc55c49dfa3ead1a3c500c33fbfad1fd71d16a",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_imperial_agents-130cvumlo4-kczf5knry6.pdf",
+      "sha256": "baa95417b0fa4148e982a520d7e0cb924edff416ceea12f8f0f6fce571b16192",
+      "page": 3,
+      "title": "Faction Pack: Imperial Agents",
+      "kind": "official-faction-pack",
+      "version": "1.2",
+      "source_date": "2026-09-30"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "在对方冲锋阶段末反向宣告冲锋。卡利都斯刺客的近战致伤加成依赖此次冲锋，触发链未建模。"
+     ]
+    }
+   }
   },
   {
    "table": "stratagems",

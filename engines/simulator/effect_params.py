@@ -30,7 +30,7 @@ _FACES = 6
 KNOWN_CONDITION_TAGS = frozenset({
     "half_range", "stationary", "charging", "long_range", "indirect",
     "phase_shooting", "phase_melee", "target_has_keyword",
-    "shooting_astra_militarum_non_titanic",
+    "shooting_astra_militarum_non_titanic", "shooting_skitarii_stealth",
     "target_keyword_group",
     "guided_vs_spotted", "guided_markerlight", "markerlight_observer",
     "detachment_rounds_shooting", "detachment_rounds_guided",
@@ -91,6 +91,11 @@ def _cond_true(condition: Tuple, stance: Stance, target: TargetProfile) -> bool:
         # Masters of Camouflage, current FP p23: Stealth, excluding TITANIC.
         return (stance.phase == "shooting" and "astra militarum" in target.keywords
                 and "titanic" not in target.keywords)
+    if tag == "shooting_skitarii_stealth":
+        keywords = target.keywords
+        return stance.phase == "shooting" and (
+            "ironstrider ballistarii" in keywords
+            or "skitarii" in keywords and ("infantry" in keywords or "mounted" in keywords))
     if tag == "target_has_keyword":
         return len(condition) > 1 and condition[1] in target.keywords
     if tag == "target_keyword_group":

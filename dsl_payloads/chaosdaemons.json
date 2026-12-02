@@ -1004,7 +1004,33 @@
     "current_text": "<b>WHEN:</b> Any phase, when an enemy unit targets a friendly LEGIONES DAEMONICA SLAANESH unit (excluding MONSTER/VEHICLE units), or when a friendly LEGIONES DAEMONICA SLAANESH unit (excluding MONSTER/VEHICLE units) suffers a mortal wound.<br><br><b>TARGET:</b> That <span class=\"kwb\">LEGIONES</span> <span class=\"kwb\">DAEMONICA</span> <span class=\"kwb\">SLAANESH</span> unit.<br><br><b>EFFECT:</b> Select one other friendly <span class=\"kwb\">LEGIONES</span> <span class=\"kwb\">DAEMONICA</span> <span class=\"kwb\">SLAANESH</span> unit that is within 9\" of and visible to your unit. Until the end of the phase, while the selected unit is on the battlefield, each time a model in your unit would lose a wound, inflict 1 mortal wound on the selected unit instead."
    },
    "encoded_by": "manual-2026-09-15",
-   "weapon_filter": ""
+   "weapon_filter": "",
+   "reviewed_revision": {
+    "prior_text_sha256": "e8bba3b542252931ae1f0df03b2cae6c4e2bcc587a7bda2b645d4db9e7594d64",
+    "provenance": {
+     "current_text": "<b>WHEN:</b> Your opponent’s Shooting phase or the Fight phase, when an enemy unit targets a friendly LEGIONES DAEMONICA SLAANESH unit (excluding MONSTER/VEHICLE units).<br><br><b>TARGET:</b> That LEGIONES DAEMONICA SLAANESH unit.<br><br><b>EFFECT:</b> Attacks that target your unit with a S greater than your unit’s T have -1 to wound rolls.",
+     "text_sha256": "df3be89a186228afed8f9e9a871639d7de906733ea792610a223a28ed55932a9",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_chaos_daemons-e67vyzvv3x-mownb49uc3.pdf",
+      "sha256": "de3f7c0319fa96530dfa687a516668cf7e52dc9d5a87954c44c7e38842569075",
+      "page": 130,
+      "version": "1.2",
+      "source_date": "2026-09-30",
+      "kind": "official-faction-pack",
+      "title": "Faction Pack: Chaos Daemons"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "恍惚苦痛：符合条件的色孽单位受到 S>T 的攻击时致伤 -1。守方 MONSTER/VEHICLE 排除条件与 S>T 的组合未建模。"
+     ],
+     "name_en": "RAPTUROUS AGONY",
+     "name_zh": null,
+     "side": "target"
+    }
+   }
   },
   {
    "table": "stratagems",
@@ -1056,7 +1082,30 @@
     "text_sha256": "6938d13b6205af4e6b8bb0e806531c2019a427cb4dbae94ab9855e9cbc530a61"
    },
    "encoded_by": "manual-2026-07-21",
-   "weapon_filter": ""
+   "weapon_filter": "",
+   "reviewed_revision": {
+    "prior_text_sha256": "6938d13b6205af4e6b8bb0e806531c2019a427cb4dbae94ab9855e9cbc530a61",
+    "provenance": {
+     "current_text": "<b>WHEN:</b> Your Command phase.<br><br><b>TARGET:</b> One Legiones Daemonica Slaanesh Monster unit from your army that is on the battlefield.<br><br><b>EFFECT:</b> Each unit on the battlefield that is within your army’s Shadow of Chaos must take a Battle-shock test, subtracting 1 from that test if they are Below Half-strength.<br><br><b>Designer’s Note:</b> <i>This Stratagem forces all friendly and enemy units alike within your army’s Shadow of Chaos to take a Battle-shock test. This can allow a Chaos Daemons player to heal units from their army through the Daemonic Manifestation army rule, at the risk of causing some of their own units to become Battle-shocked.</i>",
+     "text_sha256": "029b15a70295cc33329b2c9433379d07394a2ec20773076bb6d2a94bd7bf3093",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_chaos_daemons-e67vyzvv3x-mownb49uc3.pdf",
+      "sha256": "de3f7c0319fa96530dfa687a516668cf7e52dc9d5a87954c44c7e38842569075",
+      "page": 130,
+      "version": "1.2",
+      "source_date": "2026-09-30",
+      "kind": "official-faction-pack",
+      "title": "Faction Pack: Chaos Daemons"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "混沌阴影区域内的敌我单位进行战栗检定。区域与战栗检定未建模。"
+     ]
+    }
+   }
   },
   {
    "table": "stratagems",
