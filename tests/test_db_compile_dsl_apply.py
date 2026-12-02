@@ -250,31 +250,37 @@ class TestMaterialize:
         for ddl in ALL_DDL:
             conn.execute(ddl)
         # 用真库的源文本造行（指纹必须能对上真源 payload 里录的 sha）
-        real = sqlite3.connect("db/wh40k.sqlite")
+        real_db = pathlib.Path("db/wh40k.sqlite").resolve()
+        real = sqlite3.connect(real_db.as_uri() + "?mode=ro", uri=True)
+        reviewed_count = 0
         for fac, e in all_entries:
             mat = e.get("materialize")
             if mat:
                 src = real.execute(
                     "SELECT faction, name_zh, name_en, rule_text FROM detachments "
                     "WHERE id=?", (mat["from_id"],)).fetchone()
+                source_text = src[-1]
                 conn.execute("INSERT INTO detachments (id, faction, name_zh, name_en, "
                              "rule_text) VALUES (?,?,?,?,?)", (mat["from_id"], *src))
             elif e["table"] == "abilities":
-                txt = real.execute("SELECT text_zh FROM abilities WHERE id=?",
-                                   (e["id"],)).fetchone()
+                source_text, = real.execute("SELECT text_zh FROM abilities WHERE id=?",
+                                            (e["id"],)).fetchone()
                 conn.execute("INSERT INTO abilities (id, name_en, text_zh) "
-                             "VALUES (?,?,?)", (e["id"], e["name_en"], txt[0]))
+                             "VALUES (?,?,?)", (e["id"], e["name_en"], source_text))
             elif e["table"] == "enhancements":     # P7-PR4：增强层投影（指纹列=description）
-                txt = real.execute("SELECT description FROM enhancements WHERE id=?",
-                                   (e["id"],)).fetchone()
+                source_text, = real.execute("SELECT description FROM enhancements WHERE id=?",
+                                            (e["id"],)).fetchone()
                 conn.execute("INSERT INTO enhancements (id, faction_id, name, "
                              "description) VALUES (?,?,?,?)",
-                             (e["id"], fac, e["name_en"], txt[0]))
+                             (e["id"], fac, e["name_en"], source_text))
             else:
-                txt = real.execute("SELECT text_zh FROM stratagems WHERE id=?",
-                                   (e["id"],)).fetchone()
+                source_text, = real.execute("SELECT text_zh FROM stratagems WHERE id=?",
+                                            (e["id"],)).fetchone()
                 conn.execute("INSERT INTO stratagems (id, faction, name_en, text_zh) "
-                             "VALUES (?,?,?,?)", (e["id"], fac, e["name_en"], txt[0]))
+                             "VALUES (?,?,?,?)", (e["id"], fac, e["name_en"], source_text))
+            revision = e.get("reviewed_revision")
+            if revision and source_text == revision["provenance"]["current_text"]:
+                reviewed_count += 1
         real.close()
         conn.commit()
         conn.close()
@@ -291,4 +297,11 @@ class TestMaterialize:
         # + 107（基因窃取者教派 PR25）= 2889
         assert rep["applied"] + rep["already"] == len(all_entries) == 2901
         assert not rep["fingerprint_mismatch"] and not rep["skipped"]
-        assert rep["by_status"] == {"encoded": 219, "partial": 580, "not_modeled": 2102}
+        # Identify the corpus from its source text, independently of DSL output.
+        # The baseline has no September overlay bodies; the applied corpus has all 22.
+        expected_counts = {
+            0: {"encoded": 219, "partial": 580, "not_modeled": 2102},
+            22: {"encoded": 221, "partial": 577, "not_modeled": 2103},
+        }
+        assert reviewed_count in expected_counts, f"Unexpected overlay coverage: {reviewed_count}/22"
+        assert rep["by_status"] == expected_counts[reviewed_count]

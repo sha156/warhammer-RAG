@@ -472,18 +472,33 @@ def _validate_empty_model_target(conn, key):
         raise ValueError(f"Missing or Ambiguous exact empty model target: {key}")
 
 
-def superseding_cells(manifest):
-    """Index exact later cells that start at a previous writer's target value."""
+def superseding_cells(conn, manifest):
+    """Protect later reviewed values from legacy corrections in this transaction."""
     cells = {}
     for chain in _compile_rows(_ordered_manifests(manifest, None)):
-        key = dict(chain.key)
         if chain.table not in {"abilities", "detachments", "stratagems", "weapons", "enhancements"}:
             continue
-        final = chain.states[-1]
-        for transition in chain.transitions:
+        row_id = dict(chain.key)["id"]
+        rows = conn.execute(f"SELECT {','.join(chain.fields)} FROM {chain.table} WHERE id=?",
+                            (row_id,)).fetchall()
+        if len(rows) != 1:
+            continue
+        actual = dict(zip(chain.fields, rows[0]))
+        position = chain.states.index(actual) if actual in chain.states else None
+        for index, transition in enumerate(chain.transitions):
+            # On drift, keep later reviewed cells intact so a legacy write
+            # cannot turn a mixed row into an acceptable earlier checkpoint.
+            # Only apply_patches may accept a checkpoint and advance the row.
+            if position is None:
+                checkpoints = chain.states[index + 1:]
+            elif index < position:
+                checkpoints = (actual,)
+            else:
+                continue
             for field, prior in (transition["from"] or {}).items():
-                if final[field] != prior:
-                    cells.setdefault((chain.table, key["id"], field), {})[prior] = final[field]
+                current = actual[field]
+                if current != prior and any(state[field] == current for state in checkpoints):
+                    cells.setdefault((chain.table, row_id, field), {})[prior] = current
     return cells
 
 

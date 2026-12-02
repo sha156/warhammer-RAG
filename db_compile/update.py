@@ -245,9 +245,11 @@ def _source_manifest(cfg):
 def _legacy_patch_options(cfg):
     from db_compile.source_reconcile import superseding_cells
 
+    connection = getattr(cfg, "_official_connection", None)
     selected = _source_manifest(cfg)
-    return {"connection": getattr(cfg, "_official_connection", None),
-            "superseding": superseding_cells(selected) if selected is not None else {}}
+    return {"connection": connection,
+            "superseding": superseding_cells(connection, selected)
+            if connection is not None and selected is not None else {}}
 
 
 @_writes_db
@@ -673,41 +675,54 @@ def restore_authority_layers(cfg: UpdateConfig) -> UpdateReport:
 def _run_stages(cfg, stages, *, restoring=False):
     report = UpdateReport()
     connection = None
+    groups_legacy_writes = any(fn.__name__ == "stage_source_reconcile" for _, fn, _ in stages)
     try:
         for idx, (title, fn, critical) in enumerate(stages, 1):
             _banner(idx, len(stages), title)
             name = fn.__name__
             finishes_official = name == "stage_source_reconcile"
+            starts_official = (groups_legacy_writes and connection is None
+                               and name in {"stage_fp_errata", "stage_fp_rules"})
+            preparing_official = starts_official or (connection is not None and not finishes_official)
             savepoint = False
             try:
-                if name == "stage_fp_errata" and cfg.db.is_file() and any(
-                        stage.__name__ == "stage_source_reconcile" for _, stage, _ in stages):
+                if starts_official:
                     connection = sqlite3.connect(cfg.db.resolve().as_uri() + "?mode=rw", uri=True)
                     connection.execute("BEGIN IMMEDIATE")
                     cfg._official_connection = connection
-                if connection is not None and not finishes_official:
+                if preparing_official:
                     connection.execute("SAVEPOINT official_stage")
                     savepoint = True
+                    preparing_official = False
                 res = fn(cfg)
                 if finishes_official and connection is not None and res.ok:
                     connection.commit()
             except Exception as e:
+                # SQLite can discard the transaction and every savepoint itself.
+                if connection is not None and not preparing_official and not connection.in_transaction:
+                    raise
+                if savepoint:
+                    try:
+                        connection.execute("ROLLBACK TO official_stage")
+                        connection.execute("RELEASE official_stage")
+                    except sqlite3.Error as cleanup_error:
+                        raise e from cleanup_error
                 res = StageResult(name, False, f"未预期异常：{type(e).__name__}: {e}")
-            if savepoint:
-                if not res.ok:
-                    connection.execute("ROLLBACK TO official_stage")
-                connection.execute("RELEASE official_stage")
+            else:
+                if savepoint:
+                    if not res.ok:
+                        connection.execute("ROLLBACK TO official_stage")
+                    connection.execute("RELEASE official_stage")
             if finishes_official and connection is not None:
                 connection.close()
                 connection = None
-                if hasattr(cfg, "_official_connection"):
-                    del cfg._official_connection
+                del cfg._official_connection
             report.add(res)
             mark = "✅" if res.ok else "❌"
             print(f"    {mark} {res.summary}", flush=True)
             if res.warning:
                 print(f"    ⚠️  {res.warning}", flush=True)
-            if critical and not res.ok:
+            if (critical or preparing_official) and not res.ok:
                 report.aborted_at = res.name
                 message = (f"Critical restoration stage [{res.name}] failed; downstream stages stopped."
                            if restoring else f"关键阶段 [{res.name}] 失败——中止（下游依赖重建后的库）")

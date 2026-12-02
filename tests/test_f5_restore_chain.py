@@ -32,13 +32,16 @@ def _fixture(tmp_path):
             CREATE TABLE weapons(id TEXT PRIMARY KEY, unit_id TEXT, name_en TEXT, a TEXT);
             INSERT INTO weapons VALUES ('kairos_w2', 'kairos', 'Staff', 'D3+6');
             CREATE TABLE abilities(id TEXT PRIMARY KEY, text_zh TEXT);
-            INSERT INTO abilities VALUES ('rule', 'Newer official rule');
+            INSERT INTO abilities VALUES ('rule', 'Newer official rule'),
+                                         ('legacy', 'Initial wording');
         """)
     errata = _write(tmp_path / "errata.json", {"weapon_patches": [
         {"unit_id": "kairos", "weapon": "Staff", "field": "a", "from": "D3+6", "to": "D6+6"}]})
     rules = _write(tmp_path / "rules.json", {"text_patches": [
         {"table": "abilities", "id": "rule", "column": "text_zh",
-         "from_text": "Initial wording", "to_text": "Older official rule"}]})
+         "from_text": "Initial wording", "to_text": "Older official rule"},
+        {"table": "abilities", "id": "legacy", "column": "text_zh",
+         "from_text": "Initial wording", "to_text": "Corrected wording"}]})
     return update.UpdateConfig(db=db, fp_errata=errata, fp_rules=rules)
 
 
@@ -56,7 +59,76 @@ def test_failed_older_reconciliation_rolls_back_legacy_writes(tmp_path, monkeypa
 
     assert not report.ok
     assert "prior-value mismatch" in report.stages[-1].summary
+    assert report.stages[0].detail["weapon_applied"] == 1
+    assert report.stages[1].detail["text_applied"] == 1
     assert cfg.db.read_bytes() == before
+
+
+def test_lock_timeout_aborts_before_either_legacy_write(tmp_path, monkeypatch):
+    cfg = _fixture(tmp_path)
+    cfg.source_reconcile_manifest = _write(tmp_path / "official.json", {"patches": [
+        _patch("abilities", "rule", "text_zh", "Initial wording", "Older official rule")]})
+    monkeypatch.setattr(update, "_RESTORE_STAGES", update._RESTORE_STAGES[:3])
+    before = cfg.db.read_bytes()
+    with closing(sqlite3.connect(cfg.db)) as blocker:
+        blocker.execute("BEGIN IMMEDIATE")
+
+        def release_at_next_stage(index, total, title):
+            # A fall-through can now acquire a new connection and commit.
+            if index == 2:
+                blocker.rollback()
+
+        monkeypatch.setattr(update, "_banner", release_at_next_stage)
+        report = update.restore_authority_layers(cfg)
+
+    assert cfg.db.read_bytes() == before
+    assert report.aborted_at == "stage_fp_errata"
+    assert len(report.stages) == 1
+    assert "database is locked" in report.stages[0].summary
+
+
+def test_sqlite_transaction_rollback_surfaces_original_error(tmp_path, monkeypatch):
+    cfg = _fixture(tmp_path)
+    monkeypatch.setattr(update, "_RESTORE_STAGES", update._RESTORE_STAGES[:3])
+    with closing(sqlite3.connect(cfg.db)) as conn, conn:
+        conn.execute("""CREATE TRIGGER reject_rule BEFORE UPDATE ON abilities BEGIN
+                        SELECT RAISE(ROLLBACK, 'rule drift'); END""")
+    before = cfg.db.read_bytes()
+
+    # The trigger rolls back the preceding weapon write as well as its own stage.
+    with pytest.raises(sqlite3.IntegrityError, match="rule drift"):
+        update.restore_authority_layers(cfg)
+
+    assert cfg.db.read_bytes() == before
+
+
+@pytest.mark.parametrize("ap", ["-3", "-2", "-1"], ids=["reviewed", "stale-ap", "unknown-ap"])
+def test_intermediate_official_weapon_checkpoint(tmp_path, monkeypatch, ap):
+    cfg = _fixture(tmp_path)
+    with closing(sqlite3.connect(cfg.db)) as conn, conn:
+        conn.execute("ALTER TABLE weapons ADD COLUMN ap TEXT")
+        conn.execute("UPDATE weapons SET ap=?", (ap,))
+    first = _patch("weapons", "kairos_w2", "a", "D6+6", "D3+6")
+    first["from"]["ap"], first["to"]["ap"] = "-2", "-3"
+    second = _patch("weapons", "kairos_w2", "a", "D3+6", "D3+3")
+    cfg.source_reconcile_manifest = _write(tmp_path / "ordered.json", {"revisions": [
+        {"source_date": "2026-09-14", "patches": [first]},
+        {"source_date": "2026-09-30", "patches": [second]}]})
+    monkeypatch.setattr(update, "_RESTORE_STAGES", update._RESTORE_STAGES[:3])
+    before = cfg.db.read_bytes()
+
+    report = update.restore_authority_layers(cfg)
+
+    if ap != "-3":
+        assert report.aborted_at == "stage_source_reconcile"
+        assert "prior-value mismatch" in report.stages[-1].summary
+        assert cfg.db.read_bytes() == before
+    else:
+        assert report.ok
+        assert report.stages[0].detail["weapon_superseded"] == 1
+        assert report.stages[-1].detail == {"applied": 1, "already": 1, "inserted": 0, "total": 2}
+        with closing(sqlite3.connect(cfg.db)) as conn:
+            assert conn.execute("SELECT a, ap FROM weapons").fetchone() == ("D3+3", "-3")
 
 
 def test_selected_transition_supersedes_exact_legacy_values_only(tmp_path, monkeypatch):
@@ -66,6 +138,7 @@ def test_selected_transition_supersedes_exact_legacy_values_only(tmp_path, monke
         _patch("weapons", "kairos_w2", "a", "D6+6", "D3+6")]}]})
     cfg.source_reconcile_manifest = manifest
     monkeypatch.setattr(update, "_RESTORE_STAGES", update._RESTORE_STAGES[:3])
+    assert update.restore_authority_layers(cfg).ok
     before = cfg.db.read_bytes()
 
     report = update.restore_authority_layers(cfg)
@@ -73,9 +146,10 @@ def test_selected_transition_supersedes_exact_legacy_values_only(tmp_path, monke
     assert report.ok
     assert report.stages[0].detail["weapon_applied"] == 0
     assert report.stages[1].detail["text_mismatch"] == []
-    assert cfg.db.read_bytes() == before or report.stages[2].detail["applied"] == 0
+    assert report.stages[2].detail["applied"] == 0
+    assert cfg.db.read_bytes() == before
     with closing(sqlite3.connect(cfg.db)) as conn, conn:
-        conn.execute("UPDATE abilities SET text_zh='Unreviewed drift'")
+        conn.execute("UPDATE abilities SET text_zh='Unreviewed drift' WHERE id='rule'")
     before = cfg.db.read_bytes()
     report = update.restore_authority_layers(cfg)
     assert not report.ok
