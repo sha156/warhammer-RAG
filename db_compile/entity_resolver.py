@@ -75,7 +75,11 @@ def _sep_normalized(name: str) -> str:
 _FACTION_QUALIFIED = re.compile(r"^(?P<base>.+?)\s*[（(]\s*(?P<faction>[^()（）]+)\s*[)）]$")
 # The short Chinese name is also the exact name of the Space Marine Chaplain.
 # Recognize the Sororitas usage only when the qualifier explicitly selects AS.
-_FACTION_UNIT_ALIASES = {("AS", "牧师"): "MINISTORUM PRIEST"}
+_FACTION_UNIT_ALIASES = {
+    ("AS", "牧师"): "MINISTORUM PRIEST",
+    ("AS", "战斗修女小队"): "BATTLE SISTERS SQUAD",
+    ("AoI", "战斗修女小队"): "SISTERS OF BATTLE SQUAD",
+}
 
 
 @dataclass(frozen=True)
@@ -158,8 +162,9 @@ class EntityResolver:
         self._faction_names = {fid: {fid.casefold(), zh.casefold()}
                                for fid, zh in FACTION_NAMES.items()}
         self._faction_names.setdefault("AoI", set()).update(
-            {"agents of the imperium", "imperial agents", "帝国特工", "帝国密探"})
-        self._faction_names.setdefault("AS", set()).update({"修女会", "战斗修女"})
+            {"agents of the imperium", "imperial agents", "帝国特工", "帝国密探", "帝国特勤"})
+        self._faction_names.setdefault("AS", set()).update(
+            {"修女会", "战斗修女", "adeptus sororitas"})
         # 分隔号归一化的中文索引（见 _sep_normalized）。值为 None ⇒ 该归一键被多个不同
         # 实体共用，属于真歧义，宁可不解析也不猜。
         self._zh_norm_to_id: Dict[str, Optional[str]] = {}

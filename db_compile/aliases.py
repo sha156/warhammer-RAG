@@ -90,6 +90,48 @@ def populate_aliases(db_path, data_refined_dir) -> Dict[str, int]:
 BLACKFORUM_SOURCE = "blackforum"
 
 
+# Canonical IDs and Black Library spellings reviewed for the three vehicle families.
+# Source entries 827, 830 and 829 give the World Eaters display names. The
+# generic Chaos records use 猎食者, as do the Space Marines records.
+_VEHICLE_HOMONYMS = (
+    ("000002640", "000002723", "Rhino", "犀牛装甲车", "犀牛装甲车"),
+    ("000002637", "000002714", "Predator Annihilator", "歼灭者型猎食者坦克", "歼灭者型掠食者坦克"),
+    ("000002636", "000002715", "Predator Destructor", "破坏者型猎食者坦克", "破坏者型掠食者坦克"),
+)
+
+
+def _project_vehicle_homonyms(conn, pairs, en2id) -> Dict[str, str]:
+    # Older alias-only fixtures and databases may lack these display fields.
+    columns = {col[1] for col in conn.execute("PRAGMA table_info(units)")}
+    if not {"name_zh", "faction_id"} <= columns:
+        return {}
+    identities = {cid: (en, faction) for cid, en, faction in conn.execute(
+        "SELECT id, name_en, faction_id FROM units")}
+    names = {}
+    alternatives = {}
+    for we, sm, en, bare, source in _VEHICLE_HOMONYMS:
+        if identities.get(we) == ("Chaos " + en, "WE"):
+            display = "吞世者" + source
+            conn.execute("UPDATE units SET name_zh = ? WHERE id = ?", (display, we))
+            names[display] = we
+            if source != bare:
+                alternatives["吞世者" + bare] = we
+        if identities.get(sm) == (en, "SM"):
+            names[bare] = sm
+            if source != bare:
+                alternatives[source] = sm
+
+    if not alternatives:
+        return names
+    occupied = {(zh, cid) for zh, en in pairs
+                if zh in alternatives and en and (cid := en2id.get(en.strip().lower()))}
+    occupied.update(conn.execute("SELECT alias, canonical_id FROM aliases WHERE lang = 'zh'"))
+    occupied.update(conn.execute("SELECT name_zh, id FROM units WHERE name_zh IS NOT NULL"))
+    conflicting = {zh for zh, cid in occupied if zh in alternatives and alternatives[zh] != cid}
+    names.update({zh: cid for zh, cid in alternatives.items() if zh not in conflicting})
+    return names
+
+
 def populate_blackforum_aliases(db_path, pairs: List[Tuple[str, str]]) -> Dict[str, int]:
     """把黑图书馆小程序的 (中文名, 英文名) 对灌进 aliases 表（source='blackforum'）。
 
@@ -107,8 +149,11 @@ def populate_blackforum_aliases(db_path, pairs: List[Tuple[str, str]]) -> Dict[s
             if name
         }
         conn.execute("DELETE FROM aliases WHERE source = ?", (BLACKFORUM_SOURCE,))
-        matched = unmatched = skipped_no_en = collided = 0
-        zh_first: Dict[str, str] = {}  # zh → 首个 canonical_id
+        zh_first = _project_vehicle_homonyms(conn, pairs, en2id)
+        insert_alias = "INSERT INTO aliases (alias, canonical_id, lang, source) VALUES (?, ?, 'zh', ?)"
+        conn.executemany(insert_alias, ((zh, cid, BLACKFORUM_SOURCE) for zh, cid in zh_first.items()))
+        matched = len(zh_first)
+        unmatched = skipped_no_en = collided = 0
         for zh, en in pairs:
             if not zh or not _CJK.search(zh):
                 continue
@@ -127,9 +172,7 @@ def populate_blackforum_aliases(db_path, pairs: List[Tuple[str, str]]) -> Dict[s
                           f"跳过 {en}→{cid}（保留首个）")
                 continue  # 同 cid 重复对：跳过不计
             zh_first[zh] = cid
-            conn.execute(
-                "INSERT INTO aliases (alias, canonical_id, lang, source) "
-                "VALUES (?, ?, 'zh', ?)", (zh, cid, BLACKFORUM_SOURCE))
+            conn.execute(insert_alias, (zh, cid, BLACKFORUM_SOURCE))
             matched += 1
         conn.commit()
     finally:
