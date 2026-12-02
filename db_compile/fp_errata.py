@@ -58,21 +58,38 @@ def _apply_stat_patches(conn, patches: List[dict], report: Dict) -> None:
         field = p.get("field")
         uid = p.get("unit_id")
         if field not in _STAT_FIELDS or not uid:
+            if p.get("strict"):
+                raise ValueError(f"Invalid strict stat patch: {_slim(p)}")
             report["stat_invalid"].append(p)
             continue
         rows = conn.execute(
             f"SELECT rowid, {field} FROM models WHERE unit_id = ?", (uid,)).fetchall()
+        if p.get("strict"):
+            identity = conn.execute(
+                "SELECT faction_id, name_en FROM units WHERE id = ?", (uid,)).fetchone()
+            # Partial corpora can omit a unit. A present unit must match the
+            # reviewed identity and have exactly one profile.
+            if (identity is not None or rows) and (
+                identity != (p["faction"], p["unit"]) or len(rows) != 1
+            ):
+                raise ValueError(f"Strict stat patch identity/profile mismatch: {uid}")
         if len(rows) != 1:
             # 单位不存在或多 model（本层只补单 model 单位）——不猜，记下来
             report["stat_skipped"].append(
                 {**_slim(p), "reason": f"{len(rows)} model rows"})
             continue
         rowid, cur = rows[0]
-        gc, gf, gt = _guard_norm(cur), _guard_norm(p.get("from")), _guard_norm(p.get("to"))
+        if p.get("strict"):
+            gc, gf, gt = cur, p["from"], p["to"]
+        else:
+            gc, gf, gt = _guard_norm(cur), _guard_norm(p.get("from")), _guard_norm(p.get("to"))
         if gc == gt:
             report["stat_already"] += 1            # 幂等：已是目标值
             continue
         if gc != gf:
+            if p.get("strict"):
+                raise ValueError(f"Strict stat patch from-guard mismatch: {uid}.{field} "
+                                 f"expected {p['from']!r} or {p['to']!r}, got {cur!r}")
             # 库现值既非 from 也非 to：上游动过，让路不盲覆盖
             report["stat_mismatch"].append(
                 {**_slim(p), "db_now": cur})
@@ -80,11 +97,13 @@ def _apply_stat_patches(conn, patches: List[dict], report: Dict) -> None:
         conn.execute(
             f"UPDATE models SET {field} = ? WHERE rowid = ?", (p["to"], rowid))
         report["stat_applied"] += 1
-        report["stat_changes"].append(
-            {**_slim(p), "from": cur, "to": p["to"]})
+        change = {**_slim(p), "from": cur, "to": p["to"]}
+        if p.get("strict"):
+            change.update(unit_id=uid, source=p["src"], source_sha256=p["source_sha256"])
+        report["stat_changes"].append(change)
 
 
-def _apply_weapon_patches(conn, patches: List[dict], report: Dict) -> None:
+def _apply_weapon_patches(conn, patches: List[dict], report: Dict, superseding) -> None:
     """武器级真漂移补丁（weapons 表）。与 stat 补丁同守卫：库现值==from 才改，
     已是 to 幂等跳过，既非 from 也非 to 则跳过告警；按 unit_id+name_en 精确定位，
     非唯一一行则不猜、记 skipped（同一单位同名武器多 profile 时须先在 patch 里消歧）。"""
@@ -96,13 +115,17 @@ def _apply_weapon_patches(conn, patches: List[dict], report: Dict) -> None:
             report["weapon_invalid"].append(p)
             continue
         rows = conn.execute(
-            f"SELECT rowid, {field} FROM weapons "
+            f"SELECT rowid, id, {field} FROM weapons "
             "WHERE unit_id = ? AND name_en = ? COLLATE NOCASE", (uid, wname)).fetchall()
         if len(rows) != 1:
             report["weapon_skipped"].append(
                 {**_slim(p), "weapon": wname, "reason": f"{len(rows)} weapon rows"})
             continue
-        rowid, cur = rows[0]
+        rowid, weapon_id, cur = rows[0]
+        newer = superseding.get(("weapons", weapon_id, field), {})
+        if p.get("to") in newer and cur == newer[p["to"]]:
+            report["weapon_superseded"] += 1
+            continue
         gc, gf, gt = _guard_norm(cur), _guard_norm(p.get("from")), _guard_norm(p.get("to"))
         if gc == gt:
             report["weapon_already"] += 1
@@ -232,29 +255,48 @@ def _insert_new_units(conn, units: List[dict], report: Dict) -> None:
         report["units_inserted"].append(f"{fac}:{name}")
 
 
-def apply_fp_errata(db_path, patches: dict) -> Dict:
-    """应用 fp_errata 补丁到库，返回结构化报告（含逐条改动与告警）。"""
+def apply_fp_errata(db_path, patches: dict, *, connection=None, superseding=None,
+                    historical_snapshot=None) -> Dict:
+    """Apply errata and historical prices within a caller-owned or local transaction."""
     report = {
         "stat_applied": 0, "stat_already": 0,
         "stat_changes": [], "stat_mismatch": [], "stat_skipped": [], "stat_invalid": [],
-        "weapon_applied": 0, "weapon_already": 0,
+        "weapon_applied": 0, "weapon_already": 0, "weapon_superseded": 0,
         "weapon_changes": [], "weapon_mismatch": [], "weapon_skipped": [],
         "weapon_invalid": [],
         "kw_applied": 0, "kw_already": 0,
         "kw_changes": [], "kw_skipped": [], "kw_invalid": [],
         "units_inserted": [], "units_exist": [], "units_id_conflict": [],
     }
-    conn = sqlite3.connect(str(db_path))
+    conn = connection if connection is not None else sqlite3.connect(str(db_path))
     try:
+        if connection is None:
+            conn.execute("BEGIN IMMEDIATE")
         _apply_stat_patches(conn, patches.get("stat_patches", []), report)
-        _apply_weapon_patches(conn, patches.get("weapon_patches", []), report)
+        _apply_weapon_patches(conn, patches.get("weapon_patches", []), report, superseding or {})
         _apply_keyword_patches(conn, patches.get("keyword_patches", []), report)
         _insert_new_units(conn, patches.get("new_units", []), report)
-        conn.commit()
+        if patches.get("restore_historical_prices"):
+            from db_compile.mfm_history import apply_historical_prices
+            report["historical_prices"] = apply_historical_prices(conn, historical_snapshot)
+        if connection is None:
+            conn.commit()
     finally:
-        conn.close()
+        if connection is None:
+            conn.close()
     return report
 
 
-def apply_from_file(db_path, patches_path) -> Dict:
-    return apply_fp_errata(db_path, load_patches(patches_path))
+def historical_price_warnings(report: dict) -> List[str]:
+    history = report.get("historical_prices", {})
+    warnings = []
+    if history.get("status") == "unavailable":
+        warnings.append(f"Historical MFM snapshot unavailable: {history['snapshot']}")
+    if history.get("membership_blocked"):
+        warnings.append("Historical prices left untouched without explicit mfm.current=false: "
+                        + ", ".join(history["membership_blocked"]))
+    return warnings
+
+
+def apply_from_file(db_path, patches_path, **kwargs) -> Dict:
+    return apply_fp_errata(db_path, load_patches(patches_path), **kwargs)

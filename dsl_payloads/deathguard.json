@@ -184,6 +184,29 @@
     "from_table": "detachments",
     "from_id": "000010122",
     "from_column": "rule_text"
+   },
+   "reviewed_revision": {
+    "prior_text_sha256": "eb968fcc01203eead70cf1aac0f6f804564fbe6909ae2a9a55e5b905f4722707",
+    "provenance": {
+     "current_text": "At the end of your Command phase, if a friendly DEATH GUARD unit is controlling an objective, that objective is secured. Until you lose control of that objective, while an enemy unit is within range of that objective, that enemy unit is Afflicted (pg 71).",
+     "text_sha256": "2cee9d15f44ff0450d9dcc272edf90fdd9429152693c0ea81ef4f55a24029d3e",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_death_guard-bp5c8lcjq6-i4ew7urwyk.pdf",
+      "sha256": "ebf3f985bad14fe61b0224fc0ba35bab952d4306ab5691629b599114086cb2dd",
+      "page": 7,
+      "version": "1.3",
+      "source_date": "2026-09-30",
+      "kind": "official-faction-pack",
+      "title": "Faction Pack: Death Guard"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "巩固目标点并使范围内的敌方单位感染。目标控制、范围与敌方状态未建模。"
+     ]
+    }
    }
   },
   {

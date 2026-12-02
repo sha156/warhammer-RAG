@@ -130,7 +130,7 @@ export default function CodexPage() {
     const request = cardRequests.current.start();
     setCard(null);
     setLoadingCard(true);
-    fetchUnitCard(uid, l, request.signal)
+    fetchUnitCard(uid, l, request.signal, showLegacy)
       .then((next) => { if (request.isCurrent()) { setCard(next); setError(null); } })
       .catch((e) => {
         if (request.isCurrent()) setError(apiError(e));
@@ -240,14 +240,14 @@ export default function CodexPage() {
             <button
               type="button"
               onClick={() => setShowLegacy((v) => !v)}
-              title="显示未匹配到当前 MFM 的条目；未匹配不等于已确认退环境"
+              title="显示历史归档及未匹配到当前 MFM 的单位"
               className={`clip-slant-8 flex-none border px-3.5 py-1.5 font-cond text-[13px] tracking-[1.5px] uppercase hover:brightness-125 ${
                 showLegacy
                   ? "border-tau/60 bg-[#0d2a30] text-cyan-glow"
                   : "border-[#2b423d] bg-[#101b1e] text-[#a9bcb6]"
               }`}
             >
-              {showLegacy ? "未匹配 · 显示中" : "含未匹配条目"}
+              {showLegacy ? "历史与未匹配 · 显示中" : "含历史与未匹配条目"}
             </button>
           </div>
 
@@ -325,7 +325,15 @@ export default function CodexPage() {
                   载入兵牌……
                 </div>
               ) : card ? (
-                <Datasheet card={card} primaryEn={lang === "en"} />
+                <>
+                  {card.lifecycle && (
+                    <p className="mb-3 border border-gold/50 bg-panel px-4 py-3 text-sm text-gold">
+                      {lang === "en" ? "Historical datasheet" : "历史兵牌"} · {card.lifecycle.source}
+                      {" "}({card.lifecycle.revision}) · {card.lifecycle.reason}
+                    </p>
+                  )}
+                  <Datasheet card={card} primaryEn={lang === "en"} />
+                </>
               ) : (
                 <div className="border border-dashed border-panel-line bg-[#0d1517] px-4 py-16 text-center font-cond text-[14px] tracking-[1px] text-[#5c6f6a] uppercase">
                   ← 选择左侧单位查看兵牌

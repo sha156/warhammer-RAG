@@ -2044,7 +2044,30 @@
     "text_sha256": "3ee744662bd865f3d12302e929496121223d30f717b54ddb299777a1395061f4"
    },
    "encoded_by": "manual-2026-07-21",
-   "weapon_filter": ""
+   "weapon_filter": "",
+   "reviewed_revision": {
+    "prior_text_sha256": "3ee744662bd865f3d12302e929496121223d30f717b54ddb299777a1395061f4",
+    "provenance": {
+     "current_text": "Officer model only. Each time an enemy unit is set up within 8\" of the bearer’s unit, the bearer can issue one Order. This is not counted towards the number of Orders the bearer can issue in a battle round.",
+     "text_sha256": "41a5c10428e7a52d5d3e3818d4f9e2d0e88a6b55f55dcbcaa41b7167080cc6a3",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_astra_militarum-1hevkhdpmv-stfkch2tsz.pdf",
+      "sha256": "909c055003341a6f45088825b84648adce72f69e97701e744cbe3b0fb41bfc8c",
+      "page": 23,
+      "version": "1.3",
+      "source_date": "2026-09-30",
+      "kind": "official-faction-pack",
+      "title": "Faction Pack: Astra Militarum"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "敌方单位布置在 8 寸内时可额外下达命令。命令与部署未建模。"
+     ]
+    }
+   }
   },
   {
    "table": "enhancements",
@@ -2507,7 +2530,30 @@
     "text_sha256": "3f70fc77b06b41f61e1f6bcfa851cc585bf876fcb70db6fc6b5677b2e5bd6dc2"
    },
    "encoded_by": "manual-2026-07-21",
-   "weapon_filter": ""
+   "weapon_filter": "",
+   "reviewed_revision": {
+    "prior_text_sha256": "3f70fc77b06b41f61e1f6bcfa851cc585bf876fcb70db6fc6b5677b2e5bd6dc2",
+    "provenance": {
+     "current_text": "Astra Militarum Infantry model only. Each time an enemy <span class=\"kwb\">INFANTRY</span> or <span class=\"kwb\">MOUNTED</span> unit ends a Normal, Advance, Charge or Fall Back move within 8\" of the bearer’s unit, roll one D6: on a 4+, until the start of your next turn, that enemy unit is stunned. While a unit is stunned, each time a model in that unit makes an attack, subtract 1 from the Hit roll.",
+     "text_sha256": "903ebe1588f766b7fcc9132c324964963ef91732f17ca040b8ffe056deeb1ad8",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_astra_militarum-1hevkhdpmv-stfkch2tsz.pdf",
+      "sha256": "909c055003341a6f45088825b84648adce72f69e97701e744cbe3b0fb41bfc8c",
+      "page": 23,
+      "version": "1.3",
+      "source_date": "2026-09-30",
+      "kind": "official-faction-pack",
+      "title": "Faction Pack: Astra Militarum"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "敌方步兵或骑乘单位在 8 寸内结束指定移动时可能陷入 stunned。移动触发与敌方状态未建模。"
+     ]
+    }
+   }
   },
   {
    "table": "enhancements",

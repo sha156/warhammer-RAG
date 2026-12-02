@@ -12,14 +12,18 @@ import logging
 import re
 import threading
 import unicodedata
+from contextlib import closing
+from dataclasses import asdict
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Optional
 
 from db_compile.calc_points import UnitPoints, calc_points as _calc_points_impl
 from db_compile.entity_resolver import EntityResolver, load_unit_aliases
+from db_compile.lifecycle import Lifecycle, read_only
 from db_compile.tool_provenance import body_sources, citation, with_ledger_points_sources
 from wiki_engine.models import WikiIndexEntry, WikiPage, slugify
+from wiki_engine.lifecycle import current_page
 from wiki_engine.operations.query_op import (
     find_entity, find_entity_by_id, find_title_substring_entries, load_entry_page, load_index)
 
@@ -57,14 +61,27 @@ def _import_app():
 # ── ①③⑪ 查询类：wiki_engine 只读封装 ──────────────────────────────
 
 def search_wiki(query: str, wiki_root: Optional[Path] = None) -> Dict[str, Any]:
-    """LLM Wiki Query：先查 index.md 定位，再全文检索（wiki_engine.operations.query_op）。"""
+    """Return a canonical entity page or search indexed wiki titles and summaries."""
     wiki_root = wiki_root or WIKI_ROOT
-    index = load_index(wiki_root)
+    resolved = entity_resolver(query)
+    if resolved["confidence"] == "ambiguous":
+        return {"found": True, "page": None, "results": [],
+                "resolved_via": resolved, "note": resolved["note"]}
+
+    index = _current_wiki_index(wiki_root, Lifecycle.from_path(DB_PATH))
     if not index:
         return {"found": False, "page": None, "results": [],
                 "note": "wiki/index.md 不存在或为空"}
 
-    page = find_entity(query, index, wiki_root)
+    canonical_id = resolved["canonical_id"] if resolved["confidence"] == "exact" else None
+    page = find_entity(query, index, wiki_root, exact=bool(canonical_id))
+    if canonical_id and (page is None or page.fm.id != canonical_id):
+        canonical_page = find_entity_by_id(canonical_id, index, wiki_root)
+        if canonical_page is not None:
+            page = canonical_page
+        elif not (_is_legacy_entity_page(page, resolved["name_en"])
+                  and entity_resolver(resolved["name_en"])["confidence"] != "ambiguous"):
+            return {"found": False, "page": None, "results": [], "resolved_via": resolved}
     if page is not None:
         return {"found": True, "page": page, "results": []}
 
@@ -243,12 +260,38 @@ def _source_price_result(name: str, db_path: Optional[Path],
     return result
 
 
+def _battle_sisters_ambiguity(name: str, db_path: Optional[Path]) -> Optional[Dict[str, Any]]:
+    """Disclose the reviewed Chinese homonym across two different English names."""
+    if name.strip() != "战斗修女小队" or db_path is None or not Path(db_path).exists():
+        return None
+
+    import sqlite3
+    from contextlib import closing
+
+    with closing(sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+        rows = conn.execute(
+            "SELECT id, name_en, faction_id FROM units "
+            "WHERE (id = '000000903' AND name_en = 'Battle Sisters Squad' AND faction_id = 'AS') "
+            "OR (id = '000003818' AND name_en = 'Sisters of Battle Squad' AND faction_id = 'AoI') "
+            "ORDER BY id").fetchall()
+    if len(rows) != 2:
+        return None
+    preview = [{"candidate": f"{en} ({faction})", "unit_id": cid, "faction": faction}
+               for cid, en, faction in rows]
+    return {"confidence": "ambiguous", "canonical_id": None, "name_en": None,
+            "candidates": [row["candidate"] for row in preview], "candidates_preview": preview,
+            "suggestions": [], "note": _RESOLVER_AMBIGUOUS_NOTE}
+
+
 def entity_resolver(name: str, resolver: Optional[EntityResolver] = None) -> Dict[str, Any]:
     """中文名/英文名/社区俗名 → canonical id（db_compile.entity_resolver）。
 
     解析不到时**必须**把「这条路径没命中」与「这个东西不存在」的界线说穿（见上方注释）。
     """
     r = resolver or _get_default_resolver()
+    homonym = _battle_sisters_ambiguity(name, getattr(r, "db_path", None))
+    if homonym:
+        return homonym
     result = r.resolve(name)
     archived = _archived_record(name, resolver=r)
     if archived:
@@ -302,6 +345,11 @@ def _entity_page_result(page: WikiPage, resolved_via: Any,
             out["note"] = note
         _attach_official_abilities(out, page, official)
     return out
+
+
+def _is_legacy_entity_page(page: Optional[WikiPage], name_en: Optional[str]) -> bool:
+    return bool(page and name_en and not str(page.fm.id).isdigit()
+                and (page.fm.name_en or "").casefold() == name_en.casefold())
 
 
 # Why (benchmark #41, Boyz): the generated page's 技能 section prefers the
@@ -391,34 +439,77 @@ def _has_competing_name(key: str, hit: WikiIndexEntry, index: List[WikiIndexEntr
     return False
 
 
+def _current_wiki_index(wiki_root, policy):
+    index = load_index(wiki_root)
+    if policy is None or not (policy.decisions or policy.containers):
+        return index
+    return [entry for entry in index
+            if (page := load_entry_page(entry, wiki_root)) is None or current_page(page.fm, policy)]
+
+
+def _lifecycle_lookup(db_path, policy, query, *, by_id=False):
+    if policy is None or not policy.decisions:
+        return []
+    from db_compile.lifecycle_lookup import historical_candidates
+    with closing(read_only(db_path)) as conn:
+        return historical_candidates(conn, policy, query, by_id=by_id)
+
+
 def get_entity(
     name_or_id: str,
     wiki_root: Optional[Path] = None,
     resolver: Optional[EntityResolver] = None,
     app_path: Optional[Path] = None,
+    *,
+    include_historical: bool = False,
 ) -> Dict[str, Any]:
-    """读实体页；先直接查 wiki，未命中则走「社区俗名 → 规则书译名」自动实体解析后重试。
-
-    wiki/index.md 目前只索引中文名（title_en 恒为 None，P1 既有限制，不在本迭代改动），
-    所以别名解析优先用 app.py 的 UNIT_ALIASES（俗名 → 规则书中文名）直接重试 wiki 查找；
-    entity_resolver 的 canonical_id/name_en 结果仍一并返回供上层引用/反问歧义候选。
-    """
+    """Read the wiki page for a name or ID, preserving canonical unit identity."""
     wiki_root = wiki_root or WIKI_ROOT
     app_path = app_path or APP_PATH
     path = getattr(resolver, "db_path", None) if resolver is not None else DB_PATH
-    price = _source_price_result(name_or_id, path, resolver)
+    homonym = _battle_sisters_ambiguity(name_or_id, path)
+    if homonym:
+        return {"found": False, "page": None, "resolved_via": homonym, "note": homonym["note"]}
+    policy = Lifecycle.from_path(path)
+    matches = _lifecycle_lookup(path, policy, name_or_id, by_id=True)
+    exact_archived = any(m["lifecycle"] for m in matches)
+    if not exact_archived:
+        matches = _lifecycle_lookup(path, policy, name_or_id)
+        if policy and policy.decisions and not any(m["lifecycle"] for m in matches):
+            alias = load_unit_aliases(app_path).get(name_or_id)
+            if alias:
+                matches = _lifecycle_lookup(path, policy, alias)
+    archived_matches = [m for m in matches if m["lifecycle"]]
+    if archived_matches and (exact_archived or include_historical is True):
+        if len(matches) != 1:
+            return {"found": False, "page": None, "ambiguous": True,
+                    "candidates": [{k: v for k, v in m.items() if k != "record"} for m in matches],
+                    "note": "同名历史身份有歧义，请用准确 ID 查询。"}
+        hit = archived_matches[0]
+        from wiki_engine.lifecycle import historical_page
+        page = historical_page(wiki_root, hit, policy)
+        return {"found": True, "page": page, "historical_record": hit,
+                "lifecycle": hit["lifecycle"], "note": "历史资料，不用于现行玩法。"}
+    if archived_matches and len(archived_matches) == len(matches):
+        return {"found": False, "page": None, "note": "只匹配到历史资料。请使用准确 ID 或历史查询。"}
+    price =_source_price_result(name_or_id, path, resolver)
     if price is not None:
         return price
     archived = _archived_record(name_or_id, resolver=resolver)
     if archived:
         return {**_historical_result(archived), "page": None, "resolved_via": None}
-    index = load_index(wiki_root)
+    index = _current_wiki_index(wiki_root, policy)
     resolver = resolver or _get_default_resolver()
     retired_alias = resolver.resolve_retired_alias(name_or_id)
     reviewed_ambiguity = retired_alias is not None and retired_alias.confidence == "ambiguous"
-    page = None if reviewed_ambiguity else find_entity(name_or_id, index, wiki_root, exact=True)
-    if page is not None:
-        return _entity_page_result(page, None, path)
+    resolved = entity_resolver(name_or_id, resolver=resolver)
+    confidence = resolved["confidence"]
+    canonical_id = resolved["canonical_id"] if confidence == "exact" else None
+    direct_page = None
+    if confidence != "ambiguous":
+        direct_page = find_entity(name_or_id, index, wiki_root, exact=True)
+        if direct_page is not None and (not canonical_id or direct_page.fm.id == canonical_id):
+            return _entity_page_result(direct_page, None, path)
 
     if name_or_id.strip().isdigit():
         page = find_entity_by_id(name_or_id.strip(), index, wiki_root)
@@ -427,27 +518,31 @@ def get_entity(
                 page, {"canonical_id": name_or_id.strip(), "confidence": "exact"}, path)
 
     alias_target = load_unit_aliases(app_path).get(name_or_id)
-    if alias_target and not reviewed_ambiguity:
-        page = find_entity(alias_target, index, wiki_root, exact=True)
-        if page is not None:
-            return _entity_page_result(page, {"alias_target": alias_target}, path)
+    alias_page = None
+    if alias_target and confidence != "ambiguous":
+        alias_page = find_entity(alias_target, index, wiki_root, exact=True)
+        if alias_page is not None and (not canonical_id or alias_page.fm.id == canonical_id):
+            return _entity_page_result(alias_page, {"alias_target": alias_target}, path)
 
-    resolved = entity_resolver(name_or_id, resolver=resolver)
-    if resolved["name_en"]:
+    if resolved["canonical_id"]:
         # Re-querying by English name discards the resolved faction and misses
         # translated index titles. Keep the identity all the way to the page.
         page = find_entity_by_id(str(resolved["canonical_id"]), index, wiki_root)
-        same_name = entity_resolver(resolved["name_en"], resolver=resolver)
-        if page is None and same_name["confidence"] != "ambiguous":
+        name_en = resolved["name_en"]
+        same_name = entity_resolver(name_en, resolver=resolver) if name_en else {}
+        if page is None and name_en and same_name["confidence"] != "ambiguous":
             # Older hand-authored pages use slug IDs. Keep their unique-name
             # lookup, but never replace a numeric canonical ID with another.
-            legacy = find_entity(resolved["name_en"], index, wiki_root, exact=True)
-            if (legacy is not None and not str(legacy.fm.id).isdigit()
-                    and (legacy.fm.name_en or "").casefold() == resolved["name_en"].casefold()):
+            if _is_legacy_entity_page(direct_page, name_en):
+                return _entity_page_result(direct_page, None, path)
+            if _is_legacy_entity_page(alias_page, name_en):
+                return _entity_page_result(alias_page, {"alias_target": alias_target}, path)
+            legacy = find_entity(name_en, index, wiki_root, exact=True)
+            if _is_legacy_entity_page(legacy, name_en):
                 page = legacy
         if page is not None:
             out = _entity_page_result(page, resolved, path)
-            if same_name["confidence"] == "ambiguous":
+            if same_name.get("confidence") == "ambiguous":
                 out["same_name_candidates"] = same_name["candidates"]
                 out["note"] = out.get("note", "") + (
                     "本页阵营：" + page.fm.faction + "。同名单位的阵营候选："
@@ -625,7 +720,13 @@ def _same_name_disclosure(
 
 
 def _point_citation(value: UnitPoints) -> Dict[str, Any]:
-    return {"points_sources": [value.points_source]} if value.points_source else {}
+    out = {"points_sources": [value.points_source]} if value.points_source else {}
+    if value.lifecycle:
+        out["lifecycle"] = asdict(value.lifecycle)
+    if value.historical_points_source:
+        out["historical_points"] = value.historical_points
+        out["historical_points_source"] = value.historical_points_source
+    return out
 
 
 def _published_mfm_links(unit: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -642,6 +743,8 @@ def calc_points(
     unit_list: List[str],
     db_path: Optional[Path] = None,
     resolver: Optional[EntityResolver] = None,
+    *,
+    include_historical: bool = False,
 ) -> Dict[str, Any]:
     """精确算分（SQLite，db_compile.calc_points）。点数缺失时诚实报告原因，不编造数值。
 
@@ -672,11 +775,26 @@ def calc_points(
     db_path = db_path or DB_PATH
     if not Path(db_path).exists():
         return {"found": False, "units": [], "note": "wh40k.sqlite 不存在，需先跑 db_compile"}
-    results = _calc_points_impl(db_path, list(unit_list))
+    point_options = {"include_historical": True} if include_historical is True else {}
+    results = _calc_points_impl(db_path, list(unit_list), **point_options)
     units: List[Dict[str, Any]] = []
     unresolved: List[str] = []
     ambiguous_queries: List[str] = []
     for query, r in zip(unit_list, results):
+        homonym = _battle_sisters_ambiguity(str(query), db_path)
+        if homonym:
+            candidates = homonym["candidates_preview"]
+            values = _calc_points_impl(db_path, [candidate["unit_id"] for candidate in candidates])
+            units.append({
+                "unit_id": None, "name_en": None, "points": None,
+                "query": str(query), "ambiguous": True, "candidates": homonym["candidates"],
+                "same_name_other_factions": [
+                    {**candidate, "points": value.points, **_point_citation(value)}
+                    for candidate, value in zip(candidates, values)],
+                "note": _SAME_NAME_CROSS_FACTION_NOTE,
+            })
+            ambiguous_queries.append(str(query))
+            continue
         canonical_qualified = None
         if (isinstance(query, str) and query.strip().endswith((")", "）"))
                 and not query.strip().startswith(("@mfm:", "@literal:"))):
@@ -759,7 +877,7 @@ def calc_points(
             units.append(with_ledger_points_sources(official))
             continue
         if canonical_id:
-            retry = _calc_points_impl(db_path, [canonical_id])[0]
+            retry = _calc_points_impl(db_path, [canonical_id], **point_options)[0]
             if retry.note != UNKNOWN_UNIT_NOTE:
                 entry: Dict[str, Any] = {
                     "unit_id": retry.unit_id, "name_en": retry.name_en,
@@ -878,6 +996,9 @@ def get_datasheet(
         return {"found": False, "datasheet": None,
                 "note": "wh40k.sqlite 不存在，需先跑 db_compile build"}
 
+    homonym = _battle_sisters_ambiguity(name_or_id, db_path)
+    if homonym:
+        return {**homonym, "found": False, "datasheet": None, "reason": "ambiguous"}
     price = _source_price_result(name_or_id, db_path, resolver)
     if price is not None:
         return price
@@ -935,6 +1056,11 @@ def get_datasheet(
     # Keep the compact names at the wire head and the full official rows at the
     # tail. Long weapon and translation tables can occupy the middle.
     with closing(sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+        decision = Lifecycle(conn).unit_decision(conn, ds.unit_id)
+        if decision:
+            return {"found": False, "datasheet": None, "reason": "unit_retired",
+                    "lifecycle": asdict(decision),
+                    "note": "该兵牌已归档。可用准确 ID 调用 get_entity 查询历史资料。"}
         body = body_sources(conn, ds.unit_id)
         abilities = load_abilities(conn, ds.unit_id)
     out: Dict[str, Any] = {"found": True, "ability_index": ability_index, "body_sources": body,
@@ -1274,12 +1400,28 @@ def simulate_combat_resolved(
     import sqlite3
     from contextlib import closing
     from db_compile.coverage_notes import CoverageError, body_support
+    from engines.simulator.profile import unavailable_choice
     coverage_warnings = []
     reverse_body = bool(options.get("reverse") or options.get("defender_loadout"))
     try:
         with closing(sqlite3.connect(str(db_path))) as conn:
+            policy = Lifecycle(conn)
             decisions = []
             for side, subject in (("attacker", a), ("defender", d)):
+                lifecycle = policy.unit_decision(conn, subject["canonical_id"])
+                if lifecycle:
+                    return {"ok": False, "modeled": False, "tool": "simulate_combat",
+                            "reason": "unit_retired", "lifecycle": asdict(lifecycle),
+                            "note": f"{subject['name_en']} 已归档，无法用于现行模拟。"}
+                prefix = "" if side == "attacker" else "defender_"
+                unavailable = unavailable_choice(
+                    conn, policy, subject["canonical_id"],
+                    options.get(prefix + "detachment"), options.get(prefix + "enhancements"),
+                )
+                if unavailable:
+                    reason, label = unavailable
+                    return {"ok": False, "modeled": False, "tool": "simulate_combat",
+                            "reason": reason, "note": f"所选「{label}」已归档或属于其他游戏模式。"}
                 fields = {"models", "keywords", "composition", "abilities"}
                 if side == "attacker" or reverse_body:
                     fields.update(("weapons", "equipment"))
@@ -1594,13 +1736,13 @@ def archive_answer(title: str, content: str) -> Dict[str, Any]:
 PUBLIC_TOOL_ARGUMENTS = MappingProxyType({
     "list_faction_units": frozenset({"faction", "offset", "limit"}),
     "search_wiki": frozenset({"query"}),
-    "get_entity": frozenset({"name_or_id"}),
+    "get_entity": frozenset({"name_or_id", "include_historical"}),
     "get_keyword_definition": frozenset({"keyword"}),
     "judge_fight_order": frozenset({"ctx"}),
     "simulate_combat": frozenset({"attacker", "defender", "options"}),
     "validate_roster": frozenset({"roster_text"}),
     "critique_roster": frozenset({"roster_text"}),
-    "calc_points": frozenset({"unit_list"}),
+    "calc_points": frozenset({"unit_list", "include_historical"}),
     "get_datasheet": frozenset({"name_or_id"}),
     "get_weapon_profile": frozenset({"name", "offset"}),
     "archive_answer": frozenset({"title", "content"}),

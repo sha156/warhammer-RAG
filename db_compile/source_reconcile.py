@@ -11,14 +11,15 @@ import json
 import math
 import re
 import sqlite3
-from contextlib import closing
+from contextlib import closing, nullcontext
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit
 
 
-MANIFEST = Path(__file__).with_name("source_reconcile_patches.json")
+_BOOTSTRAP_MANIFEST = Path(__file__).with_name("source_reconcile_patches.json")
+MANIFEST = _BOOTSTRAP_MANIFEST
 FIELDS = {
     "units": {"id", "faction_id", "name_en", "keywords_json", "version"},
     "models": {"unit_id", "name", "m", "t", "sv", "invuln", "w", "ld", "oc", "count_options_json"},
@@ -196,12 +197,21 @@ class RowChain:
     transitions: tuple
 
 
+def default_manifest(load_json=json.loads):
+    selected = load_json(MANIFEST.read_text(encoding="utf-8"))
+    if MANIFEST != _BOOTSTRAP_MANIFEST:
+        return selected
+    # Keep the pinned September bootstrap byte-identical; F6 is a later review.
+    preview = MANIFEST.with_name("source_reconcile_dreadherder.json")
+    return {"revisions": [selected, load_json(preview.read_text(encoding="utf-8"))]}
+
+
 def _ordered_manifests(manifest, manifests):
     if manifest is not None and manifests is not None:
         raise ValueError("Supply a legacy manifest or ordered manifests, not both")
     ordered = True
     if manifests is None:
-        manifest = manifest if manifest is not None else json.loads(MANIFEST.read_text(encoding="utf-8"))
+        manifest = manifest if manifest is not None else default_manifest()
         if not isinstance(manifest, dict):
             raise ValueError("An official manifest must be an object")
         if "revisions" in manifest:
@@ -472,7 +482,37 @@ def _validate_empty_model_target(conn, key):
         raise ValueError(f"Missing or Ambiguous exact empty model target: {key}")
 
 
-def apply_patches(db_path, manifest=None, *, manifests=None):
+def superseding_cells(conn, manifest):
+    """Protect later reviewed values from legacy corrections in this transaction."""
+    cells = {}
+    for chain in _compile_rows(_ordered_manifests(manifest, None)):
+        if chain.table not in {"abilities", "detachments", "stratagems", "weapons", "enhancements"}:
+            continue
+        row_id = dict(chain.key)["id"]
+        rows = conn.execute(f"SELECT {','.join(chain.fields)} FROM {chain.table} WHERE id=?",
+                            (row_id,)).fetchall()
+        if len(rows) != 1:
+            continue
+        actual = dict(zip(chain.fields, rows[0]))
+        position = chain.states.index(actual) if actual in chain.states else None
+        for index, transition in enumerate(chain.transitions):
+            # On drift, keep later reviewed cells intact so a legacy write
+            # cannot turn a mixed row into an acceptable earlier checkpoint.
+            # Only apply_patches may accept a checkpoint and advance the row.
+            if position is None:
+                checkpoints = chain.states[index + 1:]
+            elif index < position:
+                checkpoints = (actual,)
+            else:
+                continue
+            for field, prior in (transition["from"] or {}).items():
+                current = actual[field]
+                if current != prior and any(state[field] == current for state in checkpoints):
+                    cells.setdefault((chain.table, row_id, field), {})[prior] = current
+    return cells
+
+
+def apply_patches(db_path, manifest=None, *, manifests=None, connection=None):
     """Advance only an exact reviewed suffix; roll back every row on failure.
 
     Legacy callers pass one manifest. Ordered callers use ``manifests=[...]``
@@ -485,8 +525,10 @@ def apply_patches(db_path, manifest=None, *, manifests=None):
     chains = _compile_rows(declared)
     report = {"applied": 0, "already": 0, "inserted": 0,
               "total": sum(len(item["patches"]) for item in declared)}
-    with closing(sqlite3.connect(str(db_path))) as conn, conn:
-        conn.execute("BEGIN IMMEDIATE")
+    with (closing(sqlite3.connect(str(db_path))) if connection is None else nullcontext(connection)) as conn, (
+            conn if connection is None else nullcontext()):
+        if connection is None:
+            conn.execute("BEGIN IMMEDIATE")
         for chain in chains:
             table, key, fields = chain.table, dict(chain.key), chain.fields
             empty_model = table == "models" and key["name"] == ""

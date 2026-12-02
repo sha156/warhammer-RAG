@@ -1,0 +1,25 @@
+{
+  "source_date": "2026-12-01",
+  "patches": [
+    {
+      "table": "enhancements",
+      "key": {
+        "id": "official-preview-ork-dreadherder"
+      },
+      "from": null,
+      "to": {
+        "faction_id": "ORK",
+        "detachment_name": "Dread Mob",
+        "name": "Dreadherder",
+        "description": "BIG MEK model only. [Official preview, 2026-08-21; not verified against the released codex.] While this model is within 3\" of a friendly ORKS WALKER unit (excluding BIG MEK units): This model has Lone Operative. In your Shooting phase, you can select one friendly ORKS WALKER unit within 3\" of this model. That unit’s attacks can re-roll hit rolls of 1 until the end of the turn."
+      },
+      "source": {
+        "url": "https://www.warhammer-community.com/en-gb/articles/fvsvtvtu/build-a-better-waaagh-warhammer-community-cooks-up-their-ideal-ork-armies/",
+        "sha256": "3b54884aca266ce52cf023c40beb6487f475ce1adeca97c575e49831ed21f787",
+        "page": 1,
+        "kind": "official-preview-article",
+        "published": "2026-08-21"
+      }
+    }
+  ]
+}

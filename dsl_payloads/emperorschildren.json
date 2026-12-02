@@ -382,6 +382,31 @@
     "from_table": "detachments",
     "from_id": "fp11e-ec-host-det",
     "from_column": "rule_text"
+   },
+   "reviewed_revision": {
+    "prior_text_sha256": "a34f77de3c589e93b7a59d68f3ee5b0686081bc8712b85cd56a2f7bc325a47ec",
+    "provenance": {
+     "current_text": "When a friendly EMPEROR’S CHILDREN BATTLELINE unit is selected to make an advance/fall‑back move, that unit’s BATTLELINE models’ attacks have [SUSTAINED HITS 1] until the end of the turn.<br><br>This detachment has the HOST tag and cannot be taken with another HOST detachment.",
+     "text_sha256": "43d32f0e4d68bacf81320ae9ddafc43a948bdb4c90330142a588d42785494489",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_emperors_children-xp2mhzppxs-1cvykicdxu.pdf",
+      "sha256": "18a192a36c22468368d957aac3eb230a40c8f7bbfaefa46372d8918422b0b49a",
+      "page": 3,
+      "title": "Faction Pack: Emperor's Children",
+      "kind": "official-faction-pack",
+      "version": "1.3",
+      "source_date": "2026-09-30"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "加速或撤退触发；仅该单位的 BATTLELINE 模型获得持续命中 1。引擎不能按模型关键字限制混编单位的攻击。",
+      "HOST 分遣队互斥属于军表约束。"
+     ],
+     "requires_toggles": []
+    }
    }
   },
   {
@@ -546,7 +571,30 @@
     "synthesis": "无需合成",
     "text_sha256": "a7864ca3197b4a83f0c3aff0c800d3cc16b69b7c4d9595151d3f4cb684905866"
    },
-   "encoded_by": "manual-2026-07-19"
+   "encoded_by": "manual-2026-07-19",
+   "reviewed_revision": {
+    "prior_text_sha256": "a7864ca3197b4a83f0c3aff0c800d3cc16b69b7c4d9595151d3f4cb684905866",
+    "provenance": {
+     "current_text": "<b>WHEN:</b> End of your opponent’s Fight phase.<br><br><b>TARGET:</b> One Daemonettes unit from your army that is not within Engagement Range of one or more enemy units.<br><br><b>EFFECT:</b> Remove your unit from the battlefield and place it into Strategic Reserves. If it arrives back on the battlefield in the Reinforcements step of your next Movement phase using the Deep Strike ability, it can be set up anywhere that is more than 6\" horizontally away from all enemy units (instead of more than 8\"), provided it is also set up wholly within 8\" of one or more friendly Emperor’s Children units.",
+     "text_sha256": "c45b8aaf4d1e03d35f425aa9fcd840867e5056e13997d0d997c3429dfb2c417e",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_emperors_children-xp2mhzppxs-1cvykicdxu.pdf",
+      "sha256": "18a192a36c22468368d957aac3eb230a40c8f7bbfaefa46372d8918422b0b49a",
+      "page": 9,
+      "title": "Faction Pack: Emperor's Children",
+      "kind": "official-faction-pack",
+      "version": "1.3",
+      "source_date": "2026-09-30"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "撤入战略预备队并按条件深袭返场。部署未建模。"
+     ]
+    }
+   }
   },
   {
    "table": "stratagems",
@@ -1304,7 +1352,30 @@
     "synthesis": "无需合成",
     "text_sha256": "6d442c89b3766cf6f7abcb7565bec92e34fac53c4785fab06e218f5ed770653f"
    },
-   "encoded_by": "manual-2026-07-19"
+   "encoded_by": "manual-2026-07-19",
+   "reviewed_revision": {
+    "prior_text_sha256": "6d442c89b3766cf6f7abcb7565bec92e34fac53c4785fab06e218f5ed770653f",
+    "provenance": {
+     "current_text": "WHEN: Your opponent’s Shooting phase, when an enemy unit that targeted a friendly unengaged EMPEROR’S CHILDREN CHARACTER unit this phase has shot. TARGET: That EMPEROR’S CHILDREN CHARACTER unit. EFFECT: Your unit can make a surge move of up to D6\". If your unit is not your army’s Favoured Champions, you can re-roll the dice to determine the distance of that surge move.",
+     "text_sha256": "389863267fff29338bc76b807612c9a193f65fb415964d98aa03c52e30cdafbc",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_emperors_children-xp2mhzppxs-1cvykicdxu.pdf",
+      "sha256": "18a192a36c22468368d957aac3eb230a40c8f7bbfaefa46372d8918422b0b49a",
+      "page": 9,
+      "title": "Faction Pack: Emperor's Children",
+      "kind": "official-faction-pack",
+      "version": "1.3",
+      "source_date": "2026-09-30"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "敌方射击后，符合条件的角色单位作涌动移动。移动未建模。"
+     ]
+    }
+   }
   },
   {
    "table": "stratagems",

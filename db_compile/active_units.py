@@ -12,6 +12,8 @@ import logging
 import sqlite3
 from typing import Set
 
+from db_compile.lifecycle import Lifecycle
+
 _log = logging.getLogger(__name__)
 
 
@@ -41,9 +43,6 @@ def active_unit_ids(conn: sqlite3.Connection) -> Set[str]:
     silently reducing its old eligibility pool.
     """
     ids = mfm_priced_unit_ids(conn)
-    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='official_mfm_points'").fetchone():
-        # A complete official snapshot replaces the old approximate "on sale"
-        # union. A translated legacy datasheet does not establish current pricing.
-        return ids
-    ids |= blacklibrary_unit_ids(conn)
-    return ids
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='official_mfm_points'").fetchone():
+        ids |= blacklibrary_unit_ids(conn)
+    return ids - Lifecycle(conn).archived_unit_ids(conn)

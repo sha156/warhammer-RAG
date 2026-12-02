@@ -246,8 +246,9 @@ def _check_inputs(cfg, plan) -> None:
 
 
 def _manifests(cfg) -> list[dict]:
-    selected = cfg.source_reconcile_manifest or source_reconcile.MANIFEST
-    target = rm._json(selected.read_text("utf-8"))
+    selected = cfg.source_reconcile_manifest
+    target = (source_reconcile.default_manifest(rm._json) if selected is None
+              else rm._json(selected.read_text("utf-8")))
     manifests = source_reconcile._ordered_manifests(target, None)
     source_reconcile._compile_rows(manifests)
     if cfg.source_reconcile_bootstrap_manifest is not None:
@@ -262,7 +263,7 @@ def _manifests(cfg) -> list[dict]:
 
 def _projection_patches(manifests, payload_dir):
     """Identify derived ability patches backed by the same guarded detachment edit."""
-    from db_compile.dsl_apply import _fingerprint
+    from db_compile.dsl_apply import _fingerprint, _reviewed_payload
 
     ability_ids = {patch["key"]["id"] for manifest in manifests for patch in manifest["patches"]
                    if patch["table"] == "abilities"}
@@ -296,9 +297,8 @@ def _projection_patches(manifests, payload_dir):
                     or any(patch.get(key) != parent.get(key) for key in ("source", "additional_sources"))):
                 raise ValueError(f"Projected source patch lacks an identical canonical guard: {uid}")
             text = patch["to"]["text_zh"]
-            pin = entry.get("provenance", {}).get("text_sha256")
-            # The DSL stage deletes this derivative when its effects describe the old text.
-            derived[uid] = [] if entry["effects"] and pin and _fingerprint(text) != pin else [(text,)]
+            _, pin = _reviewed_payload(entry, text)
+            derived[uid] = [] if pin and _fingerprint(text) != pin else [(text,)]
         effective.append({**manifest, "patches": patches})
     return effective, derived
 

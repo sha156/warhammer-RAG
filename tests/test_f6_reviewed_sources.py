@@ -4,7 +4,7 @@ from contextlib import closing
 from copy import deepcopy
 from pathlib import Path
 
-from db_compile import blacklibrary_identity, source_reconcile
+from db_compile import authority_rebuild, blacklibrary_identity, source_reconcile
 from db_compile.aliases import load_alias_expansions
 from db_compile.entity_resolver import EntityResolver
 from db_compile.mfm_sync import _enhancements
@@ -22,7 +22,8 @@ def test_historical_spelling_preserves_faction_collision_and_display_names(tmp_p
         ("000002532", "Corsair Voidscarred", "虚空创痕海盗", "AE"),
     ]
     with closing(sqlite3.connect(db)) as conn, conn:
-        conn.executescript("".join(ALL_DDL))
+        for ddl in ALL_DDL:
+            conn.execute(ddl)
         conn.executemany("INSERT INTO units (id,name_en,name_zh,faction_id) VALUES (?,?,?,?)", units)
         conn.executemany("INSERT INTO datasheets (id,name,faction_id) VALUES (?,?,?)",
                          [(cid, english, faction) for cid, english, _, faction in units])
@@ -43,13 +44,16 @@ def test_historical_spelling_preserves_faction_collision_and_display_names(tmp_p
 
 def test_dreadherder_preview_uses_official_mfm_price(tmp_path):
     db = tmp_path / "preview.sqlite"
-    manifest = json.loads(source_reconcile.MANIFEST.read_text("utf-8"))
-    patch, = [row for row in manifest["patches"]
+    manifests = authority_rebuild._manifests(UpdateConfig(db=db, offline=True))
+    assert all(row["key"].get("id") != "official-preview-ork-dreadherder"
+               for row in manifests[0]["patches"])
+    patch, = [row for manifest in manifests for row in manifest["patches"]
               if row["key"].get("id") == "official-preview-ork-dreadherder"]
     assert "cost" not in patch["to"]
     assert patch["source"]["published"] == "2026-08-21"
     with closing(sqlite3.connect(db)) as conn, conn:
-        conn.executescript("".join(ALL_DDL))
+        for ddl in ALL_DDL:
+            conn.execute(ddl)
     assert source_reconcile.apply_patches(db, {"patches": [patch]})["inserted"] == 1
     with closing(sqlite3.connect(db)) as conn, conn:
         _enhancements(conn, {"pages": {"orks": {"rows": [
