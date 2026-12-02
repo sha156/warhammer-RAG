@@ -345,6 +345,11 @@ def faction_slug(faction_id: str) -> str:
     return slugify(faction_id or "unknown")
 
 
+def synthetic_detachment_id(container: str) -> str:
+    """Return the ID for a detachment container without a canonical rule row."""
+    return "container-" + slugify(container)
+
+
 def entity_page_path(wiki_root: Path, fm: WikiPageFrontmatter) -> Path:
     """根据 frontmatter 推导页面的文件路径。
 

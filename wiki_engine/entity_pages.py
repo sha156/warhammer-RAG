@@ -43,7 +43,8 @@ from wiki_engine._io import (atomic_write_text, load_gen_hashes,
 from wiki_engine.crosslinks import escape_table_pipes
 from wiki_engine.from_db import FACTION_DIRS
 from wiki_engine.html_md import SECTION_TITLES, html_to_markdown, split_stratagem
-from wiki_engine.models import GENERATED_MD_NAMES, WikiPage, WikiPageFrontmatter, slugify
+from wiki_engine.models import (GENERATED_MD_NAMES, WikiPage, WikiPageFrontmatter,
+                                slugify, synthetic_detachment_id)
 
 PAYLOAD_DIR = Path("dsl_payloads")
 SOURCE_NOTE = "官方结构库 db/wh40k.sqlite（Wahapedia 11 版镜像）"
@@ -442,7 +443,7 @@ def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
                                                        zh_names.get("stratagems", {})),
                                               r["name_en"]))
                                  for r, rel in info["strat"])
-            det_id = str(rules[0]["id"]) if rules else "container-" + slugify(name)
+            det_id = str(rules[0]["id"]) if rules else synthetic_detachment_id(name)
             page, warns = render_detachment(name, fzh or "", rules, enh_links,
                                             strat_links, zh_names, det_id,
                                             det_zh.get(name))

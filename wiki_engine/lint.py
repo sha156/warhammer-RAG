@@ -25,6 +25,7 @@ from wiki_engine.models import (
     LintResult,
     WikiPage,
     faction_slug,
+    synthetic_detachment_id,
 )
 
 
@@ -356,7 +357,12 @@ def check_frontmatter_parse(wiki_root: Path) -> List[LintIssue]:
                 auto_fixable=False,
             ))
         elif page.fm.id and page.fm.type != "redirect":
-            paths_by_id[str(page.fm.id)].append(rel)
+            fm = page.fm
+            # Fallback IDs encode the container name alone and can repeat across factions.
+            if (fm.type == "detachment" and isinstance(fm.detachment, str) and fm.detachment
+                    and fm.id == synthetic_detachment_id(fm.detachment)):
+                continue
+            paths_by_id[str(fm.id)].append(rel)
     for uid, paths in paths_by_id.items():
         if len(paths) > 1:
             issues.append(LintIssue(

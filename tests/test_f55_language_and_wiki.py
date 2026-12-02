@@ -260,6 +260,25 @@ def test_unregistered_occupied_slug_is_preserved_and_reported(stratagem_wiki, fr
     assert _stratagem_paths(wiki)["3"].endswith("/delta-2.md")
 
 
+def test_lint_accepts_same_named_fallback_detachments_across_factions(stratagem_wiki):
+    db, wiki = stratagem_wiki
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("INSERT INTO stratagems VALUES "
+                     "('2','SM','Test',NULL,'BETA','1','Any phase','Rule','Strategic Ploy')")
+    generate_all(db, wiki)
+    build_all_outputs(wiki)
+
+    pages = {page.source_rel: page.fm.id for page in scan_wiki_pages(wiki)
+             if page.fm.type == 'detachment'}
+    assert pages == {
+        'factions/混沌恶魔/detachments/test.md': 'container-test',
+        'factions/星际战士/detachments/test.md': 'container-test',
+    }
+    errors = [issue for issue in run_lint(wiki, auto_fix=False).issues
+              if issue.severity == 'error']
+    assert errors == []
+
+
 def test_lint_rejects_duplicate_canonical_ids(tmp_path):
     for path in ('one.md', 'two.md'):
         (tmp_path / path).write_text("---\nid: '000009807002'\ntype: stratagem\n---\n# Example\n", encoding='utf-8')
