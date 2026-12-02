@@ -122,7 +122,8 @@ def test_merged_card_source_scope_survives_wire_packing(tmp_path):
         "version:\n  source: official-db\nsources:\n"
         "- book: Keyword patch\n  pages: [23]\n---\n\n" + "Weapon rows\n" * 800,
         encoding="utf-8")
-    result = tools.get_entity("Commander", wiki_root=tmp_path)
+    # The generic fixture name can match real commander variants in the native DB.
+    result = tools.get_entity("Commander", wiki_root=tmp_path, resolver=EntityResolver())
     assert result["page"].fm.sources[0]["pages"] == [23]
     wire = _render_loop_message({"role": "tool", "name": "get_entity", "content": result})
     assert "中间省略" not in wire["content"]
