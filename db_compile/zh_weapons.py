@@ -19,6 +19,7 @@ hand flamer 的数值）。**数值对、名字错**是最坏的一种错：用�
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sqlite3
@@ -272,21 +273,29 @@ def has_reviewed_weapon_profiles(conn, unit_id):
                         "ON r.weapon_id=w.id WHERE w.unit_id=? LIMIT 1", (unit_id,)).fetchone() is not None
 
 
-def _pairing_inputs(conn):
+def _pairing_inputs(conn, details):
     """Use reviewed pre-amendment profiles as matching evidence only."""
     refs = {}
-    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='official_weapon_pairing_references'").fetchone():
-        refs = {wid: (json.loads(prior), json.loads(current)) for wid, prior, current in conn.execute(
-            "SELECT weapon_id,prior_json,current_json FROM official_weapon_pairing_references")}
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(official_weapon_pairing_references)")}
+    captures = {}
+    if columns:
+        digest = "zh_capture_sha256" if "zh_capture_sha256" in columns else "NULL"
+        refs = {wid: (json.loads(prior), json.loads(current), capture)
+                for wid, prior, current, capture in conn.execute(
+                    f"SELECT weapon_id,prior_json,current_json,{digest} FROM official_weapon_pairing_references")}
+        counts = Counter(cid for cid, _ in details)
+        referenced_units = {prior[0] for prior, _, capture in refs.values() if capture is not None}
+        captures = {cid: hashlib.sha256(raw.encode("utf-8")).hexdigest()
+                    for cid, raw in details if cid in referenced_units and counts[cid] == 1 and isinstance(raw, str)}
     inputs, revised, blocked = defaultdict(list), {}, set()
     unsafe_kinds = set()
     for rid, wid, *values in conn.execute(
             "SELECT rowid,id," + ",".join(WEAPON_PAIR_FIELDS) + " FROM weapons ORDER BY id"):
         uid, name, rng, *stats = values
         if wid in refs:
-            prior, current = refs[wid]
+            prior, current, capture = refs[wid]
             revised[rid] = wid
-            if values != current or prior[:2] != values[:2]:
+            if values != current or prior[:2] != values[:2] or capture is None or captures.get(uid) != capture:
                 blocked.add(rid)
                 # Removing a row would make residual pairing in its old or new group unsafe.
                 unsafe_kinds.update((row[0], _kind(row[2])) for row in (prior, values))
@@ -307,13 +316,13 @@ def build_zh_weapon_names(db_path, apply: bool = True, history_path=None) -> Dic
     conn = sqlite3.connect(str(db_path))
     try:
         _ensure_column(conn)
+        conn.execute("BEGIN IMMEDIATE" if apply else "BEGIN")
+        details = conn.execute("SELECT canonical_id, weapons_json FROM unit_zh_detail").fetchall()
         history = _historical_names(conn, history_path or HISTORY_PATH)
-        inputs, revised, blocked = _pairing_inputs(conn)
+        inputs, revised, blocked = _pairing_inputs(conn, details)
         if apply:
             conn.execute("UPDATE weapons SET name_zh = NULL")
         conn.row_factory = None
-        details = conn.execute(
-            "SELECT canonical_id, weapons_json FROM unit_zh_detail").fetchall()
         fac_of = {u: f for u, f in conn.execute(
             "SELECT id, faction_id FROM units")}
 
@@ -439,9 +448,10 @@ def build_keyword_glossary(db_path, apply: bool = True) -> Dict[str, Any]:
                 obs     INTEGER DEFAULT 0
             )""")
         pairs: Dict[str, Counter] = defaultdict(Counter)
-        inputs, revised, _blocked = _pairing_inputs(conn)
-        for cid, wj in conn.execute(
-                "SELECT canonical_id, weapons_json FROM unit_zh_detail"):
+        conn.execute("BEGIN IMMEDIATE" if apply else "BEGIN")
+        details = conn.execute("SELECT canonical_id, weapons_json FROM unit_zh_detail").fetchall()
+        inputs, revised, _blocked = _pairing_inputs(conn, details)
+        for cid, wj in details:
             zh = _load_zh_weapons(wj)
             zh_rows: List[Dict[str, Any]] = []
             for kind in ("ranged", "melee"):

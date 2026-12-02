@@ -43,7 +43,7 @@ from wiki_engine._io import (atomic_write_text, load_gen_hashes,
 from wiki_engine.crosslinks import escape_table_pipes
 from wiki_engine.from_db import FACTION_DIRS
 from wiki_engine.html_md import SECTION_TITLES, html_to_markdown, split_stratagem
-from wiki_engine.models import WikiPage, WikiPageFrontmatter, slugify
+from wiki_engine.models import GENERATED_MD_NAMES, WikiPage, WikiPageFrontmatter, slugify
 
 PAYLOAD_DIR = Path("dsl_payloads")
 SOURCE_NOTE = "官方结构库 db/wh40k.sqlite（Wahapedia 11 版镜像）"
@@ -376,13 +376,9 @@ def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
                        lambda r: r["faction_id"], lambda r: r["name"],
                        lambda r: (r["detachment_name"] or "").strip())
 
-        existing = _existing_entity_pages(wiki_root, gen_hashes)
-        by_identity = defaultdict(dict)
-        for rel, fm in existing.items():
-            if fm is not None:
-                by_identity[(fm.type, str(fm.id))][rel] = fm
-        plan_s = _keep_entity_paths(plan_s, existing, by_identity, "stratagem")
-        plan_e = _keep_entity_paths(plan_e, existing, by_identity, "enhancement")
+        occupied, by_identity = _existing_entity_pages(wiki_root, gen_hashes)
+        plan_s = _keep_entity_paths(plan_s, occupied, by_identity, "stratagem", report)
+        plan_e = _keep_entity_paths(plan_e, occupied, by_identity, "enhancement", report)
 
         # ② 容器清单 = 增强容器 ∪ 战略容器 − 伪容器
         # 键 = (阵营 id, 容器名)。只按名字建键会把 Infestation Swarm 的
@@ -526,39 +522,47 @@ def _strat_discriminator(row) -> str:
 
 
 def _existing_entity_pages(wiki_root, gen_hashes):
-    pages = {}
-    for rel in sorted(gen_hashes):
-        if Path(rel).parent.name not in {"stratagems", "enhancements"}:
-            continue
-        target = wiki_root / rel
-        if not target.is_file():
+    """Find indexed identities and reserve occupied Markdown paths, including manual files."""
+    occupied, by_identity = {}, defaultdict(dict)
+    for target in sorted(wiki_root.rglob("*.md")):
+        rel = target.relative_to(wiki_root).as_posix()
+        occupied[rel] = False
+        if target.name in GENERATED_MD_NAMES:
             continue
         try:
-            page = WikiPage.from_markdown(target.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError):
-            page = None
-        pages[rel] = page.fm if page else None
-    return pages
+            content = target.read_text(encoding="utf-8")
+            page = WikiPage.from_markdown(content)
+        except (OSError, UnicodeDecodeError, TypeError):
+            continue
+        if rel in gen_hashes:
+            occupied[rel] = text_sha256(content) == gen_hashes[rel]
+        if page and page.fm.id and page.fm.type in ("stratagem", "enhancement"):
+            by_identity[(page.fm.type, str(page.fm.id))][rel] = page.fm
+    return occupied, by_identity
 
 
-def _keep_entity_paths(plan, existing, by_identity, entity_type):
+def _keep_entity_paths(plan, occupied, by_identity, entity_type, report):
     reserved = {rel for _, rel, _ in plan}
     used = set()
     output = []
     for row, proposed, slug in plan:
         owned = by_identity.get((entity_type, str(row["id"])), {})
         parent = Path(proposed).parent
-        rel = proposed
-        if proposed not in owned:
-            rel = next((old for old in owned if Path(old).parent == parent
-                        and old not in reserved and old not in used), proposed)
-        if rel in used or (rel in existing and rel not in owned):
+        # Prefer a page we cannot move, then a published path in the same directory.
+        protected = [old for old in owned if not occupied[old]]
+        same_dir = [old for old in owned if Path(old).parent == parent]
+        candidates = protected or same_dir
+        rel = proposed if proposed in candidates else next(iter(candidates), proposed)
+        if rel in used or (rel in occupied and rel not in owned):
             index = 2
-            while True:
+            while rel in occupied or rel in reserved or rel in used:
+                if rel in occupied and not occupied[rel] and rel not in report["conflicts"]:
+                    report["conflicts"].append(rel)
                 rel = (parent / f"{slug}-{index}.md").as_posix()
-                if rel not in reserved and rel not in used and rel not in existing:
-                    break
                 index += 1
+        for old in protected:
+            if old != rel and old not in report["conflicts"]:
+                report["conflicts"].append(old)
         used.add(rel)
         output.append((row, rel, Path(rel).stem))
     return output
@@ -566,7 +570,8 @@ def _keep_entity_paths(plan, existing, by_identity, entity_type):
 
 def _write_entity(wiki_root, rel, page, prior, gen_hashes, report):
     for fm in prior.values():
-        for name in [fm.name_en, *fm.aliases]:
+        aliases = fm.aliases if isinstance(fm.aliases, list) else []
+        for name in [fm.name_en, *aliases]:
             if name and name not in (page.fm.name_en, page.fm.name_zh) and name not in page.fm.aliases:
                 page.fm.aliases.append(name)
     if not _write(wiki_root, rel, page, gen_hashes, report):
@@ -584,16 +589,16 @@ def _write(wiki_root: Path, rel: str, page: WikiPage,
     """写页，带人工编辑保护（内容 ≠ 上次生成登记值 ⇒ 跳过并计入 conflicts）。"""
     target = wiki_root / rel
     text = page.to_markdown()
-    if target.exists():
-        registered = gen_hashes.get(rel)
-        if registered is not None:
-            try:
-                if text_sha256(target.read_text(encoding="utf-8")) != registered:
-                    report["conflicts"].append(rel)
-                    return False
-            except (OSError, UnicodeDecodeError):
+    if target.exists() or target.is_symlink():
+        try:
+            registered = gen_hashes.get(rel)
+            matches = registered is not None and text_sha256(target.read_text(encoding="utf-8")) == registered
+        except (OSError, UnicodeDecodeError):
+            matches = False
+        if not matches:
+            if rel not in report["conflicts"]:
                 report["conflicts"].append(rel)
-                return False
+            return False
     atomic_write_text(target, text)
     gen_hashes[rel] = text_sha256(text)
     return True

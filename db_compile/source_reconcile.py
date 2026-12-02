@@ -111,9 +111,14 @@ def _validate_sources(sources):
 def _validate_metadata(manifest):
     ids = manifest.get("invalidate_translation_for", [])
     sources = manifest.get("unit_sources", {})
-    if (not isinstance(ids, list) or any(not isinstance(uid, str) or not uid.strip() for uid in ids)
-            or len(set(ids)) != len(ids)):
-        raise ValueError("Unique canonical translation-invalidation IDs are required")
+    withdrawals = manifest.get("withdraw_translation_for", [])
+    for targets in (ids, withdrawals):
+        if (not isinstance(targets, list)
+                or any(not isinstance(uid, str) or not uid.strip() for uid in targets)
+                or len(set(targets)) != len(targets)):
+            raise ValueError("Unique canonical translation-invalidation IDs are required")
+    if set(ids).intersection(withdrawals):
+        raise ValueError("A revision cannot simultaneously set and withdraw a translation guard")
     if not isinstance(sources, dict) or any(not isinstance(uid, str) or not uid.strip() for uid in sources):
         raise ValueError("Official unit_sources requires canonical IDs and source lists")
     profiles = manifest.get("invalidate_profile_translation_for", {})
@@ -122,7 +127,7 @@ def _validate_metadata(manifest):
                    or any(not isinstance(uid, str) or not uid.strip() for uid in values)
                    or len(set(values)) != len(values) for values in profiles.values())):
         raise ValueError("Unique canonical profile-invalidation IDs are required by section")
-    if ids or sources or profiles or "source_date" in manifest:
+    if ids or sources or profiles or withdrawals or "source_date" in manifest:
         _iso_date(manifest.get("source_date"))
     for value in sources.values():
         _validate_sources(value)
@@ -181,6 +186,11 @@ def _validate(patch):
     prior = patch["from"]
     if prior is not None and (not isinstance(prior, dict) or set(prior) != set(values)):
         raise ValueError("Every changed field requires a prior value")
+    if "zh_weapon_capture_sha256" in patch:
+        digest = patch["zh_weapon_capture_sha256"]
+        if (table != "weapons" or prior is None or prior == values
+                or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+            raise ValueError("A reviewed Chinese weapon capture SHA-256 requires a weapon amendment")
     for value in list(values.values()) + (list(prior.values()) if prior is not None else []):
         if value is not None and (type(value) not in (str, int, float) or
                                   isinstance(value, float) and not math.isfinite(value)):
@@ -279,6 +289,8 @@ def _compile_rows(manifests):
         current = None if patches[0]["from"] is None else initial
         states = [current]
         for index, patch in enumerate(patches):
+            if index and "zh_weapon_capture_sha256" in patch:
+                raise ValueError("The capture for a weapon revision chain must bind its first transition")
             prior = patch["from"]
             if prior is None:
                 if index != 0:
@@ -434,13 +446,23 @@ def _restore_sources(conn, uid, incoming):
                      (json.dumps(final, ensure_ascii=False), uid))
 
 
-def _restore_metadata(conn, manifests):
-    for ddl in METADATA_DDL.values():
-        conn.execute(ddl)
-    revisions, sources, profiles = {}, {}, {}
+def _translation_revision_changes(manifests):
+    """A withdrawal applies only to the broad guard stamped on that revision's date."""
+    revisions, withdrawals = {}, {}
     for item in manifests:
         for uid in item.get("invalidate_translation_for", []):
             revisions[uid] = item["source_date"]
+        for uid in item.get("withdraw_translation_for", []):
+            withdrawals.setdefault(uid, set()).add(item["source_date"])
+    return revisions, withdrawals
+
+
+def _restore_metadata(conn, manifests):
+    for ddl in METADATA_DDL.values():
+        conn.execute(ddl)
+    revisions, withdrawals = _translation_revision_changes(manifests)
+    sources, profiles = {}, {}
+    for item in manifests:
         for uid, value in item.get("unit_sources", {}).items():
             sources.setdefault(uid, []).append((item["source_date"], value))
         for section, ids in item.get("invalidate_profile_translation_for", {}).items():
@@ -450,20 +472,24 @@ def _restore_metadata(conn, manifests):
         conn.execute("CREATE TABLE IF NOT EXISTS official_profile_revisions "
                      "(unit_id TEXT NOT NULL, section TEXT NOT NULL, source_date TEXT NOT NULL, "
                      "PRIMARY KEY(unit_id,section))")
-    for uid in dict.fromkeys([*revisions, *sources, *profiles]):
+    for uid in dict.fromkeys([*revisions, *withdrawals, *sources, *profiles]):
         targets = conn.execute("SELECT id FROM units WHERE id=?", (uid,)).fetchall()
         if len(targets) != 1:
             raise ValueError(f"{'Missing' if not targets else 'Ambiguous'} official metadata target: {uid}")
         # Validate existing rule metadata even when only sources are declared.
         row = _single_metadata_row(conn, "official_rule_revisions", "source_date", uid)
-        if row:
-            _iso_date(row[0])
-        if uid in revisions:
-            day = revisions[uid]
-            if row is None:
+        stored = _iso_date(row[0]) if row else None
+        day = revisions.get(uid)
+        withdrawn = stored in withdrawals.get(uid, ())
+        if withdrawn and day is None:
+            conn.execute("DELETE FROM official_rule_revisions WHERE unit_id=? AND source_date=?",
+                         (uid, stored))
+        elif day is not None:
+            if stored is None:
                 conn.execute("INSERT INTO official_rule_revisions VALUES (?,?)", (uid, day))
-            elif day > row[0]:
-                conn.execute("UPDATE official_rule_revisions SET source_date=? WHERE unit_id=?", (day, uid))
+            elif withdrawn or day > stored:
+                conn.execute("UPDATE official_rule_revisions SET source_date=? WHERE unit_id=? AND source_date=?",
+                             (day, uid, stored))
         if uid in sources:
             _restore_sources(conn, uid, sources[uid])
         for section, day in profiles.get(uid, {}).items():
@@ -481,24 +507,38 @@ def _weapon_reference_columns(conn, chains):
 
 
 def _record_weapon_reference(conn, chain, row_id, prior_row, final_row):
-    """Remember the pre-overlay input to name matching, independently of name_zh."""
+    """Remember the prior English profile and only bind explicitly reviewed Chinese bytes."""
     conn.execute("CREATE TABLE IF NOT EXISTS official_weapon_pairing_references "
-                 "(weapon_id TEXT PRIMARY KEY, prior_json TEXT NOT NULL, current_json TEXT NOT NULL)")
-    existing = conn.execute("SELECT prior_json,current_json FROM official_weapon_pairing_references "
+                 "(weapon_id TEXT PRIMARY KEY, prior_json TEXT NOT NULL, current_json TEXT NOT NULL, "
+                 "zh_capture_sha256 TEXT)")
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(official_weapon_pairing_references)")}
+    if "zh_capture_sha256" not in columns:
+        conn.execute("ALTER TABLE official_weapon_pairing_references ADD COLUMN zh_capture_sha256 TEXT")
+    originating = chain.states[0]
+    original = [originating.get(field, value) for field, value in zip(WEAPON_PAIR_FIELDS, prior_row)]
+    capture = chain.transitions[0].get("zh_weapon_capture_sha256")
+    existing = conn.execute("SELECT prior_json,current_json,zh_capture_sha256 "
+                            "FROM official_weapon_pairing_references "
                             "WHERE weapon_id=?", (row_id,)).fetchone()
     if existing:
         if tuple(json.loads(existing[1])) not in (prior_row, final_row):
             return  # A separate writer broke the reference; the projector falls back.
         prior = existing[0]
+        if json.loads(prior) != original:
+            capture = existing[2]  # A later transition cannot bind a different prior profile.
+        elif existing[2] is not None:
+            if capture is not None and capture != existing[2]:
+                raise ValueError(f"Conflicting reviewed Chinese weapon capture: {row_id}")
+            capture = existing[2]
     else:
-        original = chain.states[0]
-        prior = json.dumps([original.get(field, value)
-                            for field, value in zip(WEAPON_PAIR_FIELDS, prior_row)])
+        prior = json.dumps(original)
     current = json.dumps(final_row)
-    conn.execute("INSERT INTO official_weapon_pairing_references VALUES (?,?,?) "
-                 "ON CONFLICT(weapon_id) DO UPDATE SET prior_json=excluded.prior_json, "
+    conn.execute("INSERT INTO official_weapon_pairing_references "
+                 "(weapon_id,prior_json,current_json,zh_capture_sha256) VALUES (?,?,?,?) "
+                 "ON CONFLICT(weapon_id) DO UPDATE SET zh_capture_sha256=excluded.zh_capture_sha256, "
                  "current_json=excluded.current_json WHERE prior_json <> excluded.prior_json "
-                 "OR current_json <> excluded.current_json", (row_id, prior, current))
+                 "OR current_json <> excluded.current_json OR zh_capture_sha256 IS NOT excluded.zh_capture_sha256",
+                 (row_id, prior, current, capture))
 
 
 def _validate_empty_model_target(conn, key):
