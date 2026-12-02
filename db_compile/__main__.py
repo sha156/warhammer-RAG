@@ -343,7 +343,7 @@ def main() -> None:
                 if len(rep["diffs"]) > 40:
                     print(f"    …共 {len(rep['diffs'])} 条，其余见 --json 报告")
     elif args.cmd == "fp-errata":
-        from db_compile.fp_errata import apply_from_file
+        from db_compile.fp_errata import apply_from_file, historical_price_warnings
 
         rep = apply_from_file(Path(args.db), Path(args.patches))
         print(f"\nFaction Pack 真漂移补丁：")
@@ -355,6 +355,11 @@ def main() -> None:
               f"跳过 {len(rep['kw_skipped'])} / 无效 {len(rep['kw_invalid'])}")
         print(f"  新单位：插入 {len(rep['units_inserted'])}（{', '.join(rep['units_inserted'])}）"
               f" / 已存在 {len(rep['units_exist'])}")
+        history = rep.get("historical_prices", {})
+        if history.get("applied"):
+            print(f"  已恢复历史 MFM 分数：{', '.join(history['applied'])}")
+        for warning in historical_price_warnings(rep):
+            print(f"  ⚠️ {warning}")
         if rep["stat_changes"]:
             print("\n  属性已改动：")
             for ch in rep["stat_changes"]:
