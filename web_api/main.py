@@ -18,7 +18,7 @@ import json
 import os
 import threading
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -261,14 +261,14 @@ def codex_units(faction_id: str, include_legacy: bool = False) -> Dict[str, Any]
 
 
 @app.get("/codex/units/{unit_id}")
-def codex_unit(unit_id: str, lang: str = "zh") -> Dict[str, Any]:
+def codex_unit(unit_id: str, lang: str = "zh", include_legacy: bool = False) -> Dict[str, Any]:
     """图鉴：单位兵牌（EntityCard）。lang=zh 本地化优先 / lang=en 全英文。"""
     from web_api import codex
     if lang not in ("zh", "en"):
         raise HTTPException(status_code=422, detail="lang 仅支持 zh/en")
     if not DB_PATH.exists():
         raise HTTPException(status_code=503, detail="结构库未构建")
-    card = codex.unit_card(DB_PATH, unit_id, lang=lang)
+    card = codex.unit_card(DB_PATH, unit_id, lang=lang, include_legacy=include_legacy)
     if card is None:
         raise HTTPException(status_code=404, detail="单位不存在")
     return {"card": card.model_dump(by_alias=True)}
@@ -352,21 +352,23 @@ def simulate(req: SimulateRequest) -> SimResponse:
 
 
 @app.get("/roster/detachments")
-def roster_detachments(faction: str) -> Dict[str, Any]:
-    """某阵营的分队目录（从 enhancements 表派生）。"""
+def roster_detachments(faction: str,
+                       game_mode: Literal["matched_play", "boarding_actions"] = "matched_play") -> Dict[str, Any]:
+    """某阵营和游戏模式的现行分队目录。"""
     from web_api.roster import list_detachments
     if not DB_PATH.exists():
         raise HTTPException(status_code=503, detail="结构库未构建")
-    return {"detachments": list_detachments(DB_PATH, faction)}
+    return {"detachments": list_detachments(DB_PATH, faction, game_mode=game_mode)}
 
 
 @app.get("/roster/enhancements")
-def roster_enhancements(detachment: str) -> Dict[str, Any]:
+def roster_enhancements(detachment: str, faction: Optional[str] = None,
+                        game_mode: Literal["matched_play", "boarding_actions"] = "matched_play") -> Dict[str, Any]:
     """某分队的合法强化清单（强化下拉用）。"""
     from web_api.roster import list_enhancements
     if not DB_PATH.exists():
         raise HTTPException(status_code=503, detail="结构库未构建")
-    return {"enhancements": list_enhancements(DB_PATH, detachment)}
+    return {"enhancements": list_enhancements(DB_PATH, detachment, faction_id=faction, game_mode=game_mode)}
 
 
 @app.get("/roster/units/{unit_id}/weapons")
@@ -430,8 +432,10 @@ def codex_detachments(faction_id: str) -> DetachmentListResponse:
     「这个阵营没有分队」一模一样。真没有分队的阵营（泰坦军团、无阵营工事）才给空。
     """
     from web_api import wiki_browse
+    from db_compile.lifecycle import Lifecycle
     try:
-        return DetachmentListResponse(items=wiki_browse.list_detachments(faction_id))
+        return DetachmentListResponse(items=wiki_browse.list_detachments(
+            faction_id, policy=Lifecycle.from_path(DB_PATH)))
     except wiki_browse.NotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except wiki_browse.WikiUnavailable as exc:
@@ -447,8 +451,9 @@ def codex_detachment(faction_id: str, slug: str) -> DetachmentDetail:
     子页对不上账（清单列了 N 条、读到 M 条）走 503 并在日志点名，不悄悄少给。
     """
     from web_api import wiki_browse
+    from db_compile.lifecycle import Lifecycle
     try:
-        return wiki_browse.detachment_detail(faction_id, slug)
+        return wiki_browse.detachment_detail(faction_id, slug, policy=Lifecycle.from_path(DB_PATH))
     except wiki_browse.NotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except wiki_browse.WikiUnavailable as exc:

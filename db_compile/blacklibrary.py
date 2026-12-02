@@ -396,7 +396,10 @@ def build_blacklibrary_docs(db_path):
         except sqlite3.OperationalError:
             return []
         from db_compile.source_reconcile import requires_current_english
-        rows = [row for row in rows if not requires_current_english(conn, row[0])]
+        from db_compile.lifecycle import Lifecycle
+        archived_ids = Lifecycle(conn).archived_unit_ids(conn)
+        rows = [row for row in rows if row[0] not in archived_ids
+                and not requires_current_english(conn, row[0])]
         identities = {}
         if rows:
             if not conn.execute(

@@ -41,10 +41,12 @@ def main() -> None:
     sp.add_argument("--wiki", default="wiki", help="wiki 目录")
     sp.add_argument("--terms", default="wiki/terms.json",
                     help="术语表路径（用于扩充别名匹配）")
+    sp.add_argument("--db", default="db/wh40k.sqlite")
 
     # ── build ──
     sp = sub.add_parser("build", help="构建 index.md 和阵营索引（流水线⑤）")
     sp.add_argument("--wiki", default="wiki", help="wiki 目录")
+    sp.add_argument("--db", default="db/wh40k.sqlite")
 
     # ── entities ──
     sp = sub.add_parser("entities",
@@ -133,12 +135,15 @@ def main() -> None:
               "{skipped} 跳过, {failed} 失败".format(**stats))
 
     elif args.cmd == "crosslinks":
+        from db_compile.lifecycle import Lifecycle
         terms_path = Path(args.terms) if Path(args.terms).exists() else None
-        modified = inject_all(Path(args.wiki), terms_path, units_only=args.units_only)
+        modified = inject_all(Path(args.wiki), terms_path, units_only=args.units_only,
+                              policy=Lifecycle.from_path(args.db))
         print("交叉链接完成: {} 页已更新".format(len(modified)))
 
     elif args.cmd == "build":
-        result = build_all_outputs(Path(args.wiki))
+        from db_compile.lifecycle import Lifecycle
+        result = build_all_outputs(Path(args.wiki), policy=Lifecycle.from_path(args.db))
         print("构建完成: index.md + {} 个阵营索引, {} 条日志".format(
             result["faction_indexes"], result["log_entries"]))
 

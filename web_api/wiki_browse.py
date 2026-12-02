@@ -286,18 +286,24 @@ def _stratagem(doc: _Doc, slug: str) -> StratagemBrief:
 
 # ── 对外 ─────────────────────────────────────────────────────────────
 
-def list_detachments(faction_id: str) -> List[DetachmentSummary]:
+def _current(doc, policy):
+    from wiki_engine.lifecycle import current_page
+    from wiki_engine.models import WikiPageFrontmatter
+    return current_page(WikiPageFrontmatter.from_dict(doc.fm), policy)
+
+
+def list_detachments(faction_id: str, *, policy=None) -> List[DetachmentSummary]:
     """某阵营的分队列表，按英文名排序。未知阵营 NotFound，wiki 缺件 WikiUnavailable。"""
     ddir = _detachment_dir(faction_id)
     if ddir is None:
         return []
-    out = [_summary(_read_doc(ddir / name), name[:-3])
-           for name in _listdir_md(ddir)]
+    out = [_summary(doc, name[:-3]) for name in _listdir_md(ddir)
+           if _current(doc := _read_doc(ddir / name), policy)]
     out.sort(key=lambda d: (d.name_en.lower(), d.slug))
     return out
 
 
-def detachment_detail(faction_id: str, slug: str) -> DetachmentDetail:
+def detachment_detail(faction_id: str, slug: str, *, policy=None) -> DetachmentDetail:
     """某分队详情，增强与战略内联返回。未知 slug NotFound。
 
     路由带 faction_id 是必须的：同名分队跨阵营存在（Infestation Swarm 在基因窃取者教派
@@ -314,6 +320,8 @@ def detachment_detail(faction_id: str, slug: str) -> DetachmentDetail:
         raise NotFound("分队不存在（faction_id={}，slug={}）".format(faction_id, slug))
 
     doc = _read_doc(target)
+    if not _current(doc, policy):
+        raise NotFound("分队已归档或属于其他游戏模式")
 
     enhancements: List[EnhancementBrief] = []
     missing: List[str] = []
@@ -322,7 +330,8 @@ def detachment_detail(faction_id: str, slug: str) -> DetachmentDetail:
         if child is None:
             missing.append(why or rel)
             continue
-        enhancements.append(_enhancement(child, rel.rsplit("/", 1)[-1][:-3]))
+        if _current(child, policy):
+            enhancements.append(_enhancement(child, rel.rsplit("/", 1)[-1][:-3]))
     _reconcile("增强", doc, len(doc.enh_links), missing)
 
     stratagems: List[StratagemBrief] = []
@@ -332,7 +341,8 @@ def detachment_detail(faction_id: str, slug: str) -> DetachmentDetail:
         if child is None:
             missing.append(why or rel)
             continue
-        stratagems.append(_stratagem(child, rel.rsplit("/", 1)[-1][:-3]))
+        if _current(child, policy):
+            stratagems.append(_stratagem(child, rel.rsplit("/", 1)[-1][:-3]))
     _reconcile("战略", doc, len(doc.strat_links), missing)
 
     base = _summary(doc, slug)
@@ -341,8 +351,8 @@ def detachment_detail(faction_id: str, slug: str) -> DetachmentDetail:
         name_en=base.name_en,
         name_zh=base.name_zh,
         rule_name=base.rule_name,
-        stratagem_count=base.stratagem_count,
-        enhancement_count=base.enhancement_count,
+        stratagem_count=len(stratagems),
+        enhancement_count=len(enhancements),
         faction_id=faction_id,
         faction_zh=_fm_str(doc, "faction") or _faction_dirs().get(faction_id),
         rule_sections=pick_sections(list(doc.sections), (_RULE_SECTION,)),
