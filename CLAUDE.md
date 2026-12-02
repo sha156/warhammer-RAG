@@ -8,16 +8,17 @@
 层级清单：`corpus_manifest.json`；迁移计划与进度：`docs/superpowers/plans/2026-07-10-edition-11-migration.md`。
 模拟器已按 11 版对齐（先攻判定、掩体命中侧惩罚、USR 审计均完成）。
 
-## Current status — 2026-11-28 (release R0–R9 done, follow-ups updated 2026-11-30)
+## Current status — 2026-12-01
 
-[Release plan and Status table](docs/superpowers/plans/2026-10-29-finish-release-and-followups.md) · [Dated checkpoints](docs/superpowers/history/claude-md-checkpoints.md)
+[Release plan and Status table](docs/superpowers/plans/2026-10-29-finish-release-and-followups.md) · [Dated checkpoints and progress log](docs/superpowers/history/claude-md-checkpoints.md) · [November status snapshot](docs/superpowers/history/claude-md-status-2026-11.md)
 
-- R0–R9 shipped in PR #75. The active database uses the frozen October 3 inputs and reviewed Chinese projection. F12 re-pinned it at SHA-256 `ee24511401ce92bf6feebafb03de172a02a1b210ec38ea12e8332cd66ac0646d`.
-- Merged follow-ups: F1 authority rebuild, F6 long-tail audit and tests, F9 English ability rows, F10 Core Rules retrieval and evidence excerpts, F11 entity substring matching, F12 historical aliases, F14 weapon-name lookup (PR #96), F15 fallback evidence retention, and F16 source dates.
-- F2 awaits a completed scheduled staged update; the weekly task is enabled and stage-only, its 2026-11-29 run failed without publishing, and the next is due 2026-12-06 04:00. F3's Chinese name and alias review is closed (owner rulings recorded through round 5 in the staged run's `review/`), but nothing is published: that stage predates F12, so it must be rebuilt on the active database, and its price and current-unit changes are not yet reviewed. F4 Custodes and F13 database corrections follow F3.
-- F5.4 completed the field-ledger catalogue check. Literal PDF re-verification and F5.5 rehearsal and promotion remain open. F7.3 verified Docker restart durability after the unplanned 2026-11-30 reboot; the web runs on 127.0.0.1:3001 on this host because Soccer HOT holds 3000.
-- F8 archives dated checkpoints and cleans up integrated branches and worktrees. Archiving `archive/drift-20261101/` follows F3.
-- Known limits: Custodes data is still October 3 (F3/F4); the FAISS index dates from 2026-09-30 and F3 refreshes it; four Black Library identities stay quarantined; 47 historical names lack support in the retained sources (F6 evidenced 13); points-only Ork entries and the Gunwagon and Runtherd rules are unverified; no full current-Codex parity is claimed.
+- R0–R9 shipped in PR #75. The active database uses the frozen October 3 inputs and the release Chinese projection. F12 re-pinned it at SHA-256 `ee24511401ce92bf6feebafb03de172a02a1b210ec38ea12e8332cd66ac0646d`.
+- F1, F6, F9–F12 and F14–F16 have merged changes. F10's follow-up merged in PR #95, with verbatim single-search coverage and paraphrase citations still open. F14 weapon-name lookup merged in PR #96.
+- F2's stage-only scheduler changes are merged through PR #92. The 2026-11-29 run failed (Task Scheduler result 1). A successful scheduled run that preserves active assets is still required.
+- F3's reviewed Chinese name and alias replay (PR #98) and Route B cache binding (PR #100) are merged. Promotion and rollback were rehearsed on a miniature copy. The live baseline is still the F12 pin. F3 needs a stage bound to the live checkout, review of the price, current-unit and downloads changes, and manual promotion. F4 Custodes and F13 database corrections follow F3.
+- F5.4 completed the catalogue and scoped literal PDF checks (PR #99). Source follow-up and F5.5 rehearsal and promotion remain open. F7.3 verified Docker recovery after the unplanned reboot. The [Docker runbook](docs/operations/docker-restart.md) records the check and the local web port (3001).
+- F8's checkpoint archive and documented hygiene work merged in PR #97. Archiving `archive/drift-20261101/` follows F3. The F8 plan row tracks the remaining work.
+- Known data limits include the October 3 Custodes baseline, the 2026-09-30 FAISS index, four quarantined Black Library identities, and unverified Ork rules and Bike weapon names. The F6 audit found evidence for 13 of 47 reviewed historical spellings.
 
 ## 运行方式
 
