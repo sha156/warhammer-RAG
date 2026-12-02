@@ -157,6 +157,15 @@ def main() -> None:
     u.add_argument("--dsl-payloads", default="dsl_payloads")
     u.add_argument("--blacklibrary-cache", default="db_sources/blacklibrary/units.json")
     u.add_argument("--blacklibrary-details", default="db_sources/blacklibrary/details.json")
+    u.add_argument("--candidate-mfm-json", type=Path,
+                   help="MFM cache for the offline trial; keep --mfm-json bound to the active cache")
+    u.add_argument("--candidate-blacklibrary-cache", type=Path,
+                   help="Black Library list for the offline trial; keep --blacklibrary-cache active")
+
+    review = sub.add_parser("verify-staged-update", help="Check stage and active bindings before promotion")
+    review.add_argument("--project-root", type=Path, required=True)
+    review.add_argument("--stage-dir", type=Path, required=True)
+    review.add_argument("--approved-manifest-sha256", required=True)
 
     args = ap.parse_args()
     if args.cmd == "build":
@@ -610,9 +619,21 @@ def main() -> None:
             print_diffs(rep)
         if not (args.harvest or args.check):
             raise SystemExit("请指定 --harvest（建基线）或 --check（比对）")
+    elif args.cmd == "verify-staged-update":
+        from db_compile.staged_review import verify_staged_update
+
+        try:
+            verify_staged_update(project_root=args.project_root, stage_dir=args.stage_dir,
+                                 approved_manifest_sha256=args.approved_manifest_sha256)
+        except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
+            ap.exit(1, f"{error}\n")
+        print("Staged update evidence and active asset bindings verified")
     elif args.cmd == "update":
         from db_compile.update import UpdateConfig, run_update
 
+        if (args.candidate_mfm_json is not None or args.candidate_blacklibrary_cache is not None
+                ) and not (args.stage_only and args.offline):
+            ap.error("Candidate caches require --stage-only --offline")
         if not args.stage_only and any((args.project_root, args.stage_dir, args.mfm_raw,
                                        args.downloads_catalogue, args.retained_bundle,
                                        args.source_reconcile_bootstrap_manifest,
@@ -655,7 +676,9 @@ def main() -> None:
                     cfg, project_root=project, stage_dir=stage,
                     mfm_raw=Path(args.mfm_raw) if args.mfm_raw else None,
                     downloads_catalogue=Path(args.downloads_catalogue) if args.downloads_catalogue else None,
-                    retained_bundle=args.retained_bundle)
+                    retained_bundle=args.retained_bundle,
+                    candidate_mfm_json=args.candidate_mfm_json,
+                    candidate_blacklibrary_cache=args.candidate_blacklibrary_cache)
             except Exception as error:
                 # HTTP exception text can include credentials; the retained
                 # status/trace supplies review evidence without printing it.
