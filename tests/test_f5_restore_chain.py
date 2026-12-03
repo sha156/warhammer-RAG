@@ -87,29 +87,25 @@ def test_lock_timeout_aborts_before_either_legacy_write(tmp_path, monkeypatch):
     assert "database is locked" in report.stages[0].summary
 
 
-def test_savepoint_failure_aborts_before_committing_earlier_writes(tmp_path):
+def test_legacy_write_exception_stops_before_reconciliation(tmp_path, monkeypatch):
     cfg = _fixture(tmp_path)
-    cfg.source_reconcile_manifest = _write(tmp_path / "reviewed.json", {"patches": [
-        _patch("abilities", "rule", "text_zh", "Newer official rule", "Reviewed wording")]})
+    cfg.source_reconcile_manifest = _write(tmp_path / "official.json", {"patches": [
+        _patch("abilities", "rule", "text_zh", "Newer official rule", "Reviewed successor")]})
+    monkeypatch.setattr(update, "_RESTORE_STAGES", update._RESTORE_STAGES[:3])
     with closing(sqlite3.connect(cfg.db)) as conn, conn:
-        conn.execute("""CREATE TRIGGER reject_rule BEFORE UPDATE ON abilities
-                        WHEN OLD.id = 'legacy'
-                        BEGIN SELECT RAISE(ABORT, 'rule write rejected'); END""")
-    stages = [
-        ("Faction Pack errata", update.stage_fp_errata, False),
-        ("Faction Pack rules", update.stage_fp_rules, False),
-        ("Official reconciliation", update.stage_source_reconcile, True),
-    ]
+        conn.execute("""CREATE TRIGGER reject_legacy BEFORE UPDATE ON abilities
+                        WHEN OLD.id = 'legacy' BEGIN
+                        SELECT RAISE(ABORT, 'legacy write rejected'); END""")
+    before = cfg.db.read_bytes()
 
-    report = update._run_stages(cfg, stages)
+    report = update.restore_authority_layers(cfg)
 
     assert report.stages[0].detail["weapon_applied"] == 1
-    assert not report.stages[1].ok
-    assert "rule write rejected" in report.stages[1].summary
-    with closing(sqlite3.connect(cfg.db)) as conn:
-        weapon = conn.execute("SELECT a FROM weapons WHERE id='kairos_w2'").fetchone()
-    assert (report.aborted_at, [stage.name for stage in report.stages], weapon) == (
-        "stage_fp_rules", ["fp_errata", "stage_fp_rules"], ("D3+6",))
+    assert report.aborted_at == "stage_fp_rules"
+    assert [stage.name for stage in report.stages] == ["fp_errata", "stage_fp_rules"]
+    assert not report.stages[-1].ok
+    assert "legacy write rejected" in report.stages[-1].summary
+    assert cfg.db.read_bytes() == before
 
 
 def test_sqlite_transaction_rollback_surfaces_original_error(tmp_path, monkeypatch):

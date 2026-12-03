@@ -156,6 +156,8 @@ class WikiPageFrontmatter:
     def from_dict(cls, d: Dict[str, Any]) -> "WikiPageFrontmatter":
         """从 dict 反序列化（用于解析已有 .md 文件）。"""
         known = {k: v for k, v in d.items() if k in cls.__dataclass_fields__}
+        if known.get("type") == "redirect":
+            known.setdefault("id", "")
         # 旧格式文件的裸日期会被 YAML 解析成 date 对象 → 统一回 ISO 字符串
         if isinstance(known.get("updated"), (date, datetime)):
             known["updated"] = known["updated"].isoformat()
@@ -344,6 +346,11 @@ def slugify(name: str) -> str:
 def faction_slug(faction_id: str) -> str:
     """从 faction_id 生成目录名。"""
     return slugify(faction_id or "unknown")
+
+
+def synthetic_detachment_id(container: str) -> str:
+    """Return the ID for a detachment container without a canonical rule row."""
+    return "container-" + slugify(container)
 
 
 def entity_page_path(wiki_root: Path, fm: WikiPageFrontmatter) -> Path:
