@@ -498,7 +498,7 @@ def _chapter_receipt(conn, slug, name, rows, source_snapshot, receipt_pages):
 
 def _canonical_rows(conn, factions, source_snapshot=None):
     """Select once per canonical row, retaining the legacy non-SM name matching."""
-    from db_compile.mfm_context import canonical_price_slug
+    from db_compile.mfm_context import canonical_price_identity, canonical_price_slug
 
     db_units = _load_db_units(conn)
     norm_index = _norm_index(db_units)
@@ -514,13 +514,31 @@ def _canonical_rows(conn, factions, source_snapshot=None):
     selected, unmatched, source_only = [], [], []
     receipt_pages = {}
     for (fid, unit_l), default_rows in _rows_by_faction(factions).items():
-        hits = _resolve_db_hits(db_units, norm_index, fid, unit_l)
+        plural_atv = (fid, unit_l) == ("SM", "invader atvs")
+        if plural_atv:
+            # Only the reviewed singular datasheet can take this source head.
+            # Prefer an exact generic head if the publisher uses both spellings.
+            generic = pages.get(_SM_GENERIC_SLUG, {})
+            if "invader atv" in generic:
+                continue
+            hits = db_units.get(("SM", "invader atv"))
+        else:
+            hits = _resolve_db_hits(db_units, norm_index, fid, unit_l)
         if not hits:
             source_only.append(unit_l.upper())
             continue
         for uid, name, raw in hits:
             rows, receipt = default_rows, None
-            if fid == "SM":
+            if plural_atv:
+                rows = generic.get(unit_l)
+                if (uid == "000001158" and rows and
+                        canonical_price_identity(fid, keywords.get(uid)) == (_SM_GENERIC_SLUG, None)):
+                    receipt = _chapter_receipt(conn, _SM_GENERIC_SLUG, unit_l, rows,
+                                               source_snapshot, receipt_pages)
+                if not receipt or receipt["source_section"] != "UNITS":
+                    unmatched.append({"id": uid, "unit": name, "reason": "Unresolved exact chapter/source identity"})
+                    continue
+            elif fid == "SM":
                 route = canonical_price_slug(fid, keywords.get(uid)) if "keywords_json" in columns else _SM_GENERIC_SLUG
                 # Legacy schemas lacking the column retain their old route;
                 # NULL in an existing column is an unresolved actual identity.

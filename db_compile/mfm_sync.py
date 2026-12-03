@@ -18,16 +18,7 @@ from contextlib import closing
 from pathlib import Path
 
 from db_compile import mfm
-from db_compile.mfm_context import canonical_price_identity
 from db_compile.mfm_source import load_snapshot, verify_ledger, write_ledger
-
-
-# Reviewed in 2026-10-05-chapter-price-context-acceptance.md. The generic MFM
-# page uses the plural source heading. Keep the mismatch visible and let the
-# row remain non-current until an exact source identity is reviewed.
-_CONTEXT_UNMATCHED_ALLOWLIST = {
-    ("000001158", "Invader ATV", "Unresolved exact chapter/source identity"): "invader atvs",
-}
 
 
 def _name_key(name):
@@ -144,17 +135,6 @@ def _enhancements(conn, snapshot, apply=False):
             "changes": changes, "points_only": unmatched}
 
 
-def _reviewed_context_gap(conn, factions, row):
-    source_name = _CONTEXT_UNMATCHED_ALLOWLIST.get((row["id"], row["unit"], row["reason"]))
-    if source_name is None:
-        return False
-    identity = conn.execute("SELECT faction_id, keywords_json FROM units WHERE id=?",
-                            (row["id"],)).fetchone()
-    return (canonical_price_identity(*identity) == ("space-marines", None)
-            and any(name.strip().casefold() == source_name
-                    for name, _, _, _ in factions.get("space-marines", ())))
-
-
 def apply_snapshot(db_path, snapshot):
     factions = operational_factions(snapshot)
     before = mfm.check_points(db_path, factions, source_snapshot=snapshot)
@@ -191,8 +171,7 @@ def apply_snapshot(db_path, snapshot):
         after = mfm.check_points(db_path, factions, connection=conn, source_snapshot=snapshot)
         enhancements_after = _enhancements(conn, snapshot)
         ledger = verify_ledger(db_path, snapshot, connection=conn)
-        unexpected = sorted({row["id"] for row in after["context_unmatched"]
-                             if not _reviewed_context_gap(conn, factions, row)})
+        unexpected = sorted({row["id"] for row in after["context_unmatched"]})
         if unexpected:
             raise RuntimeError("Unexpected unmatched MFM context for " + ", ".join(unexpected)
                                + "; transaction rolled back")

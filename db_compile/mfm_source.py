@@ -14,6 +14,8 @@ from contextlib import closing
 from html.parser import HTMLParser
 from pathlib import Path
 
+from db_compile.point_tiers import WARGEAR_OPTIONS
+
 
 class _Node:
     def __init__(self, tag="", attrs=(), parent=None):
@@ -113,7 +115,8 @@ def parse_source_page(html):
         cards += 1
         for child in contents:
             text = child.text()
-            if child.tag == "div" and (re.fullmatch(r"YOUR .+ COSTS?", text) or text == "ENHANCEMENTS"):
+            if child.tag == "div" and (re.fullmatch(r"YOUR .+ COSTS?", text)
+                                       or text in ("ENHANCEMENTS", WARGEAR_OPTIONS)):
                 tier = text
             if child in prices:
                 price = _price(child)

@@ -1,6 +1,8 @@
 """Official model sizes and repeat-unit tiers, excluding equipment surcharges."""
 import re
 
+WARGEAR_OPTIONS = "WARGEAR OPTIONS"
+
 
 def model_count(description):
     plain = re.fullmatch(r"(\d+) models?", description.strip(), re.I)

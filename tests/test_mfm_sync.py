@@ -133,11 +133,12 @@ def test_failed_post_write_reconciliation_rolls_back_every_table(tmp_path, monke
 
 @pytest.mark.parametrize(("uid", "keywords", "source_slug", "allowed"), [
     ("000001158", ["Adeptus Astartes"], "space-marines", True),
+    ("000001158", ["Adeptus Astartes", "Ultramarines"], "space-marines", False),
     ("unknown-id", ["Adeptus Astartes"], "space-marines", False),
     ("000001158", ["Adeptus Astartes", "Blood Angels"], "space-marines", False),
     ("000001158", ["Adeptus Astartes"], "black-templars", False),
 ])
-def test_sync_converges_only_for_reviewed_unmatched_context(tmp_path, uid, keywords, source_slug, allowed):
+def test_sync_binds_plural_atv_only_to_reviewed_generic_identity(tmp_path, uid, keywords, source_slug, allowed):
     path = database(tmp_path, [{"desc": "1 model", "cost": 300}])
     with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute("ALTER TABLE units ADD COLUMN keywords_json TEXT")
@@ -150,6 +151,9 @@ def test_sync_converges_only_for_reviewed_unmatched_context(tmp_path, uid, keywo
     data = snapshot()
     page = parse_source_page("<h3>UNITS</h3>" + source_card(card("INVADER ATVS", 65)))
     data["pages"][source_slug] = dict(page, url=f"{mfm.MFM_BASE}/en/{source_slug}", sha256="abc")
+    if allowed:
+        repeat = parse_source_page("<h3>SPACE MARINES</h3>" + source_card(card("INVADER ATVS", 90)))
+        data["pages"]["black-templars"] = dict(repeat, url=f"{mfm.MFM_BASE}/en/black-templars", sha256="def")
 
     before = path.read_bytes()
     if not allowed:
@@ -160,10 +164,52 @@ def test_sync_converges_only_for_reviewed_unmatched_context(tmp_path, uid, keywo
 
     report = apply_snapshot(path, data)
     assert report["ledger"]["equal"]
-    assert [row["id"] for row in report["unit_prices_after"]["context_unmatched"]] == [uid]
+    assert report["unit_prices_after"]["context_unmatched"] == []
     with closing(sqlite3.connect(path)) as conn:
         raw, = conn.execute("SELECT points_json FROM units WHERE id = ?", (uid,)).fetchone()
-    assert json.loads(raw)["mfm"]["current"] is False
+        assert conn.execute("SELECT id FROM units WHERE faction_id='SM'").fetchall() == [(uid,)]
+    prices = json.loads(raw)
+    assert prices["points"] == 65
+    assert prices["mfm"]["current"] is True
+    assert prices["mfm"]["source_slug"] == "space-marines"
+    assert prices["mfm"]["source_section"] == "UNITS"
+    assert prices["mfm"]["tiers"] == [{"tier": "YOUR UNIT COSTS", "models": "1 model", "cost": 65}]
+    assert mfm.check_points(path, operational_factions(data))["db_context_diffs"] == []
+
+
+def test_sync_retains_wargear_options_under_their_published_label(tmp_path):
+    path = database(tmp_path, [{"desc": "1 model", "cost": 300}])
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.execute("CREATE TABLE enhancements (id TEXT, faction_id TEXT, name TEXT, detachment_name TEXT, cost INTEGER)")
+        conn.execute("UPDATE units SET faction_id='AC', name_en='Shield-Captain'")
+    html = source_card(card("SHIELD-CAPTAIN", 180).replace("YOUR UNIT COSTS", "YOUR 1ST UNIT COSTS")
+                       + '<div>YOUR 2ND + UNIT COSTS</div><ul><li><span>1 model</span><span>200 pts</span></li></ul>'
+                         '<div><span>LEADER</span></div>'
+                         '<div><div><span>WARGEAR OPTIONS</span><img src="/cog.svg"></div>'
+                         '<div><ul><li><span>per Praesidium Shield</span><span>25 pts</span></li></ul></div></div>')
+    page = parse_source_page(html)
+    data = {"fetched_at": "2026-11-29", "pages": {"adeptus-custodes": dict(
+        page, url=f"{mfm.MFM_BASE}/en/adeptus-custodes", sha256="abc")}}
+    assert apply_snapshot(path, data)["ledger"]["equal"]
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute("SELECT tier, models, cost FROM official_mfm_points WHERE cost=25").fetchall() == [
+            ("WARGEAR OPTIONS", "per Praesidium Shield", 25)]
+        prices = json.loads(conn.execute("SELECT points_json FROM units").fetchone()[0])
+    assert prices["items"] == [{"desc": "1 model", "cost": 180}]
+    assert prices["mfm"]["tiers"][-1] == {
+        "tier": "WARGEAR OPTIONS", "models": "per Praesidium Shield", "cost": 25}
+
+
+def test_wargear_options_apply_at_each_occurrence_without_becoming_model_prices():
+    from engines.roster.points import _official_cost
+
+    tiers = [
+        {"tier": "YOUR 1ST UNIT COSTS", "models": "1 model", "cost": 180},
+        {"tier": "YOUR 2ND + UNIT COSTS", "models": "1 model", "cost": 200},
+        {"tier": "WARGEAR OPTIONS", "models": "per Praesidium Shield", "cost": 25},
+    ]
+    assert _official_cost(tiers, 1, 1, [("Praesidium Shield", 1)]) == 205
+    assert _official_cost(tiers, 1, 2, [("Praesidium Shield", 1)]) == 225
 
 
 def test_legacy_fetch_cannot_replace_complete_snapshot(tmp_path):
