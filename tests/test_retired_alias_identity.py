@@ -311,8 +311,8 @@ def test_frozen_alias_reconciliation_preserves_historical_counts_and_targets(ret
     assert retained == {name: original[name] for name in retained}
 
 
-def test_actual_alias_identities_are_unchanged(retirement_assets, retirement_snapshot):
-    from db_compile.aliases import load_zh_aliases
+def test_actual_alias_identities_only_change_for_reviewed_cases(retirement_assets, retirement_snapshot):
+    from db_compile.aliases import load_retired_aliases, load_zh_aliases
 
     source = retirement_assets["db"]
     aliases = load_zh_aliases(source)
@@ -323,9 +323,32 @@ def test_actual_alias_identities_are_unchanged(retirement_assets, retirement_sna
     if state != "active":
         key = "original_aliases" if state == "original" else "retained_aliases"
         assert aliases == retirement_snapshot[key]
+    # F17 changes lookup, not the stored source row. Check both reviewed
+    # candidates round-trip, and retain the exact-ID checks for every other alias.
+    reviewed = {
+        "反击者突击艇": {"Repulsor (Space Marines)": "000002721",
+                       "Repulsor (Black Templars)": "000002791"},
+        "打击小队": {"Strike Squad (GK)": "000000381", "Strike Team (TAU)": "000000411"},
+    }
+    assert reviewed.keys() <= aliases.keys()
+    # Post-F3 also carries existing F12 overlaps. Their stored provenance
+    # must keep every identity, rather than choosing the ordinary alias row.
+    retired = load_retired_aliases(source)
     redirected = {}
     for name, cid in aliases.items():
         result = resolver.resolve(name)
+        if name in reviewed:
+            assert result.confidence == "ambiguous" and result.canonical_id is None
+            candidates = {candidate: resolver.resolve(candidate).canonical_id
+                          for candidate in result.candidates}
+            assert candidates == reviewed[name]
+            assert cid in candidates.values()
+            continue
+        if len(retired.get(name, [])) > 1:
+            assert result.confidence == "ambiguous" and result.canonical_id is None
+            assert {resolver.resolve(candidate).canonical_id for candidate in result.candidates} == set(retired[name])
+            assert cid in retired[name]
+            continue
         assert result.confidence == "exact", (name, cid, result)
         if result.canonical_id != cid:
             redirected[name] = (cid, result.canonical_id)
