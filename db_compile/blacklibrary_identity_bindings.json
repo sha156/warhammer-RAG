@@ -4,6 +4,28 @@
   "evidence_sha256": "f57f8c7f9bbba189cd1d82f69ec89d34c81145781a96266e492ae86bad109b87",
   "bindings": [
     {
+      "source_id": "2904",
+      "source_name_en": "Imperial Space Marine",
+      "source_faction_zh": "星际战士",
+      "record_sha256": "378d80c117635f2f60fc127278e6f6971c63c6c256b7afd1c742462f4c10efc7",
+      "raw_capture_sha256": "f7815dfa23d1f43c6a2e43231c79d452d27309921216b7064918db3b720dcc86",
+      "provenance": {
+        "snapshot": "blacklibrary-snapshot-20261201",
+        "manifest_sha256": "8089ee9e52991d18057e0dc87353cf6c7a2ba31504fd8bc03ebc23397db1557b",
+        "capture": "unit-details/8c93cd35d2c75365",
+        "status": "verified_capture",
+        "fetched_at": "2026-12-02T05:21:37.015869+00:00",
+        "authority": "third_party_community_source"
+      },
+      "canonical_id": "000000148",
+      "canonical_name_en": "Imperial Space Marine",
+      "canonical_faction_id": "SM",
+      "canonical_keywords": {
+        "keywords": ["Grenades", "Imperial Space Marine", "Infantry", "Character", "Imperium"],
+        "faction_keywords": ["Adeptus Astartes"]
+      }
+    },
+    {
       "source_id": "1085",
       "source_name_en": "Death Company Marine With Boltguns",
       "source_faction_zh": "圣血天使",

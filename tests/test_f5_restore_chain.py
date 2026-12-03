@@ -102,7 +102,8 @@ def test_legacy_write_exception_stops_before_reconciliation(tmp_path, monkeypatc
 
     assert report.stages[0].detail["weapon_applied"] == 1
     assert report.aborted_at == "stage_fp_rules"
-    assert len(report.stages) == 2
+    assert [stage.name for stage in report.stages] == ["fp_errata", "stage_fp_rules"]
+    assert not report.stages[-1].ok
     assert "legacy write rejected" in report.stages[-1].summary
     assert cfg.db.read_bytes() == before
 

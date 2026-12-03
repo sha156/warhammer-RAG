@@ -940,6 +940,12 @@ The 2026-11-29 [source audit](../reports/2026-11-29-f6-long-tail.md) completed t
 four searches below without changing runtime data. Keep unresolved items open for
 new source evidence; repeat Black Library rechecks periodically.
 
+The December 1 follow-up rehearsed 11 historical spellings as lookup aliases,
+Dreadherder as an official preview priced by the MFM, and Black Library detail
+`2904` for the Legends Imperial Space Marine. The two changed listing identities
+`2742` and `2754` remain excluded from the staged detail import pending review.
+These changes were rehearsed on copies and await publication.
+
 Tasks:
 - Find public official rules for Gunwagon, Runtherd and the 28 Ork enhancement keys.
   **Audit:** MFM confirms all prices, but the full target rules were not verified.

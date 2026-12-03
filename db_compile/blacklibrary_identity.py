@@ -49,7 +49,25 @@ def _bound_signature(record: Mapping):
     return _BINDINGS.get(key), key in _BINDINGS or family in _BOUND_FAMILIES
 
 
+def original_detail_record(record: Mapping) -> Mapping:
+    """Recover the underlying record from the snapshot merge's retention metadata."""
+    provenance = record.get("provenance")
+    if not isinstance(provenance, dict) or provenance.get("status") != "retained_previous_cache":
+        return record
+    while isinstance(provenance, dict) and provenance.get("status") == "retained_previous_cache":
+        provenance = provenance.get("previous")
+    original = dict(record)
+    if provenance is None:
+        original.pop("provenance")
+    else:
+        original["provenance"] = provenance
+    return original
+
+
 def _verified_binding(record: Mapping, binding: Mapping) -> bool:
+    # A snapshot merge wraps retained records without changing their body.
+    # Verify the complete original record against the reviewed hash.
+    record = original_detail_record(record)
     if (record.get("name_en") != binding["source_name_en"]
             or record.get("faction_zh") != binding["source_faction_zh"]
             or record.get("provenance") != binding["provenance"]):
