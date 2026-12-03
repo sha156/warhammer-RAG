@@ -1,6 +1,12 @@
 # F4 Custodes source audit
 
-Slice A · 2 December 2026 · provisional pending F3 promotion
+Slice A · 2 December 2026 · re-pinned against the 3 December F3 promotion
+
+## Post-F3 re-pin
+
+The installed SQLite SHA-256 matches the F3 promotion receipt (`d676a56611e195e1b7075000e3b38ea3781fe136414c8d1a92057b0f3cda662b`). A read-only comparison with the receipt's F12 backup found the same 13 matched-play membership losses, taking Custodes from 31 to 18 active IDs. There were zero additions. All 13 historical rows remain, and all 11 gap titles are still absent.
+
+The Praesidium Shield context is the one changed finding. The installed cache now agrees with the retained MFM bytes for all 97 price rows and all 13 detachment cards. Ordinal 66 shows `WARGEAR OPTIONS`, `per Praesidium Shield`, 25 points in both the cache and the installed SQLite ledger. This resolves the discrepancy recorded below for the earlier F3 trial.
 
 The 11 reported gaps resolve to ten `verified` English mirror joins and one `conflict`. The 13 reported retirements resolve to four `verified` moves out of matched play into Legends, four `conflict` cases with evidence of roster continuity and five `no_evidence` cases for the exact old identity. These are coverage findings. Canonical IDs, lifecycle decisions and publication scope still require owner review.
 
