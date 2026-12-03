@@ -25,6 +25,7 @@ from wiki_engine.models import (
     LintResult,
     WikiPage,
     faction_slug,
+    synthetic_detachment_id,
 )
 
 
@@ -326,6 +327,7 @@ def check_frontmatter_parse(wiki_root: Path) -> List[LintIssue]:
     （wiki_compile terms 产物，本就没有 frontmatter）。
     """
     issues: List[LintIssue] = []
+    paths_by_id = defaultdict(list)
     for md_file in _iter_source_md_files(wiki_root):
         if md_file.name.startswith("review_needed."):
             continue
@@ -345,13 +347,27 @@ def check_frontmatter_parse(wiki_root: Path) -> List[LintIssue]:
                 auto_fixable=False,
             ))
             continue
-        if WikiPage.from_markdown(text) is None:
+        page = WikiPage.from_markdown(text)
+        if page is None:
             issues.append(LintIssue(
                 severity="error",
                 rule="frontmatter-parse",
                 page_path=rel,
                 message="frontmatter 解析失败，该页已脱离索引体系",
                 auto_fixable=False,
+            ))
+        elif page.fm.id and page.fm.type != "redirect":
+            fm = page.fm
+            # Fallback IDs encode the container name alone and can repeat across factions.
+            if (fm.type == "detachment" and isinstance(fm.detachment, str) and fm.detachment
+                    and fm.id == synthetic_detachment_id(fm.detachment)):
+                continue
+            paths_by_id[str(fm.id)].append(rel)
+    for uid, paths in paths_by_id.items():
+        if len(paths) > 1:
+            issues.append(LintIssue(
+                severity="error", rule="duplicate-id", page_path=paths[0],
+                message=f"重复实体 ID {uid}: " + ", ".join(paths),
             ))
     return issues
 

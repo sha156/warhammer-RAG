@@ -19,6 +19,7 @@ hand flamer 的数值）。**数值对、名字错**是最坏的一种错：用�
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sqlite3
@@ -28,6 +29,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from db_compile.active_units import active_unit_ids
+from db_compile.source_reconcile import WEAPON_PAIR_FIELDS
 
 # Pass C 的把关阈值：阵营内多数派要够压倒；跨阵营要样本够多且多数派同样压倒
 # （少数派多是同义风格差异——格斗武器/近战武器、爆弹/爆矢——不是错译；但样本太少时
@@ -264,6 +266,47 @@ def _dedupe_within_unit(
     return [(rid, zh) for rid, zh in assign if zh not in bad]
 
 
+def has_reviewed_weapon_profiles(conn, unit_id):
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='official_weapon_pairing_references'").fetchone():
+        return False
+    return conn.execute("SELECT 1 FROM weapons w JOIN official_weapon_pairing_references r "
+                        "ON r.weapon_id=w.id WHERE w.unit_id=? LIMIT 1", (unit_id,)).fetchone() is not None
+
+
+def _pairing_inputs(conn, details):
+    """Use reviewed pre-amendment profiles as matching evidence only."""
+    refs = {}
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(official_weapon_pairing_references)")}
+    captures = {}
+    if columns:
+        digest = "zh_capture_sha256" if "zh_capture_sha256" in columns else "NULL"
+        refs = {wid: (json.loads(prior), json.loads(current), capture)
+                for wid, prior, current, capture in conn.execute(
+                    f"SELECT weapon_id,prior_json,current_json,{digest} FROM official_weapon_pairing_references")}
+        counts = Counter(cid for cid, _ in details)
+        referenced_units = {prior[0] for prior, _, capture in refs.values() if capture is not None}
+        captures = {cid: hashlib.sha256(raw.encode("utf-8")).hexdigest()
+                    for cid, raw in details if cid in referenced_units and counts[cid] == 1 and isinstance(raw, str)}
+    inputs, revised, blocked = defaultdict(list), {}, set()
+    unsafe_kinds = set()
+    for rid, wid, *values in conn.execute(
+            "SELECT rowid,id," + ",".join(WEAPON_PAIR_FIELDS) + " FROM weapons ORDER BY id"):
+        uid, name, rng, *stats = values
+        if wid in refs:
+            prior, current, capture = refs[wid]
+            revised[rid] = wid
+            if values != current or prior[:2] != values[:2] or capture is None or captures.get(uid) != capture:
+                blocked.add(rid)
+                # Removing a row would make residual pairing in its old or new group unsafe.
+                unsafe_kinds.update((row[0], _kind(row[2])) for row in (prior, values))
+                continue
+            rng, *stats = prior[2:]
+        inputs[uid].append((rid, name, _kind(rng), _sig_en((rng, *stats[:-1]))))
+    for uid, kind in unsafe_kinds:
+        inputs[uid] = [row for row in inputs[uid] if row[2] != kind]
+    return inputs, revised, blocked
+
+
 def build_zh_weapon_names(db_path, apply: bool = True, history_path=None) -> Dict[str, Any]:
     """三遍配对 + 人工译名叠加，重建 weapons.name_zh。apply=False 只统计不写库。
 
@@ -273,12 +316,13 @@ def build_zh_weapon_names(db_path, apply: bool = True, history_path=None) -> Dic
     conn = sqlite3.connect(str(db_path))
     try:
         _ensure_column(conn)
+        conn.execute("BEGIN IMMEDIATE" if apply else "BEGIN")
+        details = conn.execute("SELECT canonical_id, weapons_json FROM unit_zh_detail").fetchall()
         history = _historical_names(conn, history_path or HISTORY_PATH)
+        inputs, revised, blocked = _pairing_inputs(conn, details)
         if apply:
             conn.execute("UPDATE weapons SET name_zh = NULL")
         conn.row_factory = None
-        details = conn.execute(
-            "SELECT canonical_id, weapons_json FROM unit_zh_detail").fetchall()
         fac_of = {u: f for u, f in conn.execute(
             "SELECT id, faction_id FROM units")}
 
@@ -295,12 +339,7 @@ def build_zh_weapon_names(db_path, apply: bool = True, history_path=None) -> Dic
                         w = dict(w)
                         w["_kind"] = kind
                         zh_rows.append(w)
-            en_rows = [
-                (rid, nen, _kind(rng), _sig_en((rng, a, bs, s, ap, d)))
-                for rid, nen, rng, a, bs, s, ap, d in conn.execute(
-                    "SELECT rowid, name_en, range, a, bs_ws, s, ap, d "
-                    "FROM weapons WHERE unit_id = ? ORDER BY id", (cid,))
-            ]
+            en_rows = inputs.get(cid, [])
             if not en_rows or not zh_rows:
                 continue
             en_name_of = {r[0]: r[1] for r in en_rows}
@@ -331,7 +370,7 @@ def build_zh_weapon_names(db_path, apply: bool = True, history_path=None) -> Dic
         by_gloss: List[Tuple[int, str]] = []
         for rid, uid, nen in conn.execute(
                 "SELECT rowid, unit_id, name_en FROM weapons"):
-            if rid in direct_ids or not nen:
+            if rid in direct_ids or rid in blocked or not nen:
                 continue
             en = nen.strip()
             zh = fac_pick.get((fac_of.get(uid) or "", en)) or all_pick.get(en)
@@ -363,8 +402,9 @@ def build_zh_weapon_names(db_path, apply: bool = True, history_path=None) -> Dic
                     ov_applied += 1
 
         assigned = {rid for rid, _ in final}
-        retained = [(rid, name) for rid, name in history if rid not in assigned]
+        retained = [(rid, name) for rid, name in history if rid not in assigned and rid not in blocked]
         final.extend(retained)
+        assigned.update(rid for rid, _ in retained)
         if apply:
             conn.executemany(
                 "UPDATE weapons SET name_zh = ? WHERE rowid = ?",
@@ -382,6 +422,8 @@ def build_zh_weapon_names(db_path, apply: bool = True, history_path=None) -> Dic
             "dropped_by_dedupe": dropped,
             "overrides_applied": ov_applied,
             "retained_history": len(retained),
+            "reviewed_weapon_profiles_paired": sorted(wid for rid, wid in revised.items() if rid in assigned),
+            "reviewed_weapon_profiles_english": sorted(wid for rid, wid in revised.items() if rid not in assigned),
             "glossary_terms": len(fac_pick) + len(all_pick),
             "filled_now": filled if apply else None,
         }
@@ -406,8 +448,10 @@ def build_keyword_glossary(db_path, apply: bool = True) -> Dict[str, Any]:
                 obs     INTEGER DEFAULT 0
             )""")
         pairs: Dict[str, Counter] = defaultdict(Counter)
-        for cid, wj in conn.execute(
-                "SELECT canonical_id, weapons_json FROM unit_zh_detail"):
+        conn.execute("BEGIN IMMEDIATE" if apply else "BEGIN")
+        details = conn.execute("SELECT canonical_id, weapons_json FROM unit_zh_detail").fetchall()
+        inputs, revised, _blocked = _pairing_inputs(conn, details)
+        for cid, wj in details:
             zh = _load_zh_weapons(wj)
             zh_rows: List[Dict[str, Any]] = []
             for kind in ("ranged", "melee"):
@@ -416,18 +460,15 @@ def build_keyword_glossary(db_path, apply: bool = True) -> Dict[str, Any]:
                         w = dict(w)
                         w["_kind"] = kind
                         zh_rows.append(w)
-            en_rows = [
-                (rid, nen, _kind(rng), _sig_en((rng, a, bs, s, ap, d)))
-                for rid, nen, rng, a, bs, s, ap, d in conn.execute(
-                    "SELECT rowid, name_en, range, a, bs_ws, s, ap, d FROM weapons "
-                    "WHERE unit_id = ? ORDER BY id", (cid,))
-            ]
+            en_rows = inputs.get(cid, [])
             if not en_rows or not zh_rows:
                 continue
             kw_of = {rid: kj for rid, kj in conn.execute(
                 "SELECT rowid, keywords_json FROM weapons WHERE unit_id = ?", (cid,))}
             zh_by_name = {clean_zh_name(str(w.get("name") or "")): w for w in zh_rows}
             for rid, nm in _pair_unit(en_rows, zh_rows):
+                if rid in revised:
+                    continue  # A name pairing does not certify old weapon keywords.
                 try:
                     en_kw = json.loads(kw_of.get(rid) or "[]") or []
                 except (json.JSONDecodeError, TypeError):

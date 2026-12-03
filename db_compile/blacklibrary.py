@@ -395,8 +395,9 @@ def build_blacklibrary_docs(db_path):
                 "WHERE source='blackforum'").fetchall()
         except sqlite3.OperationalError:
             return []
-        from db_compile.source_reconcile import requires_current_english
         from db_compile.lifecycle import Lifecycle
+        from db_compile.source_reconcile import profile_translation_revisions, requires_current_english
+        profiles = profile_translation_revisions(conn)
         archived_ids = Lifecycle(conn).archived_unit_ids(conn)
         rows = [row for row in rows if row[0] not in archived_ids
                 and not requires_current_english(conn, row[0])]
@@ -439,8 +440,9 @@ def build_blacklibrary_docs(db_path):
         # 不渲染黑图书馆分数：它无版本标记，会成为绕过官方 MFM 权威链的第 4 个点数源，
         # 经 classic 检索直接流入回答。点数一律走 L3 的 units.points_json(官方 MFM 覆写)。
         lines = [f"## {name_zh}", f"所属：{faction_zh or '未知'}"]
+        omitted = profiles.get(cid, set())
         # 属性（unitBase=底盘尺寸——建模/摆位的关键数据，随属性行一并渲染）
-        stats = json.loads(stats_j) if stats_j else []
+        stats = json.loads(stats_j) if stats_j and "stats" not in omitted else []
         for m in stats:
             base = f" 底盘{m.get('unitBase')}" if m.get("unitBase") else ""
             lines.append(
@@ -448,7 +450,7 @@ def build_blacklibrary_docs(db_path):
                 f"T{m.get('t','?')} SV{m.get('sv','?')}+ W{m.get('w','?')} "
                 f"LD{m.get('ld','?')} OC{m.get('oc','?')}{base}")
         # 武器
-        weapons = json.loads(w_j) if w_j else {}
+        weapons = json.loads(w_j) if w_j and "weapons" not in omitted else {}
         wl = [_flatten_weapon(x, False) for x in (weapons.get("射击武器") or [])]
         wl += [_flatten_weapon(x, True) for x in (weapons.get("近战武器") or [])]
         if wl:
@@ -461,10 +463,11 @@ def build_blacklibrary_docs(db_path):
             lines.append("**能力**")
             lines.extend(f"- {t}" for t in ab_txt)
 
-        docs.append(Document(
-            page_content="\n".join(lines).strip(),
-            metadata={"source": "blacklibrary", "book": "黑图书馆",
-                      "unit": name_zh, "page": 0, **identities[cid]}))
+        metadata = {"source": "blacklibrary", "book": "黑图书馆",
+                    "unit": name_zh, "page": 0, **identities[cid]}
+        if omitted:
+            metadata["omitted_profile_sections"] = sorted(omitted)
+        docs.append(Document(page_content="\n".join(lines).strip(), metadata=metadata))
     return docs
 
 
@@ -480,7 +483,8 @@ def load_zh_detail(db_path, canonical_id: str) -> Optional[dict]:
             return None
         if not row:
             return None
-        from db_compile.source_reconcile import requires_current_english
+        from db_compile.source_reconcile import profile_translation_revisions, requires_current_english
+        omitted = profile_translation_revisions(conn, canonical_id).get(canonical_id, ())
         current_english = requires_current_english(conn, canonical_id)
         abilities = json.loads(row[3]) if row[3] and not current_english else None
         if not current_english:
@@ -489,9 +493,9 @@ def load_zh_detail(db_path, canonical_id: str) -> Optional[dict]:
                 abilities = projected
         return {
             "name_zh": row[0], "faction_zh": row[1],
-            "属性": json.loads(row[2]) if row[2] else [],
+            "属性": json.loads(row[2]) if row[2] and "stats" not in omitted else [],
             "能力": abilities,
-            "武器": json.loads(row[4]) if row[4] else None,
+            "武器": json.loads(row[4]) if row[4] and "weapons" not in omitted else None,
         }
     finally:
         conn.close()

@@ -43,7 +43,8 @@ from wiki_engine._io import (atomic_write_text, load_gen_hashes,
 from wiki_engine.crosslinks import escape_table_pipes
 from wiki_engine.from_db import FACTION_DIRS
 from wiki_engine.html_md import SECTION_TITLES, html_to_markdown, split_stratagem
-from wiki_engine.models import WikiPage, WikiPageFrontmatter, slugify
+from wiki_engine.models import (GENERATED_MD_NAMES, WikiPage, WikiPageFrontmatter,
+                                slugify, synthetic_detachment_id)
 
 PAYLOAD_DIR = Path("dsl_payloads")
 SOURCE_NOTE = "官方结构库 db/wh40k.sqlite（Wahapedia 11 版镜像）"
@@ -380,6 +381,10 @@ def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
                        lambda r: r["faction_id"], lambda r: r["name"],
                        lambda r: (r["detachment_name"] or "").strip())
 
+        occupied, by_identity = _existing_entity_pages(wiki_root, gen_hashes)
+        plan_s = _keep_entity_paths(plan_s, occupied, by_identity, "stratagem", report)
+        plan_e = _keep_entity_paths(plan_e, occupied, by_identity, "enhancement", report)
+
         # ② 容器清单 = 增强容器 ∪ 战略容器 − 伪容器
         # 键 = (阵营 id, 容器名)。只按名字建键会把 Infestation Swarm 的
         # 基因窃取者教派版与泰伦虫族版并成一页（实测唯一一例跨阵营同名分队）。
@@ -417,7 +422,8 @@ def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
             page, warns = render_stratagem(row, fzh or "", zh_names, det_zh)
             if reviewed:
                 mark_page(page, policy, faction=row["faction"])
-            _write(wiki_root, rel, page, gen_hashes, report)
+            _write_entity(wiki_root, rel, page, by_identity.get((page.fm.type, page.fm.id), {}),
+                          gen_hashes, report)
             _collect(report, "stratagems", row["id"], warns, page.fm.name_zh,
                      page.fm.aliases)
         for row, rel, _slug in plan_e:
@@ -427,7 +433,8 @@ def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
                 mark_page(page, policy, faction=row["faction_id"], parent_id=row["detachment_id"])
                 if page.fm.current_play is False:
                     page.fm.detachment_id = row["detachment_id"]
-            _write(wiki_root, rel, page, gen_hashes, report)
+            _write_entity(wiki_root, rel, page, by_identity.get((page.fm.type, page.fm.id), {}),
+                          gen_hashes, report)
             _collect(report, "enhancements", row["id"], warns, page.fm.name_zh,
                      page.fm.aliases)
 
@@ -441,7 +448,7 @@ def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
                 continue
             rules = rule_by_container.get(key, [])
             parent_id = info.get("id") or (_row_get(rules[0], "detachment_id") if rules else None)
-            det_id = str(rules[0]["id"]) if rules else parent_id or "container-" + slugify(name)
+            det_id = str(rules[0]["id"]) if rules else parent_id or synthetic_detachment_id(name)
             container_current = policy.current(fid, "detachment", parent_id, parent_name=name)
             if reviewed and container_current:
                 rules = [r for r in rules if policy.current(
@@ -542,22 +549,87 @@ def _strat_discriminator(row) -> str:
     return re.split(r"\s*[–—-]\s*", raw)[0].strip() if raw else ""
 
 
+def _existing_entity_pages(wiki_root, gen_hashes):
+    """Find indexed identities and reserve occupied Markdown paths, including manual files."""
+    occupied, by_identity = {}, defaultdict(dict)
+    for target in sorted(wiki_root.rglob("*.md")):
+        rel = target.relative_to(wiki_root).as_posix()
+        occupied[rel] = False
+        if target.name in GENERATED_MD_NAMES:
+            continue
+        try:
+            content = target.read_text(encoding="utf-8")
+            page = WikiPage.from_markdown(content)
+        except (OSError, UnicodeDecodeError, TypeError):
+            continue
+        if rel in gen_hashes:
+            occupied[rel] = text_sha256(content) == gen_hashes[rel]
+        if page and page.fm.id and page.fm.type in ("stratagem", "enhancement"):
+            by_identity[(page.fm.type, str(page.fm.id))][rel] = page.fm
+    return occupied, by_identity
+
+
+def _keep_entity_paths(plan, occupied, by_identity, entity_type, report):
+    reserved = {rel for _, rel, _ in plan}
+    used = set()
+    output = []
+    for row, proposed, slug in plan:
+        owned = by_identity.get((entity_type, str(row["id"])), {})
+        parent = Path(proposed).parent
+        # Prefer a page we cannot move, then a published path in the same directory.
+        protected = [old for old in owned if not occupied[old]]
+        same_dir = [old for old in owned if Path(old).parent == parent]
+        candidates = protected or same_dir
+        rel = proposed if proposed in candidates else next(iter(candidates), proposed)
+        if rel in used or (rel in occupied and rel not in owned):
+            index = 2
+            while rel in occupied or rel in reserved or rel in used:
+                if rel in occupied and not occupied[rel] and rel not in report["conflicts"]:
+                    report["conflicts"].append(rel)
+                rel = (parent / f"{slug}-{index}.md").as_posix()
+                index += 1
+        for old in protected:
+            if old != rel and old not in report["conflicts"]:
+                report["conflicts"].append(old)
+        used.add(rel)
+        output.append((row, rel, Path(rel).stem))
+    return output
+
+
+def _write_entity(wiki_root, rel, page, prior, gen_hashes, report):
+    for fm in prior.values():
+        aliases = fm.aliases if isinstance(fm.aliases, list) else []
+        for name in [fm.name_en, *aliases]:
+            if name and name not in (page.fm.name_en, page.fm.name_zh) and name not in page.fm.aliases:
+                page.fm.aliases.append(name)
+    if not _write(wiki_root, rel, page, gen_hashes, report):
+        return
+    for old in sorted(prior.keys() - {rel}):
+        # Keep incoming links to historical slugs. Link stubs have no entity ID
+        # and are excluded from indexes, but their links still undergo lint.
+        stub = WikiPage(WikiPageFrontmatter(id="", type="redirect"),
+                        f"已移至 [[{rel}|{page.fm.name_en}]]。\n")
+        _write(wiki_root, old, stub, gen_hashes, report)
+
+
 def _write(wiki_root: Path, rel: str, page: WikiPage,
-           gen_hashes: Dict[str, str], report: Dict[str, Any]) -> None:
+           gen_hashes: Dict[str, str], report: Dict[str, Any]) -> bool:
     """写页，带人工编辑保护（内容 ≠ 上次生成登记值 ⇒ 跳过并计入 conflicts）。"""
     target = wiki_root / rel
     text = page.to_markdown()
-    if target.exists():
-        registered = gen_hashes.get(rel)
-        if registered is not None:
-            try:
-                if text_sha256(target.read_text(encoding="utf-8")) != registered:
-                    report["conflicts"].append(rel)
-                    return
-            except (OSError, UnicodeDecodeError):
-                pass
+    if target.exists() or target.is_symlink():
+        try:
+            registered = gen_hashes.get(rel)
+            matches = registered is not None and text_sha256(target.read_text(encoding="utf-8")) == registered
+        except (OSError, UnicodeDecodeError):
+            matches = False
+        if not matches:
+            if rel not in report["conflicts"]:
+                report["conflicts"].append(rel)
+            return False
     atomic_write_text(target, text)
     gen_hashes[rel] = text_sha256(text)
+    return True
 
 
 def _collect(report, bucket, rid, warns, name_zh, aliases=()) -> None:

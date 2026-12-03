@@ -29,7 +29,7 @@ def _fixture(tmp_path, bad=False):
     return db, manifest
 
 
-def _spy_pipeline(monkeypatch, calls, source_result=None, optional_failure=False):
+def _spy_pipeline(monkeypatch, calls, source_result=None, failing_stage=None):
     """Keep the real ordering and critical flags, replace unrelated asset work."""
     pipeline = []
     for title, original, critical in update._PIPELINE:
@@ -41,9 +41,9 @@ def _spy_pipeline(monkeypatch, calls, source_result=None, optional_failure=False
                 if original is update.stage_source_reconcile:
                     return source_result
                 if original is update.stage_fp_rules:
-                    return update.StageResult("fp_rules", True,
+                    return update.StageResult("fp_rules", failing_stage != "fp_rules",
                                               "synthetic rules stage", warning="retained warning")
-                if original is update.stage_mfm_apply and optional_failure:
+                if original is update.stage_mfm_apply and failing_stage == "mfm_apply":
                     return update.StageResult("mfm_apply", False, "synthetic optional failure")
                 return update.StageResult(original.__name__, True, "asset stage spy")
             fn.__name__ = original.__name__
@@ -120,22 +120,28 @@ def test_explicit_critical_failure_stops_downstream(tmp_path, monkeypatch, entry
 
 
 @pytest.mark.parametrize("entry", [update.restore_authority_layers, update.run_update])
-@pytest.mark.parametrize("optional_failure", [False, True])
-def test_reconciliation_and_later_optional_failure_continue(tmp_path, monkeypatch, entry, optional_failure):
+@pytest.mark.parametrize("failing_stage", [None, "fp_rules", "mfm_apply"],
+                         ids=["warning-only", "legacy-write-fails", "later-optional-fails"])
+def test_restore_aborts_on_legacy_write_failure_only(tmp_path, monkeypatch, entry, failing_stage):
     db, manifest = _fixture(tmp_path)
     monkeypatch.setattr(source_reconcile, "MANIFEST", manifest)
     calls = []
-    _spy_pipeline(monkeypatch, calls, optional_failure=optional_failure)
+    _spy_pipeline(monkeypatch, calls, failing_stage=failing_stage)
     report = entry(update.UpdateConfig(db=db, offline=True))
-    assert report.aborted_at is None
-    assert report.ok is (not optional_failure)
+    assert report.ok is (failing_stage is None)
     assert next(s for s in report.stages if s.name == "fp_rules").warning == "retained warning"
-    if optional_failure:
-        assert not next(s for s in report.stages if s.name == "mfm_apply").ok
-    assert "stage_mfm_apply" in [name for name, _ in calls]
-    assert "stage_zh_weapons" in [name for name, _ in calls]
-    with sqlite3.connect(db) as conn:
-        assert conn.execute("SELECT text_zh FROM abilities ORDER BY id").fetchall() == [("new",), ("new",)]
+    if failing_stage == "fp_rules":
+        assert report.aborted_at == "fp_rules"
+        assert calls[-1][0] == "stage_fp_rules"
+    else:
+        assert report.aborted_at is None
+        assert "stage_mfm_apply" in [name for name, _ in calls]
+        assert "stage_zh_weapons" in [name for name, _ in calls]
+        if failing_stage == "mfm_apply":
+            assert not next(s for s in report.stages if s.name == "mfm_apply").ok
+    expected = "old" if failing_stage == "fp_rules" else "new"
+    with closing(sqlite3.connect(db)) as conn:
+        assert conn.execute("SELECT text_zh FROM abilities ORDER BY id").fetchall() == [(expected,), (expected,)]
 
 
 def test_plain_build_cli_restores_legacy_mfm_cache(tmp_path, monkeypatch):

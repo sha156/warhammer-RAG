@@ -569,11 +569,20 @@ def planned_source_rows(bundle: dict[str, Any], manifests: list[dict]) -> dict[s
             raw = json.dumps(sources, ensure_ascii=False)
             adopt("official_unit_source_revisions", [uid, day, raw])
             final[uid] = (day, raw)
-        for uid in manifest.get("invalidate_translation_for", []):
-            existing = tables["official_rule_revisions"].get((uid,))
-            if existing and existing[-1] > day and manifest is manifests[-1]:
+    revisions, withdrawals = source_reconcile._translation_revision_changes(manifests)
+    rule_rows = tables["official_rule_revisions"]
+    final_invalidations = set(manifests[-1].get("invalidate_translation_for", [])) if manifests else set()
+    for uid in dict.fromkeys([*revisions, *withdrawals]):
+        existing = rule_rows.get((uid,))
+        stored = existing[-1] if existing else None
+        day = revisions.get(uid)
+        withdrawn = stored in withdrawals.get(uid, ())
+        if withdrawn and day is None:
+            del rule_rows[(uid,)]
+        elif day is not None:
+            if stored is not None and stored > day and uid in final_invalidations:
                 raise ValueError("Retained invalidation is newer than selected target")
-            if not existing or existing[-1] <= day:
+            if withdrawn or stored is None or stored <= day:
                 adopt("official_rule_revisions", [uid, day])
     for uid, (day, raw) in final.items():
         if any(key[0] == uid and key[1] > day for key in tables["official_unit_source_revisions"]):
