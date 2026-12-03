@@ -1,6 +1,6 @@
 ---
 id: '000002636'
-name_zh: 破坏者型猎食者坦克
+name_zh: 吞世者破坏者型掠食者坦克
 name_en: Chaos Predator Destructor
 faction: 吞世者
 type: unit
@@ -11,13 +11,13 @@ tags:
 - unit/吞世者
 - 吞世者
 version:
-  points: MFM 2026-10-03T19:00:56.192123+00:00
+  points: MFM 2026-11-29T06:06:25.031440+00:00
   source: official-db
 sources:
 - book: https://assets.warhammer-community.com/eng_wh40k_faction_pack_world_eaters-5cgvc5tjcb-nipfvwkpo5.pdf
   pages:
   - 8
-updated: '2026-10-03'
+updated: '2026-11-29'
 ---
 
 ## 属性表

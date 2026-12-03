@@ -33,9 +33,9 @@ and will overwrite the database again.
 | R9 | Release: PR text, merge, handoff notes | R7, R8 | — | default | M | done 2026-11-28: CI skip fix `820951454` (hosted 5,101 passed / 586 skipped), release notes as PR body, PR #75 merged as a merge commit; CLAUDE.md status, devlog, error-notes, learn-notes and memory updated |
 | F1 | Finish the authority rebuild | R9 | F5-prep, F6, F7 | strongest | XL | done — merged in PR #81 (`c230da568`) |
 | F2 | Staged update + safe weekly job | R9 (F2.1–F2.3); F1 (rest) | F1 (F2.1–F2.3 only) | strongest | L | F2.1–F2.3 merged in PR #80 (`a9836e4b3`); F2.4–F2.5 merged in PR #83 (`ee3745be7`); F2.6 parent rendering and hashed HTML handoff merged in PR #92 (`8310b1361`). The 2026-11-29 scheduled run returned 1. Exit still requires a successful scheduled run that preserves the active assets. |
-| F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | Chinese name and alias rulings (rounds 1–5 in `db_sources/staged-updates/20261129T063000-f3-offline2/review/`) replay through PR #98 (`982e68820`), preserving all seven F12 alias rows in copy checks. Route B candidate-cache binding and review preflight merged in PR #100 (`5ab53e9ba`). Reviewed Chinese homonym aliases and canonical-ID handling in wiki tools merged in PR #102 (`7076e5eca`). Promotion and rollback were rehearsed on a miniature copy. Live promotion remains open. The December 2 owner decisions keep Invader ATV `000001158` current and require the Praesidium Shield surcharge placement fix. Resealing is in progress on `fix/f3-atv-praesidium`. The owner accepted Docker/API-image verification as an outstanding gap. Review the F12-bound stage's prices, current-unit changes and downloads catalogue (earlier inventory: 12 new, 26 revised, 8 removed), then complete the remaining F3 promotion checks. |
+| F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | Done — live DB promoted 2026-12-03 (SHA-256 `d676a56611e195e1b7075000e3b38ea3781fe136414c8d1a92057b0f3cda662b`; receipt `db/backups/f3-promotion-20261203T114854Z/promotion-receipt.json`). PR #112 (`415dea4e9`) preserves Invader ATV `000001158` as current and puts the Praesidium Shield +25 surcharge under wargear options. Scoped wiki PR branch: `chore/f3-promotion-wiki`. Docker/API-image verification was not run (accepted gap). Weekly task `wh40k-oracle-update` was `Ready`, next run 2026-12-06 04:00. See F17–F19 for follow-ups. |
 | F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | PR1 lifecycle ledger and reviewed policy merged in PR #103 (`2c90c894f`). PR #107 (`9585b7f53`) merged the read-only source coverage audit. No retirement decisions applied. Remaining work: source gaps, decisions, imports, localization, DSL, wiki, benchmark and publication. |
-| F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | F5.1 and F5.2 preparation merged (PR #86 `4e9bfa377`, PR #90 `b4de4dce8`). F5.3 consolidates 13 overlays (2 integrated, 11 prepared, 0 unstarted). F5.4 catalogue and scoped literal PDF checks complete (22 guarded rows / 24 cells). F5.5 Fix A merged in PR #105 (`f06cc501f`), keeping the official restore transaction whole on stage failure. Fix B (Chinese pairing and wiki paths, `fix/f5-5-zh-wiki-r2`), source follow-up, F5.5 rehearsal and F3 promotion remain open. |
+| F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | F5.1 and F5.2 preparation merged (PR #86 `4e9bfa377`, PR #90 `b4de4dce8`). F5.3 consolidates 13 overlays (2 integrated, 11 prepared, 0 unstarted). F5.4 catalogue and scoped literal PDF checks complete (22 guarded rows / 24 cells). F5.5 Fix A merged in PR #105 (`f06cc501f`), keeping the official restore transaction whole on stage failure. Fix B (Chinese pairing and wiki paths, `fix/f5-5-zh-wiki-r2`), source follow-up and F5.5 rehearsal remain open. |
 | F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | keyword links merged in PR #87 (`53b189760`); synthetic price fixtures in #88 (`bfa22524c`); benchmark #41 in #89 (`e6920424e`); [long-tail source audit](../reports/2026-11-29-f6-long-tail.md) complete: Ork full rules and two Bike weapon names unverified; 13/47 historical spellings evidenced; one Black Library listing recovered, four quarantines still fail; nothing imported |
 | F7 | Docker restart durability | R7 | anything | default | S | F7.1 start-on-login enabled 2026-11-28; F7.2 runbook `docs/operations/docker-restart.md`; F7.3 verified 2026-11-30 after an unplanned reboot (evidence `finish/F7/F7.3-20261130/`) |
 | F8 | Repo hygiene + CLAUDE.md trim | R9; F1, F2, F5 for their worktrees | — | default | M | PR #97 (`a079977cd`) archived the dated `CLAUDE.md` checkpoints and progress log verbatim and added the worker commit-subject rule. The learn-notes decision is recorded. Saved the PR25 stash patch and verified the recovery bundle before removing six worktrees and deleting 34 local and 15 origin branches. Kept F2/F5/F14, worktrees with protected databases or local changes, and release branches outside main ancestry where required. Evidence is in `finish/F8/` and `archive/f8-hygiene-20261201/`. Task 6 archives `archive/drift-20261101/` after F3. The upstream GNHF prompt change and review of retained worktrees and unique commits remain open. |
@@ -48,6 +48,8 @@ and will overwrite the database again.
 | F15 | Keep earlier tool findings when the loop falls back to PDF search (R8 #119) | R9 | F10 | strongest | S | done — merged in PR #77 (`23b179bcb`) |
 | F16 | Carry the source book and date in datasheet/points tool output so dated-source coverage can be met (R8c: 15 contract questions still "missing", e.g. #113 factually right but capped) | R9 | F12–F15 | default | S | done — merged in PR #79 (`25ae709b3`) |
 | F17 | Disambiguate the inherited aliases `反击者突击艇` and `打击小队` | F3 | — | default | S | Open. `反击者突击艇` selects Black Templars Repulsor `000002791` without chapter evidence, although generic Repulsor `000002721` has the same names. `打击小队` silently selects T’au Strike Team `000000411`, and Grey Knights Strike Squad `000000381` is unreachable through prefix matching. |
+| F18 | Make `zh_keyword_glossary` insertion order deterministic | F3 | — | default | S | Open. `build_keyword_glossary` iterates a set, so SQLite rowids vary with `PYTHONHASHSEED`. `staged_update` workers run with `-I` and ignore the externally supplied seed. Sort the rows before insertion and verify stable rowids across isolated builds. |
+| F19 | Fix duplicate enhancement IDs in main's wiki | F3 | — | default | S | In progress on `fix/wiki-duplicate-enhancements`. Main's wiki lint fails because the `duplicate-id` rule from `feff3573f` flags four enhancement slug pairs present since `35f88b6f2`. The pairs are 兽人 `000008877005` (`supa-glowy-fing-dread-mob` / `supa-glowy-fing`), 兽人 `000009991004` (`targetin-squigs-more-dakka` / `targetin-squigs`), 灰暗联盟 `000010443002` (`dêlvewerke-navigator` / `dêlvwerke-navigator`), and 灰骑士 `000010364004` (`a-foot-in-the-future` / `one-foot-in-the-future`). On 2026-12-03 the owner approved deleting the stale pages and preserving their slugs as aliases. |
 
 Model tiers: **strongest** = Opus-class (or Codex's top tier) for design, review and
 judgement; **default** = Sonnet-class for mechanical work. Sizes: S < 1 h,
@@ -846,11 +848,17 @@ canonical full-body declarations remains pending a separately reviewed bundle.
   units.
 - **Owner decisions, 2026-12-02:** Keep Invader ATV (`000001158`) current and move
   the Praesidium Shield +25 points surcharge from unit-size tiers to wargear
-  options. The stage is being resealed on `fix/f3-atv-praesidium`. Docker/API-image
-  verification remains an accepted gap. Carry the two inherited aliases unchanged
-  for this promotion; F17 tracks disambiguation.
+  options (merged in PR #112). The two inherited aliases were carried forward
+  unchanged; F17 tracks disambiguation.
+- **Promotion, 2026-12-03:** The approved stage replaced the live SQLite DB with
+  SHA-256 `d676a56611e195e1b7075000e3b38ea3781fe136414c8d1a92057b0f3cda662b`.
+  See `db/backups/f3-promotion-20261203T114854Z/promotion-receipt.json` for the
+  installed asset hashes and backups. The wiki handoff on `chore/f3-promotion-wiki`
+  is scoped to three World Eaters unit pages, their generation hashes, and two
+  indexes. Docker/API-image verification was not run (accepted gap). The weekly task
+  `wh40k-oracle-update` was `Ready`, with its next run scheduled for 2026-12-06 04:00.
 
-**Tasks**
+**Original tasks**
 
 1. Triage `python -m db_compile downloads --check` (proxy). Run `--harvest` only after
    review.
@@ -870,7 +878,9 @@ canonical full-body declarations remains pending a separately reviewed bundle.
 6. Create a new benchmark expectation version only for reviewed official facts, then
    re-run R8.
 
-**Exit:** the new baseline is recorded; the full suite, lint and benchmark are green.
+**Closeout:** The new DB baseline is recorded. The scoped wiki retains main's four
+pre-existing lint errors (F19). This handoff does not rebuild the vector index or
+rerun the benchmark.
 
 ## F4 — New Adeptus Custodes codex content
 

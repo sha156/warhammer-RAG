@@ -546,6 +546,9 @@
 | unit | [Xiphon Interceptor](factions/吞世者/units/xiphon-interceptor.md) | 历史点数：未匹配到本次官方 MFM 快照，以下数值不能作为当前点数。 | 2026-10-03 |
 | unit | [亵渎者](factions/吞世者/units/defiler.md) |  | 2026-10-03 |
 | unit | [八缚者](factions/吞世者/units/eightbound.md) |  | 2026-10-03 |
+| unit | [吞世者歼灭者型掠食者坦克](factions/吞世者/units/chaos-predator-annihilator.md) |  | 2026-11-29 |
+| unit | [吞世者犀牛装甲车](factions/吞世者/units/chaos-rhino.md) |  | 2026-11-29 |
+| unit | [吞世者破坏者型掠食者坦克](factions/吞世者/units/chaos-predator-destructor.md) |  | 2026-11-29 |
 | unit | [嗜血狂魔](factions/吞世者/units/bloodthirster.md) |  | 2026-10-03 |
 | unit | [因维卡图斯尊主](factions/吞世者/units/lord-invocatus.md) |  | 2026-10-03 |
 | unit | [地狱兽](factions/吞世者/units/helbrute.md) |  | 2026-10-03 |
@@ -559,12 +562,9 @@
 | unit | [斯卡布兰德](factions/吞世者/units/skarbrand.md) |  | 2026-10-03 |
 | unit | [有翼恐虐恶魔王子](factions/吞世者/units/daemon-prince-of-khorne-with-wings.md) |  | 2026-10-03 |
 | unit | [枭首魔将](factions/吞世者/units/master-of-executions.md) |  | 2026-10-03 |
-| unit | [歼灭者型猎食者坦克](factions/吞世者/units/chaos-predator-annihilator.md) |  | 2026-10-03 |
 | unit | [洒血狂](factions/吞世者/units/goremongers.md) |  | 2026-10-03 |
 | unit | [混沌兰德掠袭者](factions/吞世者/units/chaos-land-raider.md) |  | 2026-10-03 |
 | unit | [混沌卵](factions/吞世者/units/chaos-spawn.md) |  | 2026-10-03 |
-| unit | [犀牛装甲车](factions/吞世者/units/chaos-rhino.md) |  | 2026-10-03 |
-| unit | [破坏者型猎食者坦克](factions/吞世者/units/chaos-predator-destructor.md) |  | 2026-10-03 |
 | unit | [碾血骑兵](factions/吞世者/units/bloodcrushers.md) |  | 2026-10-03 |
 | unit | [缚魔战狂](factions/吞世者/units/slaughterbound.md) |  | 2026-10-03 |
 | unit | [背叛者卡恩](factions/吞世者/units/khârn-the-betrayer.md) |  | 2026-10-03 |
