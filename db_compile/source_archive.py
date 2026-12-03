@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from db_compile.blacklibrary import DEFAULT_DETAILS_CACHE, DETAIL_API
+from db_compile.blacklibrary_identity import original_detail_record
 
 
 SOURCE = "blacklibrary"
@@ -178,10 +179,11 @@ def project_deleted_details(db_path, details: Optional[List[dict]] = None,
         faction_zh = record.get("faction_zh") or ""
         if not isinstance(name_en, str) or not isinstance(faction_zh, str):
             raise ValueError("Deleted source record has malformed names")
+        original = original_detail_record(record)
         rows.append((SOURCE, source_id, name_en, name_zh, faction_zh,
                      _points(record.get("score")), STATUS, AUTHORITY, DETAIL_API,
                      cached_at, "file_mtime" if cached_at else None,
-                     json.dumps(record, ensure_ascii=False, sort_keys=True, allow_nan=False)))
+                     json.dumps(original, ensure_ascii=False, sort_keys=True, allow_nan=False)))
     conn = sqlite3.connect(db_path.resolve().as_uri() + "?mode=rw", uri=True)
     try:
         with conn:

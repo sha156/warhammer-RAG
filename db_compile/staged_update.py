@@ -872,7 +872,8 @@ def run_staged_update(
 _BUILD_CODE = (
     "db_compile/__init__.py", "db_compile/update.py", "db_compile/build.py",
     "db_compile/schema.py", "db_compile/lifecycle.py", "db_compile/source_archive.py",
-    "db_compile/blacklibrary.py",
+    "db_compile/blacklibrary.py", "db_compile/blacklibrary_identity.py",
+    "db_compile/blacklibrary_identity_bindings.json",
     "db_compile/enhancements.py", "db_compile/mfm.py", "db_compile/mfm_source.py",
     "db_compile/point_tiers.py", "db_compile/mfm_history.py", "db_compile/mfm_history_bindings.json",
     "wiki_compile/__init__.py", "wiki_compile/canonical.py",

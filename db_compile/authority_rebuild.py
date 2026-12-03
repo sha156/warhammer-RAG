@@ -246,8 +246,9 @@ def _check_inputs(cfg, plan) -> None:
 
 
 def _manifests(cfg) -> list[dict]:
-    selected = cfg.source_reconcile_manifest or source_reconcile.MANIFEST
-    target = rm._json(selected.read_text("utf-8"))
+    selected = cfg.source_reconcile_manifest
+    target = (source_reconcile.default_manifest(rm._json) if selected is None
+              else rm._json(selected.read_text("utf-8")))
     manifests = source_reconcile._ordered_manifests(target, None)
     source_reconcile._compile_rows(manifests)
     if cfg.source_reconcile_bootstrap_manifest is not None:
