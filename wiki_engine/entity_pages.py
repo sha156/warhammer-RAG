@@ -51,6 +51,14 @@ SOURCE_NOTE = "官方结构库 db/wh40k.sqlite（Wahapedia 11 版镜像）"
 # 伪容器：strat.detachment 里混着的一个非分队值，剔除（实测唯一一个）
 _PSEUDO_CONTAINERS = {"Army Rules"}
 
+# 2026-12-03：已删除的旧增强页 slug，按实体 ID 保留为当前页的别名。
+_LEGACY_ENHANCEMENT_SLUGS = {
+    "000008877005": "supa-glowy-fing",
+    "000009991004": "targetin-squigs",
+    "000010443002": "dêlvwerke-navigator",
+    "000010364004": "a-foot-in-the-future",
+}
+
 
 # ── 中文名 ─────────────────────────────────────────────────────────
 
@@ -199,9 +207,15 @@ def render_enhancement(row: sqlite3.Row, faction_zh: str,
         L += ["**分数**：{} 分".format(cost), ""]
     L += ["## 携带限制", "", limit or "（源文本未提供）", ""]
 
+    entity_id = str(row["id"])
+    aliases = _superseded_zh(name_en, db_zh, enh_names)
+    legacy_slug = _LEGACY_ENHANCEMENT_SLUGS.get(entity_id)
+    if legacy_slug:
+        aliases.append(legacy_slug)
+
     fm = WikiPageFrontmatter(
-        id=str(row["id"]), name_zh=name_zh, name_en=name_en,
-        aliases=_superseded_zh(name_en, db_zh, enh_names),
+        id=entity_id, name_zh=name_zh, name_en=name_en,
+        aliases=aliases,
         faction=faction_zh, type="enhancement",
         detachment=container, cost=cost,
         sources=[{"book": SOURCE_NOTE}], updated="2026-07-26",
@@ -435,8 +449,9 @@ def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
                     page.fm.detachment_id = row["detachment_id"]
             _write_entity(wiki_root, rel, page, by_identity.get((page.fm.type, page.fm.id), {}),
                           gen_hashes, report)
+            legacy_slug = _LEGACY_ENHANCEMENT_SLUGS.get(page.fm.id)
             _collect(report, "enhancements", row["id"], warns, page.fm.name_zh,
-                     page.fm.aliases)
+                     [alias for alias in page.fm.aliases if alias != legacy_slug])
 
         used_det: Dict[str, int] = {}
         for key in sorted(containers):

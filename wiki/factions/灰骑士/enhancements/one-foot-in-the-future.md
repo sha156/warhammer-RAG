@@ -1,6 +1,8 @@
 ---
 id: '000010364004'
 name_en: One Foot in the Future
+aliases:
+- a-foot-in-the-future
 faction: 灰骑士
 type: enhancement
 detachment: Augurium Task Force

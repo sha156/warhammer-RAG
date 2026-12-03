@@ -2,6 +2,8 @@
 id: '000008877005'
 name_zh: 超亮玩意
 name_en: Supa-glowy Fing
+aliases:
+- supa-glowy-fing
 faction: 兽人
 type: enhancement
 detachment: Dread Mob

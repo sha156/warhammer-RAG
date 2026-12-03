@@ -220,7 +220,7 @@ def stratagem_wiki(tmp_path):
             INSERT INTO stratagems VALUES ('000009807002','CD','Test',NULL,
               'THIEVES OF PAIN','1','Any phase','<b>EFFECT:</b> Old effect','Strategic Ploy');
             CREATE TABLE enhancements (id TEXT,faction_id TEXT,detachment_name TEXT,
-              name TEXT,cost INTEGER,description TEXT);
+              name TEXT,cost INTEGER,description TEXT,detachment_id TEXT);
             CREATE TABLE detachments (id TEXT,faction TEXT,name_zh TEXT,name_en TEXT,
               rule_text TEXT,detachment_name TEXT);
         """)
@@ -316,6 +316,24 @@ def test_lint_accepts_same_named_fallback_detachments_across_factions(stratagem_
     errors = [issue for issue in run_lint(wiki, auto_fix=False).issues
               if issue.severity == 'error']
     assert errors == []
+
+
+def test_renamed_enhancement_keeps_its_slug_alias_on_regeneration(stratagem_wiki):
+    db, wiki = stratagem_wiki
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.executemany("INSERT INTO enhancements VALUES (?, ?, ?, ?, ?, ?, NULL)", [
+            ('000010364004', 'GK', 'Augurium Task Force', 'One Foot in the Future', 15, 'Rule'),
+            ('000010449001', 'AE', 'Fateful Performance', 'A Foot in the Future', 15, 'Rule'),
+        ])
+
+    canonical = 'factions/灰骑士/enhancements/one-foot-in-the-future.md'
+    aeldari = 'factions/艾达灵族/enhancements/a-foot-in-the-future.md'
+    for _ in range(2):
+        assert generate_all(db, wiki)['conflicts'] == []
+        enhancements = {p.source_rel: p.fm.aliases for p in scan_wiki_pages(wiki)
+                        if p.fm.type == 'enhancement'}
+        assert enhancements == {canonical: ['a-foot-in-the-future'], aeldari: []}
+        assert canonical in load_gen_hashes(wiki)
 
 
 def test_lint_rejects_duplicate_canonical_ids(tmp_path):

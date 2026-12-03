@@ -106,7 +106,6 @@
 
 ## 强化
 
-- [[factions/灰骑士/enhancements/a-foot-in-the-future|A Foot in the Future]] — 15 分、Augurium Task Force 分队。
 - [[factions/灰骑士/enhancements/astral-overlap|Astral Overlap]] — 10 分、次元拦截 分队。
 - [[factions/灰骑士/enhancements/banishing-wave-psychic|Banishing Wave (Psychic)]] — 20 分、Brotherhood Strike 分队。
 - [[factions/灰骑士/enhancements/blinding-aura|Blinding Aura]] — 10 分、Brotherhood Strike 分队。

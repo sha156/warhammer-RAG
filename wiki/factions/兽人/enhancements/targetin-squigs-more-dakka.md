@@ -2,6 +2,8 @@
 id: '000009991004'
 name_zh: 瞄准菌
 name_en: Targetin’ Squigs
+aliases:
+- targetin-squigs
 faction: 兽人
 type: enhancement
 detachment: More Dakka!

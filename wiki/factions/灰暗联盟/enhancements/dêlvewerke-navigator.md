@@ -1,6 +1,8 @@
 ---
 id: '000010443002'
 name_en: Dêlvewerke Navigator
+aliases:
+- dêlvwerke-navigator
 faction: 灰暗联盟
 type: enhancement
 detachment: Dêlve Assault Shift
