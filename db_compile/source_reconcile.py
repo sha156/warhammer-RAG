@@ -18,7 +18,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
-MANIFEST = Path(__file__).with_name("source_reconcile_patches.json")
+_BOOTSTRAP_MANIFEST = Path(__file__).with_name("source_reconcile_patches.json")
+MANIFEST = _BOOTSTRAP_MANIFEST
 FIELDS = {
     "units": {"id", "faction_id", "name_en", "keywords_json", "version"},
     "models": {"unit_id", "name", "m", "t", "sv", "invuln", "w", "ld", "oc", "count_options_json"},
@@ -196,12 +197,21 @@ class RowChain:
     transitions: tuple
 
 
+def default_manifest(load_json=json.loads):
+    selected = load_json(MANIFEST.read_text(encoding="utf-8"))
+    if MANIFEST != _BOOTSTRAP_MANIFEST:
+        return selected
+    # Keep the pinned September bootstrap byte-identical; F6 is a later review.
+    preview = MANIFEST.with_name("source_reconcile_dreadherder.json")
+    return {"revisions": [selected, load_json(preview.read_text(encoding="utf-8"))]}
+
+
 def _ordered_manifests(manifest, manifests):
     if manifest is not None and manifests is not None:
         raise ValueError("Supply a legacy manifest or ordered manifests, not both")
     ordered = True
     if manifests is None:
-        manifest = manifest if manifest is not None else json.loads(MANIFEST.read_text(encoding="utf-8"))
+        manifest = manifest if manifest is not None else default_manifest()
         if not isinstance(manifest, dict):
             raise ValueError("An official manifest must be an object")
         if "revisions" in manifest:

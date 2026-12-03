@@ -1,6 +1,7 @@
-"""Restore reviewed lookup spellings after source retirement (F12)."""
+"""Restore reviewed lookup spellings after source retirement."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -34,6 +35,8 @@ _ALIASES = {
     "坦克指挥官": ("000000680", "000003892"),
 }
 
+_HISTORICAL_SPELLINGS = Path(__file__).with_name("f6_reviewed_historical_spellings.json")
+
 
 def apply_retired_identity_projection(db_path: Path) -> dict:
     """Reconcile owned alias rows and clean the reviewed display-name fields."""
@@ -49,6 +52,12 @@ def apply_retired_identity_projection(db_path: Path) -> dict:
             if valid.issuperset(ids):
                 desired.update((alias, cid, SOURCE_PREFIX + cid) for cid in ids)
             else:
+                unmatched.append(alias)
+        for row in json.loads(_HISTORICAL_SPELLINGS.read_text("utf-8"))["aliases"]:
+            cid, alias = row["canonical_id"], row["alias"]
+            if identities.get(cid) == (row["name_en"], row["faction_id"]):
+                desired.add((alias, cid, SOURCE_PREFIX + cid))
+            elif cid in identities:
                 unmatched.append(alias)
         existing = set(conn.execute(
             "SELECT alias, canonical_id, source FROM aliases "
