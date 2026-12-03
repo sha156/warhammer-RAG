@@ -329,10 +329,8 @@ def _verify_final(conn, cfg, snapshot, manifests, build, prior_contract, *, deri
         raise MFMConvergenceError("Complete current MFM ledger/source/capture drift")
     factions = mfm_sync.operational_factions(snapshot)
     prices = mfm.check_points(cfg.db, factions, connection=conn, source_snapshot=snapshot)
-    unexpected = [row for row in prices["context_unmatched"]
-                  if not mfm_sync._reviewed_context_gap(conn, factions, row)]
     if (prices["diffs"] or prices["db_missing_tiers"] or prices["db_extra_tiers"]
-            or prices["db_unparsed"] or prices["db_context_diffs"] or unexpected
+            or prices["db_unparsed"] or prices["db_context_diffs"] or prices["context_unmatched"]
             or prices["compared"] == 0):
         raise MFMConvergenceError("Current MFM projection did not converge")
     enhancement = mfm_sync._enhancements(conn, snapshot)

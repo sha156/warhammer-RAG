@@ -80,15 +80,17 @@ def _weapon_base(name):
 
 
 def _official_cost(rows, models, occurrence, loadout, weapon_names=()):
-    from db_compile.point_tiers import model_count, tier_applies
+    from db_compile.point_tiers import WARGEAR_OPTIONS, model_count, tier_applies
+    options = [r for r in rows if r["tier"] == WARGEAR_OPTIONS]
     try:
-        applicable = [r for r in rows if tier_applies(r["tier"], occurrence)]
+        applicable = [r for r in rows if r["tier"] != WARGEAR_OPTIONS
+                      and tier_applies(r["tier"], occurrence)]
     except ValueError:
         return None
     costs = {r["cost"] for r in applicable if model_count(r["models"]) == models}
     if len(costs) != 1:
         return None
-    surcharges = {_weapon_base(r["models"][4:]): r["cost"] for r in applicable
+    surcharges = {_weapon_base(r["models"][4:]): r["cost"] for r in applicable + options
                   if r["models"].casefold().startswith("per ")}
     if surcharges and not loadout:
         return None  # Weapon choices now affect MFM prices; do not assume free equipment.
