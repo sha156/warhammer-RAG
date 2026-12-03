@@ -593,9 +593,12 @@ def get_entity(
         # can choose a qualified identity rather than taking a hidden sibling.
         candidates = []
         for candidate in resolved["candidates"]:
+            # Reviewed qualifiers identify exact cards, including chapter variants
+            # that share both the English name and the canonical faction ID.
             match = entity_resolver(candidate, resolver=resolver)
             siblings = (entity_resolver(match["name_en"], resolver=resolver)
-                        if match.get("name_en") else {})
+                        if match.get("name_en") and resolver.resolve_reviewed_alias(candidate) is None
+                        else {})
             choices = siblings.get("candidates") if siblings.get("confidence") == "ambiguous" else [candidate]
             candidates.extend(c for c in choices if c not in candidates)
         resolved = dict(resolved, candidates=candidates)
