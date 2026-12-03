@@ -1,5 +1,27 @@
 # Dated checkpoints from the project CLAUDE.md
 
+Historical checkpoints record the state at the dates shown. The [release plan](../plans/2026-10-29-finish-release-and-followups.md#status) tracks current work.
+
+## Current status — 2026-12-01
+
+<!-- Original source line
+[Release plan and Status table](docs/superpowers/plans/2026-10-29-finish-release-and-followups.md) · [Dated checkpoints and progress log](docs/superpowers/history/claude-md-checkpoints.md) · [November status snapshot](docs/superpowers/history/claude-md-status-2026-11.md)
+-->
+
+[Release plan and Status table](../plans/2026-10-29-finish-release-and-followups.md) · [Dated checkpoints and progress log](claude-md-checkpoints.md) · [November status snapshot](claude-md-status-2026-11.md)
+
+- R0–R9 shipped in PR #75. The active database uses the frozen October 3 inputs and the release Chinese projection. F12 re-pinned it at SHA-256 `ee24511401ce92bf6feebafb03de172a02a1b210ec38ea12e8332cd66ac0646d`.
+- F1, F6, F9–F12 and F14–F16 have merged changes. F10's follow-up merged in PR #95, with verbatim single-search coverage and paraphrase citations still open. F14 weapon-name lookup merged in PR #96.
+- F2's stage-only scheduler changes are merged through PR #92. The 2026-11-29 run failed (Task Scheduler result 1). A successful scheduled run that preserves active assets is still required.
+- F3's reviewed Chinese name and alias replay (PR #98) and Route B cache binding (PR #100) are merged. Promotion and rollback were rehearsed on a miniature copy. The live baseline is still the F12 pin. F3 needs a stage bound to the live checkout, review of the price, current-unit and downloads changes, and manual promotion. F4 Custodes and F13 database corrections follow F3.
+<!-- Original source line
+- F5.4 completed the catalogue and scoped literal PDF checks (PR #99). Source follow-up and F5.5 rehearsal and promotion remain open. F7.3 verified Docker recovery after the unplanned reboot. The [Docker runbook](docs/operations/docker-restart.md) records the check and the local web port (3001).
+-->
+
+- F5.4 completed the catalogue and scoped literal PDF checks (PR #99). Source follow-up and F5.5 rehearsal and promotion remain open. F7.3 verified Docker recovery after the unplanned reboot. The [Docker runbook](../../operations/docker-restart.md) records the check and the local web port (3001).
+- F8's checkpoint archive and documented hygiene work merged in PR #97. Archiving `archive/drift-20261101/` follows F3. The F8 plan row tracks the remaining work.
+- Known data limits include the October 3 Custodes baseline, the 2026-09-30 FAISS index, four quarantined Black Library identities, and unverified Ork rules and Bike weapon names. The F6 audit found evidence for 13 of 47 reviewed historical spellings.
+
 ## October 1 final source-retirement native acceptance
 
 The finite source-retirement phase is implemented and reviewable. The live unit-specific keyword fallback now cites GW official Core Rules chapter 24; the keywords API introduction uses the same actual provenance and transitional terminology. Existing frontend TypeScript and lint pass. Full actual-asset native acceptance uses the unchanged project Python 3.9.1: **3,655 passed / zero failures / zero errors / zero skips**, with XML-confirmed exact accounting. Normal wiki lint: **zero errors / one warning / 691 info / zero fixes**. The first repository-root pytest attempt collected archived review snapshots and failed with 187 collection errors; its full log/XML remain preserved. The successful complete native command explicitly targets `tests/`, without new skips or exclusions.
@@ -40,7 +62,11 @@ Implementation and tracked evidence are committed as `a9057ec97` on `codex/revie
 
 Four wrong-identity Black Library responses are quarantined and their shared names scoped to exact canonical factions. Five unsafe Chinese rows were removed (1,150 → 1,145); canonical units, all aliases, official tables and 4,971/4,971 active Chinese weapon names are retained. Search is 5,905 chunks with all 4,777 other documents/vectors preserved. Six unit pages were regenerated; wiki lint is zero errors. Raw caches remain unchanged. A composition guard now requires one plain tier with exact model count and price; otherwise the card uses canonical composition, replacing Guilliman's stale 340-point paragraph with the existing authoritative 355-point tier.
 
+<!-- Original source line
 The final API image `f1224f123ec3...` is healthy with warmup complete; all eight changed runtime files match the host. Final native suite: **2,814 passed**. Eleven final live cards and the independently reviewed 50-test focused suite pass. Fresh Guilliman chat correctly gives the battle-round frequency; the Priest chat rechecks the Agents identity and correctly distinguishes Holy Hatred from the Sisters ability. The scoped browser check confirms five Chinese/two official English abilities and the 355-point composition. Screenshots are saved in `docs/superpowers/reports/2026-09-30-blacklibrary-projection-evidence/`. The composition guard verifies count/price, not all surrounding community prose. The earlier 2,794-pass and 2,812-pass runs are intermediate evidence; no new full E2E or benchmark run is claimed. The 94 reviewed empty exclusions remain ignored under the unchanged inventory fingerprint; four upstream wrong-identity responses remain unresolved. Backup/stage evidence is in `archive/blacklibrary-projection-20260930/` and `db_sources/blacklibrary/staged-20260930/`. See [September 30 acceptance](docs/superpowers/reports/2026-09-30-blacklibrary-projection-acceptance.md). Earlier checkpoints below are historical where superseded here.
+-->
+
+The final API image `f1224f123ec3...` is healthy with warmup complete; all eight changed runtime files match the host. Final native suite: **2,814 passed**. Eleven final live cards and the independently reviewed 50-test focused suite pass. Fresh Guilliman chat correctly gives the battle-round frequency; the Priest chat rechecks the Agents identity and correctly distinguishes Holy Hatred from the Sisters ability. The scoped browser check confirms five Chinese/two official English abilities and the 355-point composition. Screenshots are saved in `docs/superpowers/reports/2026-09-30-blacklibrary-projection-evidence/`. The composition guard verifies count/price, not all surrounding community prose. The earlier 2,794-pass and 2,812-pass runs are intermediate evidence; no new full E2E or benchmark run is claimed. The 94 reviewed empty exclusions remain ignored under the unchanged inventory fingerprint; four upstream wrong-identity responses remain unresolved. Backup/stage evidence is in `archive/blacklibrary-projection-20260930/` and `db_sources/blacklibrary/staged-20260930/`. See [September 30 acceptance](../reports/2026-09-30-blacklibrary-projection-acceptance.md). Earlier checkpoints below are historical where superseded here.
 
 ## September 26 reviewed empty listings and Guilliman source clarification
 
@@ -52,7 +78,11 @@ Imported 1,071 validated source captures into the active Chinese layer: 1,150 de
 
 ## Latest September 26 local cleanup
 
+<!-- Original source line
 The user resumed work and then retired `data/沃坦联盟CODEX-双子星版 V1.30.pdf`. Its PDF/refined cache are in an excluded archive; 73 active chunks were removed (5,754 → 5,681), with every retained document/vector unchanged and SQLite byte-identical. Persistent policy guards block re-ingestion through PDF and derived-cache entry points. Full native suite **2,687 passed**; frontend **22**, type/lint and real Chrome **12/12** passed, including actual download/clipboard delivery. Docker is running with all assets and completed warmup; 117 deployed files match. Historical Calgar identity is repaired, but one of three latest comparisons still uses a lossless formatting fallback. Black Library capture remains partial (98 unresolved). **Removal of all other fan-translated PDFs is awaiting the user's scope answer; only the named PDF is retired.** See [current acceptance](docs/superpowers/reports/2026-09-26-local-cleanup-acceptance.md). Earlier paused headings below are historical.
+-->
+
+The user resumed work and then retired `data/沃坦联盟CODEX-双子星版 V1.30.pdf`. Its PDF/refined cache are in an excluded archive; 73 active chunks were removed (5,754 → 5,681), with every retained document/vector unchanged and SQLite byte-identical. Persistent policy guards block re-ingestion through PDF and derived-cache entry points. Full native suite **2,687 passed**; frontend **22**, type/lint and real Chrome **12/12** passed, including actual download/clipboard delivery. Docker is running with all assets and completed warmup; 117 deployed files match. Historical Calgar identity is repaired, but one of three latest comparisons still uses a lossless formatting fallback. Black Library capture remains partial (98 unresolved). **Removal of all other fan-translated PDFs is awaiting the user's scope answer; only the named PDF is retired.** See [current acceptance](../reports/2026-09-26-local-cleanup-acceptance.md). Earlier paused headings below are historical.
 
 
 ## Latest paused Docker acceptance — 2026-09-26
