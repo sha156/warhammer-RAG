@@ -41,8 +41,10 @@ def _spy_pipeline(monkeypatch, calls, source_result=None, optional_failure=False
                 if original is update.stage_source_reconcile:
                     return source_result
                 if original is update.stage_fp_rules:
-                    return update.StageResult("fp_rules", not optional_failure,
-                                              "synthetic optional stage", warning="retained warning")
+                    return update.StageResult("fp_rules", True,
+                                              "synthetic rules stage", warning="retained warning")
+                if original is update.stage_mfm_apply and optional_failure:
+                    return update.StageResult("mfm_apply", False, "synthetic optional failure")
                 return update.StageResult(original.__name__, True, "asset stage spy")
             fn.__name__ = original.__name__
             fn.writes_db = getattr(original, "writes_db", False)
@@ -119,7 +121,7 @@ def test_explicit_critical_failure_stops_downstream(tmp_path, monkeypatch, entry
 
 @pytest.mark.parametrize("entry", [update.restore_authority_layers, update.run_update])
 @pytest.mark.parametrize("optional_failure", [False, True])
-def test_legacy_success_and_optional_warning_continue(tmp_path, monkeypatch, entry, optional_failure):
+def test_reconciliation_and_later_optional_failure_continue(tmp_path, monkeypatch, entry, optional_failure):
     db, manifest = _fixture(tmp_path)
     monkeypatch.setattr(source_reconcile, "MANIFEST", manifest)
     calls = []
@@ -128,6 +130,8 @@ def test_legacy_success_and_optional_warning_continue(tmp_path, monkeypatch, ent
     assert report.aborted_at is None
     assert report.ok is (not optional_failure)
     assert next(s for s in report.stages if s.name == "fp_rules").warning == "retained warning"
+    if optional_failure:
+        assert not next(s for s in report.stages if s.name == "mfm_apply").ok
     assert "stage_mfm_apply" in [name for name, _ in calls]
     assert "stage_zh_weapons" in [name for name, _ in calls]
     with sqlite3.connect(db) as conn:

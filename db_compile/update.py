@@ -724,7 +724,7 @@ def _run_stages(cfg, stages, *, restoring=False):
             print(f"    {mark} {res.summary}", flush=True)
             if res.warning:
                 print(f"    ⚠️  {res.warning}", flush=True)
-            if (critical or preparing_official) and not res.ok:
+            if (critical or preparing_official or savepoint) and not res.ok:
                 report.aborted_at = res.name
                 message = (f"Critical restoration stage [{res.name}] failed; downstream stages stopped."
                            if restoring else f"关键阶段 [{res.name}] 失败——中止（下游依赖重建后的库）")
