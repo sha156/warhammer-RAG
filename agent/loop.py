@@ -21,6 +21,7 @@ from agent.answer_notes import clean_answer, distinct_notes, public_note, qualif
 from agent.public_errors import (PublicActionError, PublicToolContractError,
                                  public_failure, public_tool_result)
 from agent.tools import PUBLIC_TOOL_ARGUMENTS, TOOL_SPECS, TOOLS
+from core_rules_sections import question_parts
 
 MAX_STEPS = 6
 INTENTS = ("查", "判", "算", "谋", "闲聊")
@@ -752,6 +753,12 @@ class AgentLoop:
                     "content": {"error": f"未知工具: {tool_name}"},
                 })
                 continue
+
+            if tool_name == "rag_search" and "rag_search" not in tool_calls and not history:
+                if question_parts(user_input):
+                    # A keyword rewrite can erase one of the user's questions and
+                    # bypass the multipart section ranker. Let later searches refine.
+                    args = {**args, "query": user_input}
 
             try:
                 result = public_tool_result(tool_name, tool_fn(**args))

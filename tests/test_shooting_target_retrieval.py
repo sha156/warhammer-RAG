@@ -22,6 +22,7 @@ def retrieval_app():
         config.setenv("TRANSFORMERS_OFFLINE", "1")
         config.setattr(app, "EMBED_MODEL_CACHE", str(assets / "opt"))
         config.setattr(app, "VECTOR_STORE_PATH", index)
+        config.setattr(app, "_DB_PATH", assets / "db/wh40k.sqlite")
         if not Path(app.resolve_embed_model()).is_dir():
             pytest.skip(f"actual embedding model absent: {assets / 'opt'}")
         app.load_resources.clear()
@@ -44,6 +45,23 @@ _WIRE_CLAUSES = (
 _G1 = "11版核心规则 射击阶段 选择目标 所有武器 同时声明 掷骰前 目标被消灭 剩余攻击 转移"
 # 07b g6: no 射击 in the query, only 攻击序列.
 _G6 = "11版核心规则 Making Attacks 攻击序列 选择目标 掷骰 目标被消灭 剩余攻击 不能转移"
+_VERBATIM = (
+    "请检索11版核心规则PDF原文：射击时所有武器的目标是否必须在掷骰前同时声明？"
+    "如果某个武器的目标在前面的攻击中已被消灭，能否把剩余攻击转给另一个单位？请给规则书页码。"
+)
+_SPLIT_FIRE = (
+    "11版里我的小队想分火。是先给全队选好枪和各自的目标再掷攻击骰，还是可以边打边选？"
+    "打光一个敌方单位后，多出来的攻击能改打另一个吗？请给核心规则页码。"
+)
+_DELAYED_ALLOCATION = (
+    "两个敌方单位都在射程内。我能不能等第一批射击的结果出来才决定其余武器打谁？"
+    "如果先选的目标已经全灭，它还没处理的攻击骰怎么算？请引用11版核心规则的页码。"
+)
+_ENGLISH = (
+    "Under the 11th edition Core Rules, do I declare targets for all selected ranged weapons before rolling, "
+    "or can I pick as I go? If a targeted enemy unit is wiped out, can its pending attacks be reassigned "
+    "to another unit? Please cite the rulebook pages."
+)
 _ORDINARY = "罗伯特·基里曼多少分"
 
 
@@ -56,7 +74,8 @@ def _wire(payload):
     return _render_loop_message({"role": "tool", "name": "rag_search", "content": payload})["content"]
 
 
-@pytest.mark.parametrize("query", [_G1, _G6])
+@pytest.mark.parametrize("query", [_G1, _G6, _VERBATIM, _SPLIT_FIRE, _DELAYED_ALLOCATION, _ENGLISH],
+                         ids=["g1", "g6", "verbatim", "split-fire", "delayed-allocation", "english"])
 def test_reviewed_core_rules_clauses_reach_the_model_message(retrieval_app, query):
     """The rendered tool message, not just the payload, must carry every clause."""
     from agent.tools import rag_search
@@ -71,6 +90,29 @@ def test_reviewed_core_rules_clauses_reach_the_model_message(retrieval_app, quer
     wire = _wire(payload)
     missing = [clause for clause in _WIRE_CLAUSES if clause not in wire]
     assert not missing, missing
+
+
+def test_first_core_rules_search_covers_both_parts_when_agent_query_omits_one(retrieval_app):
+    from agent.loop import AgentLoop
+    from agent.tools import rag_search
+
+    class ScriptedLLM:
+        def classify_intent(self, query):
+            return "判"
+
+        def next_step(self, messages, specs):
+            if messages[-1]["role"] == "tool":
+                wire = _wire(messages[-1]["content"])
+                return {"type": "final", "content": wire, "sources": []}
+            return {"type": "tool_call", "tool": "rag_search",
+                    "args": {"query": "11版核心规则 分火 Split Fire 选择目标 攻击骰 射击阶段 顺序"}}
+
+    def search(query):
+        return rag_search(query, app_module=retrieval_app)
+
+    result = AgentLoop(llm=ScriptedLLM(), tools={"rag_search": search}).run(_SPLIT_FIRE)
+    assert result.tool_calls == ["rag_search"] and not result.degraded
+    assert all(clause in result.answer for clause in _WIRE_CLAUSES)
 
 
 def test_section_lane_serves_a_question_outside_the_attack_sequence(retrieval_app):
