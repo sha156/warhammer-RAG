@@ -617,6 +617,15 @@ def stage_downloads_check(cfg: UpdateConfig) -> StageResult:
         "官方 PDF 有变化——跑 `downloads --check` 看详情、`--harvest` 刷基线")
 
 
+@_writes_db
+def stage_f4_custodes_history(cfg: UpdateConfig) -> StageResult:
+    from db_compile.f4_custodes_history import apply_history
+
+    count = apply_history(cfg.db)
+    return StageResult("f4_custodes_history", True, f"Custodes history decisions: {count}",
+                       detail={"decisions": count})
+
+
 # (阶段编号, 标题, 函数, 是否关键——失败即中止)
 _PIPELINE = [
     ("BSData git pull", stage_bsdata_pull, False),
@@ -640,6 +649,7 @@ _PIPELINE = [
     ("恢复退休身份别名", stage_retired_aliases, False),
     ("配中文武器名（数值指纹）", stage_zh_weapons, False),
     ("Restore F3 reviewed Chinese names and aliases", stage_f3_reviewed_zh_projection, False),
+    ("Restore F4 reviewed Custodes history", stage_f4_custodes_history, True),
     ("交叉校验 BSData ↔ 库", stage_crosscheck, False),
     ("校验分数收敛", stage_mfm_check, False),
     ("监控官方下载页版本", stage_downloads_check, False),

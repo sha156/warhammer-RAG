@@ -293,6 +293,14 @@ def entity_resolver(name: str, resolver: Optional[EntityResolver] = None) -> Dic
     if homonym:
         return homonym
     result = r.resolve(name)
+    path = getattr(r, "db_path", None)
+    if result.confidence == "exact" and result.canonical_id and path and Path(path).is_file():
+        with closing(read_only(path)) as conn:
+            decision = Lifecycle(conn).unit_decision(conn, result.canonical_id)
+        if decision:
+            return {"canonical_id": None, "name_en": result.name_en, "confidence": "historical",
+                    "candidates": [], "suggestions": [], "lifecycle": asdict(decision),
+                    "note": "该兵牌已归档。可用 lifecycle.entity_id 查询历史资料。"}
     archived = _archived_record(name, resolver=r)
     if archived:
         return {**_historical_result(archived), "canonical_id": None,

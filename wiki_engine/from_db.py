@@ -28,7 +28,7 @@ from typing import Dict, List, Optional, Tuple
 
 from wiki_engine._io import (atomic_write_text, load_gen_hashes,
                              save_gen_hashes, text_sha256)
-from wiki_engine.crosslinks import _resolve_known_alias, escape_table_pipes
+from wiki_engine.crosslinks import _resolve_known_alias, canonicalize_known_terms, escape_table_pipes
 from wiki_engine.models import FACTION_NAMES, WikiPage, WikiPageFrontmatter, slugify
 
 # 官方 faction_id → wiki 中文目录名。补齐 FACTION_NAMES 未覆盖的 4 个；
@@ -351,7 +351,8 @@ def render_unit(conn, uid: str, faction_zh: str,
 # ── 批量生成 ───────────────────────────────────────────────────────────
 
 def generate_faction(conn, fid: str, wiki_root: Path,
-                     gen_hashes: Optional[Dict[str, str]] = None) -> Dict:
+                     gen_hashes: Optional[Dict[str, str]] = None, *,
+                     unit_ids: Optional[set[str]] = None) -> Dict:
     """生成一个阵营的全部单位页 → wiki/factions/<中文名>/units/。
 
     gen_hashes：H16 生成哈希登记表（None=不参与保护，仅限测试）。目标页有登记值且
@@ -364,8 +365,13 @@ def generate_faction(conn, fid: str, wiki_root: Path,
     conn.row_factory = sqlite3.Row
     # id 作次序 tiebreak：同名单位（Repulsor×N）哪个拿基础 slug、哪个拿 -N 后缀必须
     # 确定，否则重跑时可能互换、打乱交叉链接（模块 6 F4）
-    uids = [r["id"] for r in conn.execute(
-        "SELECT id FROM units WHERE faction_id=? ORDER BY name_en, id", (fid,))]
+    units = conn.execute(
+        "SELECT id, name_en, name_zh FROM units WHERE faction_id=? ORDER BY name_en, id", (fid,),
+    ).fetchall()
+    if unit_ids is not None:
+        unknown = unit_ids - {u["id"] for u in units}
+        if unknown:
+            raise ValueError(f"Unknown unit IDs in faction {fid}: {', '.join(sorted(unknown))}")
     written = 0
     zh_pages = 0
     drift_log: List[Dict] = []
@@ -375,13 +381,18 @@ def generate_faction(conn, fid: str, wiki_root: Path,
     from db_compile.lifecycle import Lifecycle
     from wiki_engine.lifecycle import mark_page
     policy = Lifecycle(conn)
-    for uid in uids:
+    for uid, name_en, name_zh in units:
+        base = slugify(name_en or name_zh or uid)
+        used_slugs[base] = used_slugs.get(base, 0) + 1
+        if unit_ids is not None and uid not in unit_ids:
+            continue
+        slug = base if used_slugs[base] == 1 else "{}-{}".format(base, used_slugs[base])
         page, drift = render_unit(conn, uid, faction_zh, zh_kw)
         if policy.has_decisions("unit"):
             mark_page(page, policy, faction=fid)
-        base = slugify(page.fm.name_en or page.fm.name_zh or uid)
-        used_slugs[base] = used_slugs.get(base, 0) + 1
-        slug = base if used_slugs[base] == 1 else "{}-{}".format(base, used_slugs[base])
+        if page.fm.lifecycle:
+            # The crosslink pass skips archived pages, so resolve their known terms here.
+            page.body = escape_table_pipes(canonicalize_known_terms(page.body))
         target = out_dir / "{}.md".format(slug)
         rel = "factions/{}/units/{}.md".format(faction_zh, slug)
         if gen_hashes is not None and target.exists():
@@ -408,7 +419,9 @@ def generate_faction(conn, fid: str, wiki_root: Path,
 
 
 def generate_all(db_path: Path, wiki_root: Path,
-                 only: Optional[str] = None) -> List[Dict]:
+                 only: Optional[str] = None, *, unit_ids: Optional[set[str]] = None) -> List[Dict]:
+    if unit_ids is not None and not only:
+        raise ValueError("Unit IDs require a faction")
     conn = sqlite3.connect(str(db_path))
     gen_hashes = load_gen_hashes(wiki_root)
     try:
@@ -417,7 +430,7 @@ def generate_all(db_path: Path, wiki_root: Path,
             r["faction_id"] for r in conn.execute(
                 "SELECT DISTINCT faction_id FROM units "
                 "WHERE faction_id IS NOT NULL ORDER BY faction_id")]
-        return [generate_faction(conn, fid, wiki_root, gen_hashes=gen_hashes)
+        return [generate_faction(conn, fid, wiki_root, gen_hashes=gen_hashes, unit_ids=unit_ids)
                 for fid in fids]
     finally:
         conn.close()
@@ -429,8 +442,12 @@ def main() -> None:
     ap.add_argument("--db", default="db/wh40k.sqlite")
     ap.add_argument("--wiki", default="wiki")
     ap.add_argument("--faction", default=None, help="只生成指定 faction_id（默认全部）")
+    ap.add_argument("--unit-id", action="append", help="只生成指定单位 ID，可重复，须指定 --faction")
     args = ap.parse_args()
-    reps = generate_all(Path(args.db), Path(args.wiki), only=args.faction)
+    if args.unit_id and not args.faction:
+        ap.error("--unit-id requires --faction")
+    reps = generate_all(Path(args.db), Path(args.wiki), only=args.faction,
+                        unit_ids=set(args.unit_id) if args.unit_id else None)
     total = sum(r["written"] for r in reps)
     total_zh = sum(r["zh_pages"] for r in reps)
     total_drift = sum(len(r["drift"]) for r in reps)
@@ -447,7 +464,7 @@ def main() -> None:
     print("\n合计 {} 阵营 / {} 页（中文 {} / 英文兜底 {}），官方↔中文漂移 {} 处".format(
         len(reps), total, total_zh, total - total_zh, total_drift))
     # 持久化漂移清单（官方值已渲染，仅披露供人工核对官网↔黑图书馆分歧）
-    if total_drift:
+    if total_drift and not args.unit_id:
         lines = ["# from_db 数值漂移报告（官方结构库 ↔ 黑图书馆中文层）", "",
                  "> 渲染一律用官方值。以下为两源不一致处，供人工核对官网真值。", ""]
         for r in reps:
