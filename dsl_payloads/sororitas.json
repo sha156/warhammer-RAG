@@ -69,6 +69,53 @@
     "from_table": "detachments",
     "from_id": "000009028",
     "from_column": "rule_text"
+   },
+   "reviewed_revision": {
+    "prior_text_sha256": "8cbecd878368b247e410845cdbda01b321ae3cf8a22c01d9e8814f0a017d0c8f",
+    "provenance": {
+     "current_text": "At the start of your Command phase, you can select one of the following Vows of Atonement to be active for your army until the start of your next Command phase. You can only select each Vow of Atonement once per battle.<div style=\"height:8px\"></div><div class=\"BreakInsideAvoid\"><table max-width=\"480px\" border=\"0\" cellpadding=\"3\" style=\"border-width:0px\"><tbody><tbody><tr><td class=\"td_w\"><p style=\"display:block\" class=\"impact18\">The Path of the Penitent</p><p class=\"ShowFluff legend2\">With psalms on their lips, the faithful hurl themselves forward.</p><p>Add 3\" to the Move characteristic of <span class=\"tooltip00073\" data-tooltip-content=\"#tooltip_content00073\" data-tooltip-anchor=\"#tooltip_content00073\"><span class=\"kwb kwbu\">PENITENT</span></span> models from your army.</p></td></tr></tbody></tbody></table></div><div class=\"BreakInsideAvoid\"><table max-width=\"480px\" border=\"0\" cellpadding=\"3\" style=\"border-width:0px\"><tbody><tbody><tr><td class=\"td_w\"><p style=\"display:block\" class=\"impact18\">Absolution in Battle</p><p class=\"ShowFluff legend2\">The penitents smite the Emperor's foes with unmatched zeal.</p><p>Each time a unit from your army is selected to fight, if that unit made a <span class=\"tooltip00041\" data-tooltip-content=\"#tooltip_content00041\"><span class=\"tt kwbu\">Charge</span> <span class=\"tt kwbu\">move</span></span> this turn, until the end of the phase, add 1 to the Attacks and Strength characteristics of melee weapons equipped by <span class=\"tooltip00073\" data-tooltip-content=\"#tooltip_content00073\" data-tooltip-anchor=\"#tooltip_content00073\"><span class=\"kwb kwbu\">PENITENT</span></span> models in that unit.</p></td></tr></tbody></tbody></table></div><div class=\"BreakInsideAvoid\"><table max-width=\"480px\" border=\"0\" cellpadding=\"3\" style=\"border-width:0px\"><tbody><tbody><tr><td class=\"td_w\"><p style=\"display:block\" class=\"impact18\">Death Before Disgrace</p><p class=\"ShowFluff legend2\">Even the most grievous wound cannot stop a penitent warrior in their quest to earn redemption in the eyes of the Emperor.</p><p>Each time a <span class=\"tooltip00073\" data-tooltip-content=\"#tooltip_content00073\" data-tooltip-anchor=\"#tooltip_content00073\"><span class=\"kwb kwbu\">PENITENT</span></span> model from your army is <span class=\"tooltip00006\" data-tooltip-content=\"#tooltip_content00006\"><span class=\"tt kwbu\">destroyed</span></span> by a melee attack, if that model has not fought this phase, roll one D6. On a 2+, do not remove it from play; the destroyed model can fight after the attacking unit has finished making its attacks, and is then removed from play.</p></td></tr></tbody></tbody></table></div>",
+     "text_sha256": "ebdc55cc8a71414631f14099d4085d7bb723e248f75d47d90d64e481d48c35cb",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adepta_sororitas-kby0nywexj-dg7kvr3iiy.pdf",
+      "sha256": "8137e43a7efdc516a5ebc1655ec232551252d711dfaf4e95260332179c60f729",
+      "page": 13,
+      "title": "Faction Pack: Adepta Sororitas",
+      "kind": "official-faction-pack",
+      "version": "1.4",
+      "source_date": "2026-10-14"
+     }
+    },
+    "payload": {
+     "status": "partial",
+     "effects": [
+      {
+       "phase": "attacks",
+       "op": "modify",
+       "source": "赎罪之战誓言：冲锋回合 PENITENT 近战 A+1",
+       "params": [
+        1
+       ],
+       "condition": [
+        "melee_charging"
+       ]
+      },
+      {
+       "phase": "wound",
+       "op": "s_improve",
+       "source": "赎罪之战誓言：冲锋回合 PENITENT 近战 S+1",
+       "params": [
+        1
+       ],
+       "condition": [
+        "melee_charging"
+       ]
+      }
+     ],
+     "not_modeled_notes_zh": [
+      "每次己方指挥阶段开始时可选一项赎罪誓言，此处仅模拟已选「战阵中的赦免」的 PENITENT 单位。",
+      "选择与持续时间、「忏悔者之路」的移动加成和「宁死不辱」的阵亡反打未建模。"
+     ]
+    }
    }
   },
   {

@@ -1,0 +1,693 @@
+{
+  "source_date": "2026-10-14",
+  "patches": [
+    {
+      "table": "detachments",
+      "key": {
+        "id": "000008384"
+      },
+      "from": {
+        "rule_text": "<div class=\"whiteDiamondLine\">BATTLE ROUND<div class=\"whiteDiamondWrap\"><div class=\"redDiamondSpan\"><div class=\"whiteDiamondSpan\"><div class=\"whiteDiamondText\">1</div></div></div></div></div><span class=\"hi_custom\">BOMBARDMENT</span><br>At the start of the first battle round, for each enemy unit within your opponents deployment zone, your opponent must decide whether that unit will take cover or stand firm. You then roll one D6 for each of those enemy units and apply the relevant result below:<br><ul><li><b>Unit Standing Firm:</b> On a 3+, that unit suffers D3 mortal wounds.</li><li><b>Unit Taking Cover:</b> Until the end of the battle round, that unit is Battle-shocked and, on a 5+, that unit suffers D3 mortal wounds.</li></ul><br><div class=\"whiteDiamondLine\">BATTLE ROUND<div class=\"whiteDiamondWrap\"><div class=\"redDiamondSpan\"><div class=\"whiteDiamondSpan\"><div class=\"whiteDiamondText\">2</div></div></div></div>     &emsp;&emsp;&nbsp;&nbsp;&nbsp;&nbsp;ONWARDS</div><span class=\"hi_custom\">FALLOUT</span><br>At the start of your Command phase during the second, third, fourth and fifth battle rounds, roll one D6 for each enemy unit within your opponent’s deployment zone. On a 3+, that unit suffers 1 mortal wound and must take a Battle-shock test."
+      },
+      "to": {
+        "rule_text": "<div class=\"whiteDiamondLine\">BATTLE ROUND<div class=\"whiteDiamondWrap\"><div class=\"redDiamondSpan\"><div class=\"whiteDiamondSpan\"><div class=\"whiteDiamondText\">1</div></div></div></div></div><span class=\"hi_custom\">BOMBARDMENT</span><br>At the start of the first battle round, for each enemy unit within your opponents deployment zone, your opponent must decide whether that unit will take cover or stand firm. You then roll one D6 for each of those enemy units and apply the relevant result below:<br><ul><li><b>Unit Standing Firm:</b> On a 3+, that unit suffers D3 mortal wounds.</li><li><b>Unit Taking Cover:</b> That unit is battle-shocked. On a 5+, that unit suffers D3 mortal wounds.</li></ul><br><div class=\"whiteDiamondLine\">BATTLE ROUND<div class=\"whiteDiamondWrap\"><div class=\"redDiamondSpan\"><div class=\"whiteDiamondSpan\"><div class=\"whiteDiamondText\">2</div></div></div></div>     &emsp;&emsp;&nbsp;&nbsp;&nbsp;&nbsp;ONWARDS</div><span class=\"hi_custom\">FALLOUT</span><br>At the start of your Command phase during the second, third, fourth and fifth battle rounds, roll one D6 for each enemy unit within your opponent’s deployment zone. On a 3+, that unit suffers 1 mortal wound and must take a Battle-shock test."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adeptus-mechanicus-g0jwiuyz3x-f5itnst9j9.pdf",
+        "sha256": "35908c5bfa7bd6428936b00f48ca0c4b666ac14575cdf38341180c23650d0149",
+        "page": 17,
+        "title": "Faction Pack: Adeptus Mechanicus"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adeptus-mechanicus-n5txj8at0a-aogomrkitz.pdf",
+          "sha256": "e5c4fcfd6f64473d3c0a8eb47d60fe29a494ff48c4f69ea5defc771b2864ff23",
+          "page": 17,
+          "title": "阵营包: 机械修会"
+        }
+      ]
+    },
+    {
+      "table": "abilities",
+      "key": {
+        "id": "det000008384"
+      },
+      "from": {
+        "text_zh": "<div class=\"whiteDiamondLine\">BATTLE ROUND<div class=\"whiteDiamondWrap\"><div class=\"redDiamondSpan\"><div class=\"whiteDiamondSpan\"><div class=\"whiteDiamondText\">1</div></div></div></div></div><span class=\"hi_custom\">BOMBARDMENT</span><br>At the start of the first battle round, for each enemy unit within your opponents deployment zone, your opponent must decide whether that unit will take cover or stand firm. You then roll one D6 for each of those enemy units and apply the relevant result below:<br><ul><li><b>Unit Standing Firm:</b> On a 3+, that unit suffers D3 mortal wounds.</li><li><b>Unit Taking Cover:</b> Until the end of the battle round, that unit is Battle-shocked and, on a 5+, that unit suffers D3 mortal wounds.</li></ul><br><div class=\"whiteDiamondLine\">BATTLE ROUND<div class=\"whiteDiamondWrap\"><div class=\"redDiamondSpan\"><div class=\"whiteDiamondSpan\"><div class=\"whiteDiamondText\">2</div></div></div></div>     &emsp;&emsp;&nbsp;&nbsp;&nbsp;&nbsp;ONWARDS</div><span class=\"hi_custom\">FALLOUT</span><br>At the start of your Command phase during the second, third, fourth and fifth battle rounds, roll one D6 for each enemy unit within your opponent’s deployment zone. On a 3+, that unit suffers 1 mortal wound and must take a Battle-shock test."
+      },
+      "to": {
+        "text_zh": "<div class=\"whiteDiamondLine\">BATTLE ROUND<div class=\"whiteDiamondWrap\"><div class=\"redDiamondSpan\"><div class=\"whiteDiamondSpan\"><div class=\"whiteDiamondText\">1</div></div></div></div></div><span class=\"hi_custom\">BOMBARDMENT</span><br>At the start of the first battle round, for each enemy unit within your opponents deployment zone, your opponent must decide whether that unit will take cover or stand firm. You then roll one D6 for each of those enemy units and apply the relevant result below:<br><ul><li><b>Unit Standing Firm:</b> On a 3+, that unit suffers D3 mortal wounds.</li><li><b>Unit Taking Cover:</b> That unit is battle-shocked. On a 5+, that unit suffers D3 mortal wounds.</li></ul><br><div class=\"whiteDiamondLine\">BATTLE ROUND<div class=\"whiteDiamondWrap\"><div class=\"redDiamondSpan\"><div class=\"whiteDiamondSpan\"><div class=\"whiteDiamondText\">2</div></div></div></div>     &emsp;&emsp;&nbsp;&nbsp;&nbsp;&nbsp;ONWARDS</div><span class=\"hi_custom\">FALLOUT</span><br>At the start of your Command phase during the second, third, fourth and fifth battle rounds, roll one D6 for each enemy unit within your opponent’s deployment zone. On a 3+, that unit suffers 1 mortal wound and must take a Battle-shock test."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adeptus-mechanicus-g0jwiuyz3x-f5itnst9j9.pdf",
+        "sha256": "35908c5bfa7bd6428936b00f48ca0c4b666ac14575cdf38341180c23650d0149",
+        "page": 17,
+        "title": "Faction Pack: Adeptus Mechanicus"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adeptus-mechanicus-n5txj8at0a-aogomrkitz.pdf",
+          "sha256": "e5c4fcfd6f64473d3c0a8eb47d60fe29a494ff48c4f69ea5defc771b2864ff23",
+          "page": 17,
+          "title": "阵营包: 机械修会"
+        }
+      ]
+    },
+    {
+      "table": "detachments",
+      "key": {
+        "id": "000008559"
+      },
+      "from": {
+        "rule_text": "SKITARII INFANTRY, SKITARII MOUNTED and IRONSTRIDER BALLISTARII units from your army have the Stealth ability, and each time a ranged attack targets a SICARIAN unit from your army, unless the attacking model is within 12\", the target has the Benefit of Cover against that attack."
+      },
+      "to": {
+        "rule_text": "Friendly SKITARII INFANTRY, SKITARII MOUNTED and IRONSTRIDER BALLISTARII units have Stealth."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adeptus-mechanicus-g0jwiuyz3x-f5itnst9j9.pdf",
+        "sha256": "35908c5bfa7bd6428936b00f48ca0c4b666ac14575cdf38341180c23650d0149",
+        "page": 17,
+        "title": "Faction Pack: Adeptus Mechanicus"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adeptus-mechanicus-n5txj8at0a-aogomrkitz.pdf",
+          "sha256": "e5c4fcfd6f64473d3c0a8eb47d60fe29a494ff48c4f69ea5defc771b2864ff23",
+          "page": 17,
+          "title": "阵营包: 机械修会"
+        }
+      ]
+    },
+    {
+      "table": "abilities",
+      "key": {
+        "id": "det000008559"
+      },
+      "from": {
+        "text_zh": "SKITARII INFANTRY, SKITARII MOUNTED and IRONSTRIDER BALLISTARII units from your army have the Stealth ability, and each time a ranged attack targets a SICARIAN unit from your army, unless the attacking model is within 12\", the target has the Benefit of Cover against that attack."
+      },
+      "to": {
+        "text_zh": "Friendly SKITARII INFANTRY, SKITARII MOUNTED and IRONSTRIDER BALLISTARII units have Stealth."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adeptus-mechanicus-g0jwiuyz3x-f5itnst9j9.pdf",
+        "sha256": "35908c5bfa7bd6428936b00f48ca0c4b666ac14575cdf38341180c23650d0149",
+        "page": 17,
+        "title": "Faction Pack: Adeptus Mechanicus"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adeptus-mechanicus-n5txj8at0a-aogomrkitz.pdf",
+          "sha256": "e5c4fcfd6f64473d3c0a8eb47d60fe29a494ff48c4f69ea5defc771b2864ff23",
+          "page": 17,
+          "title": "阵营包: 机械修会"
+        }
+      ]
+    },
+    {
+      "table": "models",
+      "key": {
+        "unit_id": "000002087",
+        "name": "Archaeopter Fusilave"
+      },
+      "from": {
+        "oc": "0"
+      },
+      "to": {
+        "oc": "-"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adeptus-mechanicus-g0jwiuyz3x-f5itnst9j9.pdf",
+        "sha256": "35908c5bfa7bd6428936b00f48ca0c4b666ac14575cdf38341180c23650d0149",
+        "page": 17,
+        "title": "Faction Pack: Adeptus Mechanicus"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adeptus-mechanicus-n5txj8at0a-aogomrkitz.pdf",
+          "sha256": "e5c4fcfd6f64473d3c0a8eb47d60fe29a494ff48c4f69ea5defc771b2864ff23",
+          "page": 17,
+          "title": "阵营包: 机械修会"
+        }
+      ]
+    },
+    {
+      "table": "models",
+      "key": {
+        "unit_id": "000002086",
+        "name": "Archaeopter Stratoraptor"
+      },
+      "from": {
+        "oc": "0"
+      },
+      "to": {
+        "oc": "-"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adeptus-mechanicus-g0jwiuyz3x-f5itnst9j9.pdf",
+        "sha256": "35908c5bfa7bd6428936b00f48ca0c4b666ac14575cdf38341180c23650d0149",
+        "page": 17,
+        "title": "Faction Pack: Adeptus Mechanicus"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adeptus-mechanicus-n5txj8at0a-aogomrkitz.pdf",
+          "sha256": "e5c4fcfd6f64473d3c0a8eb47d60fe29a494ff48c4f69ea5defc771b2864ff23",
+          "page": 17,
+          "title": "阵营包: 机械修会"
+        }
+      ]
+    },
+    {
+      "table": "units",
+      "key": {
+        "id": "000000838"
+      },
+      "from": {
+        "keywords_json": "{\"keywords\": [\"Monster\", \"Belisarius Cawl\", \"Cult Mechanicus\", \"Tech-Priest\", \"Imperium\", \"Epic Hero\", \"Character\"], \"faction_keywords\": [\"Adeptus Mechanicus\"]}"
+      },
+      "to": {
+        "keywords_json": "{\"keywords\": [\"Monster\", \"Belisarius Cawl\", \"Cult Mechanicus\", \"Tech-Priest\", \"Imperium\", \"Epic Hero\", \"Character\", \"Mobile\"], \"faction_keywords\": [\"Adeptus Mechanicus\"]}"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adeptus-mechanicus-g0jwiuyz3x-f5itnst9j9.pdf",
+        "sha256": "35908c5bfa7bd6428936b00f48ca0c4b666ac14575cdf38341180c23650d0149",
+        "page": 18,
+        "title": "Faction Pack: Adeptus Mechanicus"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adeptus-mechanicus-n5txj8at0a-aogomrkitz.pdf",
+          "sha256": "e5c4fcfd6f64473d3c0a8eb47d60fe29a494ff48c4f69ea5defc771b2864ff23",
+          "page": 18,
+          "title": "阵营包: 机械修会"
+        }
+      ]
+    },
+    {
+      "table": "abilities",
+      "key": {
+        "id": "000000845_a2"
+      },
+      "from": {
+        "text_zh": "Each time a ranged attack is allocated to a <span class=\"kwb\">KASTELAN</span> <span class=\"kwb\">ROBOT</span> model in this unit, on an unmodified saving throw of 6, the attacking unit suffers 1 mortal wound after it has finished making its attacks."
+      },
+      "to": {
+        "text_zh": "When an enemy unit targets this unit with ranged attacks, until that enemy unit has shot, when this unit makes a save roll: On an unmodified 6, that enemy unit suffers 1 mortal wound after that enemy unit has shot."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adeptus-mechanicus-g0jwiuyz3x-f5itnst9j9.pdf",
+        "sha256": "35908c5bfa7bd6428936b00f48ca0c4b666ac14575cdf38341180c23650d0149",
+        "page": 18,
+        "title": "Faction Pack: Adeptus Mechanicus"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adeptus-mechanicus-n5txj8at0a-aogomrkitz.pdf",
+          "sha256": "e5c4fcfd6f64473d3c0a8eb47d60fe29a494ff48c4f69ea5defc771b2864ff23",
+          "page": 18,
+          "title": "阵营包: 机械修会"
+        }
+      ]
+    },
+    {
+      "table": "models",
+      "key": {
+        "unit_id": "000003813",
+        "name": "Grey Knights Terminator Squad"
+      },
+      "from": {
+        "t": "5"
+      },
+      "to": {
+        "t": "6"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_imperial_agents-5bv5lemlti-phvkqckp17.pdf",
+        "sha256": "20c3e1c3f64bf34c875a3f98ae38046c203cbd5fd755ff3381562d24d6446b29",
+        "page": 8,
+        "title": "Faction Pack: Imperial Agents"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_imperial_agents-zjfsk8o0ef-eb9kincxyx.pdf",
+          "sha256": "66cd26003d37ef054841d7a20ab1763653a5b1154d1fc5be43ebabc17a690228",
+          "page": 8,
+          "title": "阵营包: 帝国特勤"
+        }
+      ]
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000003813_w4"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_imperial_agents-5bv5lemlti-phvkqckp17.pdf",
+        "sha256": "20c3e1c3f64bf34c875a3f98ae38046c203cbd5fd755ff3381562d24d6446b29",
+        "page": 8,
+        "title": "Faction Pack: Imperial Agents"
+      },
+      "zh_weapon_capture_sha256": "efc75f7ef399b3f28d0741e215bc68acc7c6e6840a4349d187ffb4288ecaa799",
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_imperial_agents-zjfsk8o0ef-eb9kincxyx.pdf",
+          "sha256": "66cd26003d37ef054841d7a20ab1763653a5b1154d1fc5be43ebabc17a690228",
+          "page": 8,
+          "title": "阵营包: 帝国特勤"
+        }
+      ]
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000003830_w2"
+      },
+      "from": {
+        "s": "4",
+        "ap": "0"
+      },
+      "to": {
+        "s": "5",
+        "ap": "-1"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_imperial_agents-5bv5lemlti-phvkqckp17.pdf",
+        "sha256": "20c3e1c3f64bf34c875a3f98ae38046c203cbd5fd755ff3381562d24d6446b29",
+        "page": 8,
+        "title": "Faction Pack: Imperial Agents"
+      },
+      "zh_weapon_capture_sha256": "9851a1457988bbb628ad685296adb523b06a7d68fd2faa066083e80bc89046a8",
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_imperial_agents-zjfsk8o0ef-eb9kincxyx.pdf",
+          "sha256": "66cd26003d37ef054841d7a20ab1763653a5b1154d1fc5be43ebabc17a690228",
+          "page": 8,
+          "title": "阵营包: 帝国特勤"
+        }
+      ]
+    },
+    {
+      "table": "models",
+      "key": {
+        "unit_id": "000003817",
+        "name": "Corvus Blackstar"
+      },
+      "from": {
+        "m": "20+\""
+      },
+      "to": {
+        "m": "14\""
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_imperial_agents-5bv5lemlti-phvkqckp17.pdf",
+        "sha256": "20c3e1c3f64bf34c875a3f98ae38046c203cbd5fd755ff3381562d24d6446b29",
+        "page": 8,
+        "title": "Faction Pack: Imperial Agents"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_imperial_agents-zjfsk8o0ef-eb9kincxyx.pdf",
+          "sha256": "66cd26003d37ef054841d7a20ab1763653a5b1154d1fc5be43ebabc17a690228",
+          "page": 8,
+          "title": "阵营包: 帝国特勤"
+        }
+      ]
+    },
+    {
+      "table": "units",
+      "key": {
+        "id": "000003817"
+      },
+      "from": {
+        "keywords_json": "{\"keywords\": [\"Vehicle\", \"Deathwatch\", \"Aircraft\", \"Fly\", \"Corvus Blackstar\", \"Transport\", \"Imperium\", \"Ordo Xenos\", \"Retinue\"], \"faction_keywords\": [\"Agents of the Imperium\"]}"
+      },
+      "to": {
+        "keywords_json": "{\"keywords\": [\"Vehicle\", \"Deathwatch\", \"Fly\", \"Corvus Blackstar\", \"Transport\", \"Imperium\", \"Ordo Xenos\", \"Retinue\"], \"faction_keywords\": [\"Agents of the Imperium\"]}"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_imperial_agents-5bv5lemlti-phvkqckp17.pdf",
+        "sha256": "20c3e1c3f64bf34c875a3f98ae38046c203cbd5fd755ff3381562d24d6446b29",
+        "page": 8,
+        "title": "Faction Pack: Imperial Agents"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_imperial_agents-zjfsk8o0ef-eb9kincxyx.pdf",
+          "sha256": "66cd26003d37ef054841d7a20ab1763653a5b1154d1fc5be43ebabc17a690228",
+          "page": 8,
+          "title": "阵营包: 帝国特勤"
+        }
+      ]
+    },
+    {
+      "table": "stratagems",
+      "key": {
+        "id": "000009758007"
+      },
+      "from": {
+        "text_zh": "<b>WHEN:</b> End of your opponent’s Charge phase.<br><br><b>TARGET:</b> One Agents of the Imperium Infantry unit from your army that is within 6\" of one or more enemy units and would be eligible to declare a charge against one or more of those enemy units.<br><br><b>EFFECT:</b> Your unit can declare a charge. When doing so, you must select one or more of those enemy units as the targets of that charge, and your unit does not receive a Charge bonus this turn. In addition, if it is a Callidus Assassin unit and it makes a Charge move as a result of this Stratagem, until the end of the turn, each time a model in your unit makes a melee attack, add 1 to the Wound roll."
+      },
+      "to": {
+        "text_zh": "<b>WHEN:</b> End of your opponent’s Charge phase.<br><br><b>TARGET:</b> One Agents of the Imperium Infantry unit from your army that is within 6\" of one or more enemy units and would be eligible to declare a charge against one or more of those enemy units.<br><br><b>EFFECT:</b> Your unit can declare a charge. When doing so, you must select one or more of those enemy units as the targets of that charge. In addition, if it is a Callidus Assassin unit and it makes a Charge move as a result of this Stratagem, until the end of the turn, each time a model in your unit makes a melee attack, add 1 to the Wound roll."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_imperial_agents-5bv5lemlti-phvkqckp17.pdf",
+        "sha256": "20c3e1c3f64bf34c875a3f98ae38046c203cbd5fd755ff3381562d24d6446b29",
+        "page": 3,
+        "title": "Faction Pack: Imperial Agents"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_imperial_agents-zjfsk8o0ef-eb9kincxyx.pdf",
+          "sha256": "66cd26003d37ef054841d7a20ab1763653a5b1154d1fc5be43ebabc17a690228",
+          "page": 3,
+          "title": "阵营包: 帝国特勤"
+        }
+      ]
+    },
+    {
+      "table": "stratagems",
+      "key": {
+        "id": "000009038003"
+      },
+      "from": {
+        "cp_cost": "1"
+      },
+      "to": {
+        "cp_cost": "2"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adepta_sororitas-kby0nywexj-dg7kvr3iiy.pdf",
+        "sha256": "8137e43a7efdc516a5ebc1655ec232551252d711dfaf4e95260332179c60f729",
+        "page": 13,
+        "title": "Faction Pack: Adepta Sororitas"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adepta_sororitas-57xpheaehw-izv3dmqrnl.pdf",
+          "sha256": "ce1744bd62c0aebc3c289d77a5118c97efe0c2a4378cf0c564cb4663b23ce832",
+          "page": 13,
+          "title": "阵营包: 修女会"
+        }
+      ]
+    },
+    {
+      "table": "stratagems",
+      "key": {
+        "id": "000009038005"
+      },
+      "from": {
+        "text_zh": "<b>WHEN:</b> Your opponent's Shooting phase or the Fight phase, just after an enemy unit has selected its targets.<br><br><b>TARGET:</b> One <span class=\"kwb\">ADEPTA</span> <span class=\"kwb\">SORORITAS</span> unit from your army that was selected as the target of one or more of the attacking unit's attacks, or one friendly ADEPTA SORORITAS JUMP PACK unit within 3\" of such a unit.<br><br><b>EFFECT:</b> Until the end of the phase, each time an attack targets your unit, subtract 1 from the Hit roll. If you targeted an <span class=\"kwb\">ADEPTA</span> <span class=\"kwb\">SORORITAS</span> <span class=\"kwb\">JUMP</span> <span class=\"kwb\">PACK</span> unit from your army with this Stratagem, then until the end of the phase, while a friendly <span class=\"kwb\">ADEPTA</span> <span class=\"kwb\">SORORITAS</span> unit is unit is within 3\" of your unit, each time an attack targets that unit, subtract 1 from the Hit roll."
+      },
+      "to": {
+        "text_zh": "<b>WHEN:</b> Your opponent's Shooting phase or the Fight phase, just after an enemy unit has selected its targets.<br><br><b>TARGET:</b> One <span class=\"kwb\">ADEPTA</span> <span class=\"kwb\">SORORITAS</span> <span class=\"kwb\">INFANTRY</span> unit from your army that was selected as the target of one or more of the attacking unit's attacks, or one friendly ADEPTA SORORITAS JUMP PACK unit within 3\" of such a unit.<br><br><b>EFFECT:</b> Until the end of the phase, each time an attack targets your unit, subtract 1 from the Hit roll. If you targeted an <span class=\"kwb\">ADEPTA</span> <span class=\"kwb\">SORORITAS</span> <span class=\"kwb\">JUMP</span> <span class=\"kwb\">PACK</span> unit from your army with this Stratagem, then until the end of the phase, while a friendly <span class=\"kwb\">ADEPTA</span> <span class=\"kwb\">SORORITAS</span> <span class=\"kwb\">INFANTRY</span> unit is unit is within 3\" of your unit, each time an attack targets that unit, subtract 1 from the Hit roll."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adepta_sororitas-kby0nywexj-dg7kvr3iiy.pdf",
+        "sha256": "8137e43a7efdc516a5ebc1655ec232551252d711dfaf4e95260332179c60f729",
+        "page": 13,
+        "title": "Faction Pack: Adepta Sororitas"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adepta_sororitas-57xpheaehw-izv3dmqrnl.pdf",
+          "sha256": "ce1744bd62c0aebc3c289d77a5118c97efe0c2a4378cf0c564cb4663b23ce832",
+          "page": 13,
+          "title": "阵营包: 修女会"
+        }
+      ]
+    },
+    {
+      "table": "abilities",
+      "key": {
+        "id": "000002771_a2"
+      },
+      "from": {
+        "text_zh": "You can target this unit with the Heroic Intervention Stratagem for 0CP, and can do so even if you have already targeted a different unit with that Stratagem this phase."
+      },
+      "to": {
+        "text_zh": "You can target this unit with the Heroic Intervention stratagem, regardless of any other uses of that stratagem this phase. If you do: ▪That use is -1 CP. ▪That use does not prevent any uses of that stratagem on other units this phase."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adepta_sororitas-kby0nywexj-dg7kvr3iiy.pdf",
+        "sha256": "8137e43a7efdc516a5ebc1655ec232551252d711dfaf4e95260332179c60f729",
+        "page": 14,
+        "title": "Faction Pack: Adepta Sororitas"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adepta_sororitas-57xpheaehw-izv3dmqrnl.pdf",
+          "sha256": "ce1744bd62c0aebc3c289d77a5118c97efe0c2a4378cf0c564cb4663b23ce832",
+          "page": 14,
+          "title": "阵营包: 修女会"
+        }
+      ]
+    },
+    {
+      "table": "abilities",
+      "key": {
+        "id": "000000909_a2"
+      },
+      "from": {
+        "text_zh": "Once per turn, when an enemy unit ends a Normal, Advance or Fall Back move within 9\" of this unit, if this unit is not within Engagement Range of one or more enemy units, it can make a Normal move of up to D6\"."
+      },
+      "to": {
+        "text_zh": "In your opponent's Movement phase, if an enemy unit ends a move within 8” of this unit, if this unit is not within Engagement Range of one or more enemy units it can make a Normal move of up to D6”."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adepta_sororitas-kby0nywexj-dg7kvr3iiy.pdf",
+        "sha256": "8137e43a7efdc516a5ebc1655ec232551252d711dfaf4e95260332179c60f729",
+        "page": 14,
+        "title": "Faction Pack: Adepta Sororitas"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adepta_sororitas-57xpheaehw-izv3dmqrnl.pdf",
+          "sha256": "ce1744bd62c0aebc3c289d77a5118c97efe0c2a4378cf0c564cb4663b23ce832",
+          "page": 14,
+          "title": "阵营包: 修女会"
+        }
+      ]
+    },
+    {
+      "table": "abilities",
+      "key": {
+        "id": "000002064_a1"
+      },
+      "from": {
+        "text_zh": "While this model is leading a unit, each time an attack targets that unit, subtract 1 from the Hit roll."
+      },
+      "to": {
+        "text_zh": "▪This unit has Stealth. ▪Melee attacks that target this unit have ‑1 to hit rolls."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adepta_sororitas-kby0nywexj-dg7kvr3iiy.pdf",
+        "sha256": "8137e43a7efdc516a5ebc1655ec232551252d711dfaf4e95260332179c60f729",
+        "page": 14,
+        "title": "Faction Pack: Adepta Sororitas"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adepta_sororitas-57xpheaehw-izv3dmqrnl.pdf",
+          "sha256": "ce1744bd62c0aebc3c289d77a5118c97efe0c2a4378cf0c564cb4663b23ce832",
+          "page": 14,
+          "title": "阵营包: 修女会"
+        }
+      ]
+    },
+    {
+      "table": "enhancements",
+      "key": {
+        "id": "000009029005"
+      },
+      "from": {
+        "description": "CANONESS, PALATINE or MINISTORUM PRIEST model only. The bearer gains the PENITENT keyword and, during the Declare Battle Formations step, can be attached to a REPENTIA SOUAD unit."
+      },
+      "to": {
+        "description": "CANONESS, PALATINE or MINISTORUM PRIEST model only. The bearer gains the PENITENT keyword."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adepta_sororitas-kby0nywexj-dg7kvr3iiy.pdf",
+        "sha256": "8137e43a7efdc516a5ebc1655ec232551252d711dfaf4e95260332179c60f729",
+        "page": 13,
+        "title": "Faction Pack: Adepta Sororitas"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adepta_sororitas-57xpheaehw-izv3dmqrnl.pdf",
+          "sha256": "ce1744bd62c0aebc3c289d77a5118c97efe0c2a4378cf0c564cb4663b23ce832",
+          "page": 13,
+          "title": "阵营包: 修女会"
+        }
+      ]
+    },
+    {
+      "table": "detachments",
+      "key": {
+        "id": "000009028"
+      },
+      "from": {
+        "rule_text": "At the start of the battle round, you can select one of the following Vows of Atonement to be active for your army until the start of the next battle round. You can only select each Vow of Atonement once per battle.<div style=\"height:8px\"></div><div class=\"BreakInsideAvoid\"><table max-width=\"480px\" border=\"0\" cellpadding=\"3\" style=\"border-width:0px\"><tbody><tbody><tr><td class=\"td_w\"><p style=\"display:block\" class=\"impact18\">The Path of the Penitent</p><p class=\"ShowFluff legend2\">With psalms on their lips, the faithful hurl themselves forward.</p><p>Add 3\" to the Move characteristic of <span class=\"tooltip00073\" data-tooltip-content=\"#tooltip_content00073\" data-tooltip-anchor=\"#tooltip_content00073\"><span class=\"kwb kwbu\">PENITENT</span></span> models from your army.</p></td></tr></tbody></tbody></table></div><div class=\"BreakInsideAvoid\"><table max-width=\"480px\" border=\"0\" cellpadding=\"3\" style=\"border-width:0px\"><tbody><tbody><tr><td class=\"td_w\"><p style=\"display:block\" class=\"impact18\">Absolution in Battle</p><p class=\"ShowFluff legend2\">The penitents smite the Emperor's foes with unmatched zeal.</p><p>Each time a unit from your army is selected to fight, if that unit made a <span class=\"tooltip00041\" data-tooltip-content=\"#tooltip_content00041\"><span class=\"tt kwbu\">Charge</span> <span class=\"tt kwbu\">move</span></span> this turn, until the end of the phase, add 1 to the Attacks and Strength characteristics of melee weapons equipped by <span class=\"tooltip00073\" data-tooltip-content=\"#tooltip_content00073\" data-tooltip-anchor=\"#tooltip_content00073\"><span class=\"kwb kwbu\">PENITENT</span></span> models in that unit.</p></td></tr></tbody></tbody></table></div><div class=\"BreakInsideAvoid\"><table max-width=\"480px\" border=\"0\" cellpadding=\"3\" style=\"border-width:0px\"><tbody><tbody><tr><td class=\"td_w\"><p style=\"display:block\" class=\"impact18\">Death Before Disgrace</p><p class=\"ShowFluff legend2\">Even the most grievous wound cannot stop a penitent warrior in their quest to earn redemption in the eyes of the Emperor.</p><p>Each time a <span class=\"tooltip00073\" data-tooltip-content=\"#tooltip_content00073\" data-tooltip-anchor=\"#tooltip_content00073\"><span class=\"kwb kwbu\">PENITENT</span></span> model from your army is <span class=\"tooltip00006\" data-tooltip-content=\"#tooltip_content00006\"><span class=\"tt kwbu\">destroyed</span></span> by a melee attack, if that model has not fought this phase, roll one D6. On a 2+, do not remove it from play; the destroyed model can fight after the attacking unit has finished making its attacks, and is then removed from play.</p></td></tr></tbody></tbody></table></div>"
+      },
+      "to": {
+        "rule_text": "At the start of your Command phase, you can select one of the following Vows of Atonement to be active for your army until the start of your next Command phase. You can only select each Vow of Atonement once per battle.<div style=\"height:8px\"></div><div class=\"BreakInsideAvoid\"><table max-width=\"480px\" border=\"0\" cellpadding=\"3\" style=\"border-width:0px\"><tbody><tbody><tr><td class=\"td_w\"><p style=\"display:block\" class=\"impact18\">The Path of the Penitent</p><p class=\"ShowFluff legend2\">With psalms on their lips, the faithful hurl themselves forward.</p><p>Add 3\" to the Move characteristic of <span class=\"tooltip00073\" data-tooltip-content=\"#tooltip_content00073\" data-tooltip-anchor=\"#tooltip_content00073\"><span class=\"kwb kwbu\">PENITENT</span></span> models from your army.</p></td></tr></tbody></tbody></table></div><div class=\"BreakInsideAvoid\"><table max-width=\"480px\" border=\"0\" cellpadding=\"3\" style=\"border-width:0px\"><tbody><tbody><tr><td class=\"td_w\"><p style=\"display:block\" class=\"impact18\">Absolution in Battle</p><p class=\"ShowFluff legend2\">The penitents smite the Emperor's foes with unmatched zeal.</p><p>Each time a unit from your army is selected to fight, if that unit made a <span class=\"tooltip00041\" data-tooltip-content=\"#tooltip_content00041\"><span class=\"tt kwbu\">Charge</span> <span class=\"tt kwbu\">move</span></span> this turn, until the end of the phase, add 1 to the Attacks and Strength characteristics of melee weapons equipped by <span class=\"tooltip00073\" data-tooltip-content=\"#tooltip_content00073\" data-tooltip-anchor=\"#tooltip_content00073\"><span class=\"kwb kwbu\">PENITENT</span></span> models in that unit.</p></td></tr></tbody></tbody></table></div><div class=\"BreakInsideAvoid\"><table max-width=\"480px\" border=\"0\" cellpadding=\"3\" style=\"border-width:0px\"><tbody><tbody><tr><td class=\"td_w\"><p style=\"display:block\" class=\"impact18\">Death Before Disgrace</p><p class=\"ShowFluff legend2\">Even the most grievous wound cannot stop a penitent warrior in their quest to earn redemption in the eyes of the Emperor.</p><p>Each time a <span class=\"tooltip00073\" data-tooltip-content=\"#tooltip_content00073\" data-tooltip-anchor=\"#tooltip_content00073\"><span class=\"kwb kwbu\">PENITENT</span></span> model from your army is <span class=\"tooltip00006\" data-tooltip-content=\"#tooltip_content00006\"><span class=\"tt kwbu\">destroyed</span></span> by a melee attack, if that model has not fought this phase, roll one D6. On a 2+, do not remove it from play; the destroyed model can fight after the attacking unit has finished making its attacks, and is then removed from play.</p></td></tr></tbody></tbody></table></div>"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adepta_sororitas-kby0nywexj-dg7kvr3iiy.pdf",
+        "sha256": "8137e43a7efdc516a5ebc1655ec232551252d711dfaf4e95260332179c60f729",
+        "page": 13,
+        "title": "Faction Pack: Adepta Sororitas"
+      }
+    },
+    {
+      "table": "abilities",
+      "key": {
+        "id": "000002063_a2"
+      },
+      "from": {
+        "text_zh": "Each time you gain 1 Miracle dice at the start of the battle round, if this model is on the battlefield, do not roll one D6 to determine the value of that Miracle dice; it has a value of 6."
+      },
+      "to": {
+        "text_zh": "Each time you gain 1 Miracle dice at the start of your turn, if this model is on the battlefield, do not roll one D6 to determine the value of that Miracle dice; it has a value of 6."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adepta_sororitas-kby0nywexj-dg7kvr3iiy.pdf",
+        "sha256": "8137e43a7efdc516a5ebc1655ec232551252d711dfaf4e95260332179c60f729",
+        "page": 14,
+        "title": "Faction Pack: Adepta Sororitas"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adepta_sororitas-57xpheaehw-izv3dmqrnl.pdf",
+          "sha256": "ce1744bd62c0aebc3c289d77a5118c97efe0c2a4378cf0c564cb4663b23ce832",
+          "page": 14,
+          "title": "阵营包: 修女会"
+        }
+      ]
+    },
+    {
+      "table": "stratagems",
+      "key": {
+        "id": "fp11e-admech-luminen-s2"
+      },
+      "from": {
+        "text_zh": "<b>WHEN:</b> Your Movement phase, when a friendly <span class=\"kwb\">ELECTRO-PRIESTS</span> <span class=\"kwb\">BATTLECLADE</span> unit is selected to make an advance move.<br><br><b>TARGET:</b> That <span class=\"kwb\">ELECTRO-PRIESTS</span> unit.<br><br><b>EFFECT:</b> That move does not prevent your unit from being eligible to declare a charge."
+      },
+      "to": {
+        "text_zh": "<b>WHEN:</b> Your Movement phase, when a friendly <span class=\"kwb\">ELECTRO-PRIESTS</span> unit is selected to make an advance move.<br><br><b>TARGET:</b> That <span class=\"kwb\">ELECTRO-PRIESTS</span> unit.<br><br><b>EFFECT:</b> That move does not prevent your unit from being eligible to declare a charge."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adeptus-mechanicus-g0jwiuyz3x-f5itnst9j9.pdf",
+        "sha256": "35908c5bfa7bd6428936b00f48ca0c4b666ac14575cdf38341180c23650d0149",
+        "page": 4,
+        "title": "Faction Pack: Adeptus Mechanicus"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adeptus-mechanicus-n5txj8at0a-aogomrkitz.pdf",
+          "sha256": "e5c4fcfd6f64473d3c0a8eb47d60fe29a494ff48c4f69ea5defc771b2864ff23",
+          "page": 4,
+          "title": "阵营包: 机械修会"
+        }
+      ]
+    },
+    {
+      "table": "stratagems",
+      "key": {
+        "id": "000009746006"
+      },
+      "from": {
+        "text_zh": "<b>WHEN:</b> Your Movement phase, just after an <span class=\"kwb\">ADEPTUS</span> <span class=\"kwb\">MECHANICUS</span> unit from your army makes a Fall Back move.<br><br><b>TARGET:</b> That <span class=\"kwb\">ADEPTUS</span> <span class=\"kwb\">MECHANICUS</span> unit.<br><br><b>EFFECT:</b> Until the end of the turn, your unit is eligible to shoot and declare a charge in a turn in which it Fell Back, and, if it is a <span class=\"kwb\">HALO</span> <span class=\"kwb\">OVERRIDE</span> unit, you can re-roll Desperate Escape tests taken for it."
+      },
+      "to": {
+        "text_zh": "<b>WHEN:</b> Your Movement phase, when a friendly <span class=\"kwb\">ADEPTUS</span> <span class=\"kwb\">MECHANICUS</span> unit is selected to make a fall-back move.<br><br><b>TARGET:</b> That <span class=\"kwb\">ADEPTUS</span> <span class=\"kwb\">MECHANICUS</span> unit.<br><br><b>EFFECT:</b><ul><li>If your unit is a <span class=\"kwb\">HALO</span> <span class=\"kwb\">OVERRIDE</span> unit, your unit can re-roll hazard rolls.</li><li>That fall-back move does not prevent your unit from:<ul><li>Being eligible to shoot.</li><li>Being eligible to declare a charge.</li></ul></li></ul>"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adeptus-mechanicus-g0jwiuyz3x-f5itnst9j9.pdf",
+        "sha256": "35908c5bfa7bd6428936b00f48ca0c4b666ac14575cdf38341180c23650d0149",
+        "page": 8,
+        "title": "Faction Pack: Adeptus Mechanicus"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adeptus-mechanicus-n5txj8at0a-aogomrkitz.pdf",
+          "sha256": "e5c4fcfd6f64473d3c0a8eb47d60fe29a494ff48c4f69ea5defc771b2864ff23",
+          "page": 8,
+          "title": "阵营包: 机械修会"
+        }
+      ]
+    },
+    {
+      "table": "abilities",
+      "key": {
+        "id": "000004210_a1"
+      },
+      "from": {
+        "text_zh": "In your Command phase, select one of the abilities in the Icon of War section (see next page). Until the start of your next Command phase, this model has that ability."
+      },
+      "to": {
+        "text_zh": "In your Command phase, select one of the abilities in the Icon of War section (see next page). Until the start of your next Command phase, this model has that ability.<br><br>FAQ — Icon of War: Select the unit the ability affects when you select the Icon of War ability you want to use."
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adeptus-mechanicus-g0jwiuyz3x-f5itnst9j9.pdf",
+        "sha256": "35908c5bfa7bd6428936b00f48ca0c4b666ac14575cdf38341180c23650d0149",
+        "page": 19,
+        "title": "Faction Pack: Adeptus Mechanicus"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_adeptus-mechanicus-n5txj8at0a-aogomrkitz.pdf",
+          "sha256": "e5c4fcfd6f64473d3c0a8eb47d60fe29a494ff48c4f69ea5defc771b2864ff23",
+          "page": 19,
+          "title": "阵营包: 机械修会"
+        }
+      ]
+    },
+    {
+      "table": "weapons",
+      "key": {
+        "id": "000000871_w1"
+      },
+      "from": {
+        "keywords_json": "[\"anti-infantry 2+, precision, torrent\"]"
+      },
+      "to": {
+        "keywords_json": "[\"anti-infantry 2+, blast 2, torrent\"]"
+      },
+      "source": {
+        "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_imperial_agents-5bv5lemlti-phvkqckp17.pdf",
+        "sha256": "20c3e1c3f64bf34c875a3f98ae38046c203cbd5fd755ff3381562d24d6446b29",
+        "page": 8,
+        "title": "Faction Pack: Imperial Agents"
+      },
+      "additional_sources": [
+        {
+          "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_-faction_pack_imperial_agents-zjfsk8o0ef-eb9kincxyx.pdf",
+          "sha256": "66cd26003d37ef054841d7a20ab1763653a5b1154d1fc5be43ebabc17a690228",
+          "page": 8,
+          "title": "阵营包: 帝国特勤"
+        }
+      ],
+      "zh_weapon_capture_sha256": "3bc5aad9899f5977a93ad269e51ceab2eb4a9d99c5695a0fa548f49f995312a5"
+    }
+  ],
+  "invalidate_translation_for": [
+    "000002063",
+    "000004210"
+  ],
+  "invalidate_profile_translation_for": {
+    "weapons": [
+      "000000871"
+    ]
+  }
+}

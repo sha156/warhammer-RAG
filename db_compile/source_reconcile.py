@@ -224,6 +224,18 @@ def default_manifest(load_json=json.loads):
     return {"revisions": [selected, load_json(preview.read_text(encoding="utf-8"))]}
 
 
+def reviewed_f5_manifest():
+    """Assemble the F5 candidate for an explicitly selected authority restore."""
+    bootstrap, preview = default_manifest()["revisions"]
+    overlays = [
+        json.loads(_BOOTSTRAP_MANIFEST.with_name(name).read_text(encoding="utf-8"))
+        for name in ("source_reconcile_f5_september.json", "source_reconcile_f5_october.json")
+    ]
+    revisions = [bootstrap, *overlays, preview]
+    compile_revision_chain(revisions)
+    return {"revisions": revisions}
+
+
 def _ordered_manifests(manifest, manifests):
     if manifest is not None and manifests is not None:
         raise ValueError("Supply a legacy manifest or ordered manifests, not both")
@@ -744,10 +756,18 @@ def prune_index(db_path, index_path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--db", type=Path, default=Path("db/wh40k.sqlite"))
+    parser.add_argument("--db", type=Path)
     parser.add_argument("--prune-index", type=Path,
                         help="Remove obsolete translations from this trusted local FAISS index")
+    parser.add_argument("--export-reviewed-f5", action="store_true",
+                        help="Print the ordered F5 manifest for a staged authority restore")
     args = parser.parse_args()
+    if args.export_reviewed_f5:
+        if args.db is not None or args.prune_index is not None:
+            parser.error("--export-reviewed-f5 cannot be combined with --db or --prune-index")
+        print(json.dumps(reviewed_f5_manifest(), indent=2))
+        return
+    args.db = args.db or Path("db/wh40k.sqlite")
     print(json.dumps(apply_patches(args.db), indent=2))
     if args.prune_index:
         print(json.dumps(prune_index(args.db, args.prune_index), indent=2))

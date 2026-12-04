@@ -252,7 +252,7 @@ class TestMaterialize:
         # 用真库的源文本造行（指纹必须能对上真源 payload 里录的 sha）
         real_db = pathlib.Path("db/wh40k.sqlite").resolve()
         real = sqlite3.connect(real_db.as_uri() + "?mode=ro", uri=True)
-        reviewed_count = 0
+        reviewed_counts = {"2026-09-30": 0, "2026-10-14": 0}
         for fac, e in all_entries:
             mat = e.get("materialize")
             if mat:
@@ -280,7 +280,7 @@ class TestMaterialize:
                              "VALUES (?,?,?,?)", (e["id"], fac, e["name_en"], source_text))
             revision = e.get("reviewed_revision")
             if revision and source_text == revision["provenance"]["current_text"]:
-                reviewed_count += 1
+                reviewed_counts[revision["provenance"]["reviewed_source"]["source_date"]] += 1
         real.close()
         conn.commit()
         conn.close()
@@ -297,11 +297,12 @@ class TestMaterialize:
         # + 107（基因窃取者教派 PR25）= 2889
         assert rep["applied"] + rep["already"] == len(all_entries) == 2901
         assert not rep["fingerprint_mismatch"] and not rep["skipped"]
-        # Identify the corpus from its source text, independently of DSL output.
-        # The baseline has no September overlay bodies; the applied corpus has all 22.
+        # Identify complete checkpoints from the source bodies independently of
+        # DSL output. The October revisions retain their three existing statuses.
+        september, october = reviewed_counts.values()
+        assert (september, october) in {(0, 0), (22, 0), (22, 3)}, reviewed_counts
         expected_counts = {
             0: {"encoded": 219, "partial": 580, "not_modeled": 2102},
             22: {"encoded": 221, "partial": 577, "not_modeled": 2103},
         }
-        assert reviewed_count in expected_counts, f"Unexpected overlay coverage: {reviewed_count}/22"
-        assert rep["by_status"] == expected_counts[reviewed_count]
+        assert rep["by_status"] == expected_counts[september]

@@ -1526,7 +1526,30 @@
     "text_sha256": "8c7071695863de590024be7c98c88fe25965559a290a92f5603d57c1e5191ded"
    },
    "encoded_by": "manual-2026-07-21",
-   "weapon_filter": ""
+   "weapon_filter": "",
+   "reviewed_revision": {
+    "prior_text_sha256": "8c7071695863de590024be7c98c88fe25965559a290a92f5603d57c1e5191ded",
+    "provenance": {
+     "current_text": "<b>WHEN:</b> Your Movement phase, when a friendly <span class=\"kwb\">ADEPTUS</span> <span class=\"kwb\">MECHANICUS</span> unit is selected to make a fall-back move.<br><br><b>TARGET:</b> That <span class=\"kwb\">ADEPTUS</span> <span class=\"kwb\">MECHANICUS</span> unit.<br><br><b>EFFECT:</b><ul><li>If your unit is a <span class=\"kwb\">HALO</span> <span class=\"kwb\">OVERRIDE</span> unit, your unit can re-roll hazard rolls.</li><li>That fall-back move does not prevent your unit from:<ul><li>Being eligible to shoot.</li><li>Being eligible to declare a charge.</li></ul></li></ul>",
+     "text_sha256": "2fcd0049842467e151d46a57b5d09bc61892a5aca81a3fdbdd55a16da26f796d",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adeptus-mechanicus-g0jwiuyz3x-f5itnst9j9.pdf",
+      "sha256": "35908c5bfa7bd6428936b00f48ca0c4b666ac14575cdf38341180c23650d0149",
+      "page": 8,
+      "title": "Faction Pack: Adeptus Mechanicus",
+      "kind": "official-faction-pack",
+      "version": "1.4",
+      "source_date": "2026-10-14"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "引导撤退：被选中后撤时使用，保留射击和冲锋资格；圣智支配单位可重掷危险掷骰。移动与危险掷骰未建模。"
+     ]
+    }
+   }
   },
   {
    "table": "stratagems",
@@ -1842,7 +1865,30 @@
     "text_sha256": "2418707c5da4aa688cf6a669014ffc515a9ce3967c441db39227aec5d28471a7"
    },
    "encoded_by": "manual-2026-07-21",
-   "weapon_filter": ""
+   "weapon_filter": "",
+   "reviewed_revision": {
+    "prior_text_sha256": "2418707c5da4aa688cf6a669014ffc515a9ce3967c441db39227aec5d28471a7",
+    "provenance": {
+     "current_text": "<b>WHEN:</b> Your Movement phase, when a friendly <span class=\"kwb\">ELECTRO-PRIESTS</span> unit is selected to make an advance move.<br><br><b>TARGET:</b> That <span class=\"kwb\">ELECTRO-PRIESTS</span> unit.<br><br><b>EFFECT:</b> That move does not prevent your unit from being eligible to declare a charge.",
+     "text_sha256": "4d88a8d830fd70501ba39124abf7d5b73810f0c68ffa9293f9cd506e1f04386a",
+     "reviewed_source": {
+      "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adeptus-mechanicus-g0jwiuyz3x-f5itnst9j9.pdf",
+      "sha256": "35908c5bfa7bd6428936b00f48ca0c4b666ac14575cdf38341180c23650d0149",
+      "page": 4,
+      "title": "Faction Pack: Adeptus Mechanicus",
+      "kind": "official-faction-pack",
+      "version": "1.4",
+      "source_date": "2026-10-14"
+     }
+    },
+    "payload": {
+     "status": "not_modeled",
+     "effects": [],
+     "not_modeled_notes_zh": [
+      "电子牵引圣歌：驭电祭司单位突进后仍可宣告冲锋，移动与冲锋资格未建模。"
+     ]
+    }
+   }
   },
   {
    "table": "stratagems",

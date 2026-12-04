@@ -35,7 +35,7 @@ and will overwrite the database again.
 | F2 | Staged update + safe weekly job | R9 (F2.1–F2.3); F1 (rest) | F1 (F2.1–F2.3 only) | strongest | L | F2.1–F2.3 merged in PR #80 (`a9836e4b3`); F2.4–F2.5 merged in PR #83 (`ee3745be7`); F2.6 parent rendering and hashed HTML handoff merged in PR #92 (`8310b1361`). The 2026-11-29 scheduled run returned 1. Exit still requires a successful scheduled run that preserves the active assets. |
 | F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | Chinese name and alias rulings (rounds 1–5 in `db_sources/staged-updates/20261129T063000-f3-offline2/review/`) replay through PR #98 (`982e68820`), preserving all seven F12 alias rows in copy checks. Route B candidate-cache binding and review preflight merged in PR #100 (`5ab53e9ba`). Reviewed Chinese homonym aliases and canonical-ID handling in wiki tools merged in PR #102 (`7076e5eca`). Promotion and rollback were rehearsed on a miniature copy. Live promotion remains open. The December 2 owner decisions keep Invader ATV `000001158` current and require the Praesidium Shield surcharge placement fix. Resealing is in progress on `fix/f3-atv-praesidium`. The owner accepted Docker/API-image verification as an outstanding gap. Review the F12-bound stage's prices, current-unit changes and downloads catalogue (earlier inventory: 12 new, 26 revised, 8 removed), then complete the remaining F3 promotion checks. |
 | F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | PR1 lifecycle ledger and reviewed policy merged in PR #103 (`2c90c894f`). PR #107 (`9585b7f53`) merged the read-only source coverage audit. No retirement decisions applied. Remaining work: source gaps, decisions, imports, localization, DSL, wiki, benchmark and publication. |
-| F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | F5.1 and F5.2 preparation merged (PR #86 `4e9bfa377`, PR #90 `b4de4dce8`). F5.3 consolidates 13 overlays (2 integrated, 11 prepared, 0 unstarted). F5.4 catalogue and scoped literal PDF checks complete (22 guarded rows / 24 cells). F5.5 Fix A merged in PR #105 (`f06cc501f`), keeping the official restore transaction whole on stage failure. Fix B (Chinese pairing and wiki paths, `fix/f5-5-zh-wiki-r2`), source follow-up, F5.5 rehearsal and F3 promotion remain open. |
+| F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | Fix A (#105) and Fix B (#111) merged. The staged F5 manifest integrates matched-play changes from 12 of 13 overlays (301 of 323 prepared rows, plus six October updates). Superseded Custodes rows and five Legends rows are excluded. The copied F3 rehearsal passed all 13 restore stages and wiki lint. [Candidate and handoff](../reports/2026-12-03-f5-field-overlay-rehearsal.md). Promotion remains open. |
 | F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | keyword links merged in PR #87 (`53b189760`); synthetic price fixtures in #88 (`bfa22524c`); benchmark #41 in #89 (`e6920424e`); [long-tail source audit](../reports/2026-11-29-f6-long-tail.md) complete: Ork full rules and two Bike weapon names unverified; 13/47 historical spellings evidenced; one Black Library listing recovered, four quarantines still fail; nothing imported |
 | F7 | Docker restart durability | R7 | anything | default | S | F7.1 start-on-login enabled 2026-11-28; F7.2 runbook `docs/operations/docker-restart.md`; F7.3 verified 2026-11-30 after an unplanned reboot (evidence `finish/F7/F7.3-20261130/`) |
 | F8 | Repo hygiene + CLAUDE.md trim | R9; F1, F2, F5 for their worktrees | — | default | M | PR #97 (`a079977cd`) archived the dated `CLAUDE.md` checkpoints and progress log verbatim and added the worker commit-subject rule. The learn-notes decision is recorded. Saved the PR25 stash patch and verified the recovery bundle before removing six worktrees and deleting 34 local and 15 origin branches. Kept F2/F5/F14, worktrees with protected databases or local changes, and release branches outside main ancestry where required. Evidence is in `finish/F8/` and `archive/f8-hygiene-20261201/`. Task 6 archives `archive/drift-20261101/` after F3. The upstream GNHF prompt change and review of retained worktrees and unique commits remain open. |
@@ -924,17 +924,20 @@ source; tests and lint are green.
 2. Finish Thousand Sons/Agents. Preparation complete on the F5.2 branch: exact
    pair guards verified against the release copy, with byte-stable replay and
    late-prior rollback (Kairos `000004123_w2`). Five literal official anchors are
-   pinned. Unwavering Phalanx needs DSL re-encoding before promotion. The fixture
-   is confined to tests.
+   pinned. Fix A supplies the reviewed Unwavering Phalanx DSL variant.
 3. **Done.** Combine all 13 overlays into the shared report.
 4. **Catalogue and scoped literal PDF checks done 2026-12-01.** The replacement
    Sororitas, Mechanicus and Imperial Agents PDFs support all 22 guarded rows
-   (24 cells). Five Agents citations moved from page 10 to page 8. Follow up on
-   the wider source changes and Aquila Kill Team removal before F5.5, and address
-   both Custodes Printed Product Update entries through F3/F4. See the
+   (24 cells); 20 matched-play rows are carried forward with current citations.
+   Five Agents citations moved from page 10 to page 8. Six additional October
+   amendments are included. Aquila Kill Team still needs a lifecycle decision;
+   the Custodes Printed Product Update remains with F4. See the
    [literal verification report](../reports/2026-10-01-official-field-preflight-acceptance.md#f54-literal-pdf-verification).
-5. Do a guarded copied rehearsal (A/B/C row-state chains, rollback and idempotency
-   controls), then promote the data, DSL, Chinese and wiki changes.
+5. **Copied rehearsal complete.** On the promoted F3 baseline: 306 exact priors,
+   one already current and no conflicts. The authority restore and regenerated
+   wiki passed; guarded replay and late-prior rollback were byte-stable. See the
+   [F5 candidate and handoff](../reports/2026-12-03-f5-field-overlay-rehearsal.md).
+   Host promotion, including the staged manifest selection, remains open.
 
 **Exit:** promoted with evidence; tests and lint green.
 
