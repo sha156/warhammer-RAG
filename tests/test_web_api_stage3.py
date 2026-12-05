@@ -139,6 +139,46 @@ def test_formatter_derives_slots_and_richtext():
     assert "引用" in ans.summary
 
 
+def test_formatter_keeps_evidence_page_cited_after_an_earlier_search():
+    book = "Core Rules - New 40K Core Rules"
+    sources = [{"book": book, "page": page, "text": "Earlier search passage"}
+               for page in (16, 16, 17, 34, 40, 62, 81, 85)]
+    sources.append({"book": book, "page": 18, "section_excerpt": "05.04",
+                    "text": "Any excess attacks are lost."})
+    result = _fake_agent_result(
+        prose=f"剩余攻击作废 [《{book}》第18页]。另见《{book}》第99页。",
+        sources=[*sources, {"book": book, "page": 99}],
+    )
+    recorder = TraceRecorder({})
+    recorder.last_result["rag_search"] = {"found": True, "passages": sources}
+
+    answer = format_answer("目标全灭后怎么处理？", result, recorder)
+
+    assert [cite.page for cite in answer.cites] == [16, 17, 34, 40, 62, 18]
+    cite = answer.cites[-1]
+    assert (cite.book, cite.section) == (book, "05.04")
+    assert [span.n for span in answer.verdict.lede if isinstance(span, InlineCite)] == [cite.n]
+
+
+def test_formatter_keeps_inline_source_when_layout_replaces_its_citation():
+    class WrongPageLayout:
+        def structure(self, question, prose, evidence, cites):
+            other_page = next(cite for cite in cites if cite["page"] == 17)
+            return {"verdict": {"lede": f"剩余攻击作废 [{other_page['n']}]。"}}
+
+    book = "Core Rules - New 40K Core Rules"
+    sources = [{"book": book, "page": 17, "text": "Gather Attack Dice"},
+               {"book": book, "page": 18, "text": "Any excess attacks are lost."}]
+    result = _fake_agent_result(prose=f"剩余攻击作废 [《{book}》第18页]。", sources=sources)
+    recorder = TraceRecorder({})
+    recorder.last_result["rag_search"] = {"found": True, "passages": sources}
+
+    answer = format_answer("目标全灭后怎么处理？", result, recorder, WrongPageLayout())
+
+    page_by_number = {cite.n: cite.page for cite in answer.cites}
+    assert [page_by_number[span.n] for span in answer.verdict.lede if isinstance(span, InlineCite)] == [18]
+
+
 def test_formatter_fallback_without_structurer():
     """无结构化器：verdict.lede 退化为散文整段，calc 空。"""
     rec = TraceRecorder({})

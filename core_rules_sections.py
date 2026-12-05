@@ -25,8 +25,10 @@ import math
 import re
 import threading
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
-from langchain_core.documents import Document
+if TYPE_CHECKING:
+    from langchain_core.documents import Document
 
 MAX_HOPS = 2
 MAX_POOL = 24                 # sections considered after the graph walk
@@ -402,30 +404,36 @@ class SectionLane:
         values = scorer.scores(flat)
         named = {key for _book, key in seeds[:explicit]}
 
-        # Reserve room for the top two distinct sections per question, then fill
-        # the remaining space by whole-query similarity. An explicit key still
-        # takes precedence over either ranking.
+        # Give the best match for each subquestion room, along with the best
+        # child of a chapter those matches refer to (e.g. a subsequent step in
+        # a sequence). The runner-up may otherwise crowd out the referenced rule.
+        parts = question_parts(query) if values is not None else []
         priority = {}
-        if values is not None:
-            for part in question_parts(query):
-                part_scores = _Scorer(embedding, part, self._embeddings).scores(flat)
-                if part_scores is None:
-                    continue
-                seen = set()
-                for i in sorted(range(len(flat)), key=part_scores.__getitem__, reverse=True):
-                    s, u = positions[i]
-                    if s in seen:
-                        continue
-                    rank = len(seen)
-                    priority[s, u] = min(rank, priority.get((s, u), rank))
-                    seen.add(s)
-                    if len(seen) == 2:
-                        break
+        for part in parts:
+            part_scores = _Scorer(embedding, part, self._embeddings).scores(flat)
+            if part_scores is None:
+                continue
+            best_by_section = {}
+            for i in sorted(range(len(flat)), key=part_scores.__getitem__, reverse=True):
+                s, u = positions[i]
+                best_by_section.setdefault(s, u)
+            top = list(best_by_section.items())[:2]
+            for rank, (s, u) in enumerate(top):
+                priority[s, u] = min(rank * 2, priority.get((s, u), 2))
+            chapters = {(candidates[s].book, chapter) for s, _ in top
+                        for chapter in _REF_CHAPTER.findall(candidates[s].text)}
+            covered = {(candidates[s].book, candidates[s].key.partition(".")[0]) for s, _ in top}
+            for s, u in best_by_section.items():
+                book = candidates[s].book
+                chapter, dot, _ = candidates[s].key.partition(".")
+                if dot and (book, chapter) in chapters and (book, chapter) not in covered:
+                    priority[s, u] = min(1, priority.get((s, u), 1))
+                    break
 
         def ranking(i):
             s, u = positions[i]
             section = candidates[s]
-            return (section.key not in named, priority.get((s, u), 2),
+            return (section.key not in named, priority.get((s, u), 3),
                     -values[i] if values is not None else 0.0,
                     hops[(section.book, section.key)], s, u)
 
@@ -445,6 +453,15 @@ class SectionLane:
                 if len(chosen) >= MAX_SECTIONS:
                     continue
                 cost += _opening_cost(candidates[s])
+                if parts:
+                    # Keep the opening rule or the first instruction after a lead-in.
+                    body = bodies[s]
+                    opening_count = 2 if len(body) > 1 and body[0].endswith(":") else 1
+                    opening = [j for j in range(opening_count) if j not in picked]
+                    opening_cost = sum(_unit_cost(body[j]) for j in opening)
+                    if cost + opening_cost <= min(MAX_SECTION_CHARS, MAX_TOTAL_CHARS - total):
+                        picked.extend(opening)
+                        cost += opening_cost
             if spent.get(s, 0) + cost > MAX_SECTION_CHARS or total + cost > MAX_TOTAL_CHARS:
                 continue
             chosen.setdefault(s, []).extend(picked)
@@ -454,6 +471,8 @@ class SectionLane:
                     for s, picked in chosen.items()]
         # Present the sections in book order, like the rulebook.
         selected.sort(key=lambda item: (item[0].book, item[0].chunks[0], item[0].key))
+
+        from langchain_core.documents import Document
 
         results = []
         for section, excerpt in selected:

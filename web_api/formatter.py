@@ -36,6 +36,10 @@ class StructuringLLM(Protocol):
 
 # ── A 类槽位推导 ──────────────────────────────────────────────────
 
+_PAGE_REF = re.compile(r"\[\s*《([^》\n]+)》\s*第\s*([0-9]{1,7})\s*页\s*\]")
+_CITE_NUMBER = re.compile(r"\[([0-9]+)\]")
+
+
 def _historical_records(recorder: TraceRecorder) -> List[Dict[str, Any]]:
     records: Dict[str, Dict[str, Any]] = {}
     for tool in ("get_datasheet", "get_entity", "entity_resolver", "calc_points"):
@@ -110,12 +114,39 @@ def _derive_cites(result: AgentResult, recorder: TraceRecorder) -> List[Cite]:
         _add("黑图书馆 · 历史缓存（第三方，已删除）", section="历史资料，非当前点数",
              term="{} · 源记录 {}".format(record.get("name_en", ""), record.get("source_id", "")))
     sources = result.sources if isinstance(result.sources, list) else []
-    for p in sources[:6]:
-        if isinstance(p, dict) and isinstance(p.get("book"), str) and p["book"].strip():
-            page = p.get("page")
-            valid_page = re.fullmatch(r"[0-9]{1,7}", str(page))
-            _add(str(p["book"]), page=int(page) if valid_page else None,
-                 wiki=str(p.get("wiki", "")))
+    # Verify against retrieved PDF passages, not a merged card's bibliography.
+    recorded = [p for hit in recorder.get_results("rag_search") if isinstance(hit, dict)
+                for p in hit.get("passages") or [] if isinstance(p, dict)]
+    recorded_pages = any(source.get("book") and re.fullmatch(r"[1-9][0-9]{0,6}", str(source.get("page")))
+                         for source in recorded)
+    pages = {}
+    sections = {}
+    for i, passage in enumerate([*recorded, *sources]):
+        if not isinstance(passage, dict):
+            continue
+        book = passage.get("book")
+        if not isinstance(book, str) or not book.strip():
+            continue
+        raw_page = str(passage.get("page"))
+        page = (int(raw_page) or None) if re.fullmatch(r"[0-9]{1,7}", raw_page) else None
+        key = (book.strip(), page)
+        verified = not recorded_pages or i < len(recorded)
+        # When the tool trace is available, a model-supplied page is not evidence.
+        if page is not None and not verified:
+            continue
+        pages.setdefault(key, str(passage.get("wiki", "")))
+        section = passage.get("section_excerpt")
+        if isinstance(section, str) and verified:
+            sections.setdefault(key, set()).add(section)
+
+    cited = {(book.strip(), int(page)) for book, page in _PAGE_REF.findall(result.answer)}
+    # Fit six distinct sources by default, reserving room for pages named in the answer.
+    selected = set(sorted(pages, key=lambda key: key not in cited)[:max(6, len(cited & pages.keys()))])
+    for key, wiki in pages.items():
+        if key in selected:
+            book, page = key
+            tags = sections.get(key, set())
+            _add(book, page=page, section=next(iter(tags)) if len(tags) == 1 else None, wiki=wiki)
 
     return cites
 
@@ -384,6 +415,17 @@ def format_answer(
         note for name in recorder.last_result for result in recorder.get_results(name)
         for note in _evidence_qualifiers(result))
     prose = qualify_answer(agent_result.answer, qualifications)
+    page_cites = {(cite.book, cite.page): str(cite.n) for cite in cites if cite.page is not None}
+    required_numbers = set()
+
+    def inline_page_cite(match):
+        number = page_cites.get((match[1].strip(), int(match[2])))
+        if number is None:
+            return match[0]
+        required_numbers.add(number)
+        return f"[{number}]"
+
+    prose = _PAGE_REF.sub(inline_page_cite, prose)
     structured: Dict[str, Any] = {}
     if structurer is not None:
         stage = "evidence"
@@ -412,9 +454,14 @@ def format_answer(
             stage = "table-labels"
             if _missing_table_labels(agent_result.answer, structured):
                 raise ValueError("Answer formatting omitted named table rows")
+            body = _structured_body(structured)
+            if required_numbers:
+                stage = "citations"
+                visible_numbers = set(_CITE_NUMBER.findall(body))
+                if not required_numbers <= visible_numbers <= {str(cite.n) for cite in cites}:
+                    raise ValueError("Answer formatting dropped a verified citation or added an unknown one")
             stage = "grounding"
-            if _unsupported_grounding_claims(
-                    question, agent_result.answer, evidence, _structured_body(structured)):
+            if _unsupported_grounding_claims(question, agent_result.answer, evidence, body):
                 raise ValueError("Answer formatting added unsupported factual claims")
             # Follow-up suggestions are optional. Drop only unsupported ones rather
             # than degrading an otherwise grounded answer layout.
