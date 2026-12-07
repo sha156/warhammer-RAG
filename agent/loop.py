@@ -57,7 +57,7 @@ _EMPTY_CHECKS: Dict[str, Callable[[Dict[str, Any]], bool]] = {
     # 注意这个键**只**出现在「一个候选都没解析到」的那条路径上：真拼错/简称仍照旧走
     # fuzzy/ambiguous，`_EMPTY_CHECKS` 对它们的判定逐字节不变。
     "get_entity": lambda r: (not r.get("found")
-                             and r.get("reason") != "price_selector"
+                             and r.get("reason") not in ("price_selector", "historical_only")
                              and not r.get("suggestions")
                              and (r.get("resolved_via") or {}).get("confidence")
                              != "ambiguous"),
@@ -71,6 +71,7 @@ _EMPTY_CHECKS: Dict[str, Callable[[Dict[str, Any]], bool]] = {
     # `_KEYWORD_NOT_FOUND_NOTE` 已明写「问规则含义就改用 rag_search」。
     "entity_resolver": lambda r: (not r.get("canonical_id")
                                   and not r.get("historical_record")
+                                  and not r.get("lifecycle")
                                   and not r.get("candidates")
                                   and not r.get("suggestions")),
     # 数值题优先走 get_datasheet；但俗名/集合名解析不到时必须立即降级 classic 兜底，
@@ -82,7 +83,7 @@ _EMPTY_CHECKS: Dict[str, Callable[[Dict[str, Any]], bool]] = {
     # 而 entity_resolver 是纯「名字 → id」映射工具，「这个名字解析不到 + 只有几个像的」
     # 本身就是它被问到的那个问题的实质答案，两者不可混为一谈。
     "get_datasheet": lambda r: (not r.get("found")
-                                and r.get("reason") not in ("ambiguous", "price_selector")),
+                                and r.get("reason") not in ("ambiguous", "price_selector", "unit_retired")),
     # get_weapon_profile is deliberately absent. Let the model see its miss so it
     # can retry the spelling, check a known carrier, or explicitly search the corpus.
     # The normal step-budget fallback still applies.

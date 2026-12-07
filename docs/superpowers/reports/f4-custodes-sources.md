@@ -8,7 +8,7 @@ The installed SQLite SHA-256 matches the F3 promotion receipt (`d676a56611e195e1
 
 The Praesidium Shield context is the one changed finding. The installed cache now agrees with the retained MFM bytes for all 97 price rows and all 13 detachment cards. Ordinal 66 shows `WARGEAR OPTIONS`, `per Praesidium Shield`, 25 points in both the cache and the installed SQLite ledger. This resolves the discrepancy recorded below for the earlier F3 trial.
 
-The 11 reported gaps resolve to ten `verified` English mirror joins and one `conflict`. The 13 reported retirements resolve to four `verified` moves out of matched play into Legends, four `conflict` cases with evidence of roster continuity and five `no_evidence` cases for the exact old identity. These are coverage findings. Canonical IDs, lifecycle decisions and publication scope still require owner review.
+The 11 reported gaps resolve to ten `verified` English mirror joins and one `conflict`. The 13 reported retirements resolve to four `verified` moves out of matched play into Legends, four `conflict` cases with evidence of roster continuity and five `no_evidence` cases for the exact old identity. The [historical identities report](f4-custodes-slice-b-checkpoint.md) records the subsequent owner decisions and the dispositions rehearsed on copies.
 
 ## Sources and authority
 
@@ -82,4 +82,4 @@ $R = 'D:/Project/f-scratch/f4/sliceA-20261202'
 
 Both retained-byte replays produced identical JSON (SHA-256 `130b4d858510d5c73c107093f3f92947e533c321d7b65bd08cd743faf7ac399e`). The live SQLite hash matched the Oct 3/F12 base before, between and after the replays, and no SQLite WAL, shared-memory or journal sidecars were present. All sources came from prior captures. The two focused tests failed before the CLI existed and both passed after implementation. The neighboring MFM and Custodes lifecycle suites passed 31 tests, with three deprecation warnings.
 
-The remaining owner decisions cover full official source access and permitted derived content, approval for a bounded mirror-backed release, exact variant and historical identity mappings, the scope of Legends and Boarding Actions, official precedence and effective dates, and the MFM wargear context. Official Chinese coverage beyond the retained Pack and scoped corrections needs source evidence and review. The actual F3 promotion receipt is required before repinning these findings for release.
+This audit preceded the December 3 rulings. Current official source access, exact unresolved variant identities and effective dates remain open. Official Chinese coverage beyond the retained Pack and scoped corrections needs source evidence and review.

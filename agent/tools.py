@@ -298,6 +298,18 @@ def entity_resolver(name: str, resolver: Optional[EntityResolver] = None) -> Dic
         return {**_historical_result(archived), "canonical_id": None,
                 "name_en": archived["name_en"], "confidence": "historical",
                 "candidates": [], "suggestions": []}
+    path = getattr(r, "db_path", None)
+    if result.canonical_id and path and Path(path).is_file():
+        with closing(read_only(path)) as conn:
+            decision = Lifecycle(conn).unit_decision(conn, result.canonical_id)
+        if decision and result.confidence == "exact":
+            return {"canonical_id": None, "name_en": result.name_en, "confidence": "historical",
+                    "candidates": [], "suggestions": [], "lifecycle": asdict(decision),
+                    "note": "该兵牌已归档。可用 lifecycle.entity_id 查询历史资料。"}
+        if decision:
+            return {"canonical_id": None, "name_en": None, "confidence": "none",
+                    "candidates": [], "suggestions": [result.name_en] if result.name_en else [],
+                    "note": _RESOLVER_NEAR_MISS_NOTE}
     out: Dict[str, Any] = {
         "canonical_id": result.canonical_id,
         "name_en": result.name_en,
@@ -491,7 +503,8 @@ def get_entity(
         return {"found": True, "page": page, "historical_record": hit,
                 "lifecycle": hit["lifecycle"], "note": "历史资料，不用于现行玩法。"}
     if archived_matches and len(archived_matches) == len(matches):
-        return {"found": False, "page": None, "note": "只匹配到历史资料。请使用准确 ID 或历史查询。"}
+        return {"found": False, "page": None, "reason": "historical_only",
+                "note": "只匹配到历史资料。请使用准确 ID 或历史查询。"}
     price =_source_price_result(name_or_id, path, resolver)
     if price is not None:
         return price
@@ -879,8 +892,10 @@ def calc_points(
                          or not _canonical_identity_matches(db_path, canonical_id, official)):
             units.append(with_ledger_points_sources(official))
             continue
-        if canonical_id:
-            retry = _calc_points_impl(db_path, [canonical_id], **point_options)[0]
+        archived_id = ((resolved or {}).get("lifecycle") or {}).get("entity_id")
+        lookup_id = canonical_id or archived_id
+        if lookup_id:
+            retry = _calc_points_impl(db_path, [lookup_id], **point_options)[0]
             if retry.note != UNKNOWN_UNIT_NOTE:
                 entry: Dict[str, Any] = {
                     "unit_id": retry.unit_id, "name_en": retry.name_en,
@@ -1323,6 +1338,9 @@ def _resolve_unit(name: str, resolver: Optional[EntityResolver] = None) -> Dict[
         return {"ok": False, "reason": "ambiguous", "input": name,
                 "candidates": cands,
                 "note": f"『{name}』有多个候选，请指明其一：" + "、".join(cands[:8])}
+    if r.get("lifecycle"):
+        return {"ok": False, "reason": "unit_retired", "input": name,
+                "lifecycle": r["lifecycle"], "note": r["note"]}
     if cid is None:
         return {"ok": False, "reason": "not_found", "input": name,
                 "note": f"未解析到单位『{name}』（译名未收录或拼写不符），请换用更精确的名称"}
