@@ -227,6 +227,9 @@ class EntityResolver:
         if db_path is not None and Path(db_path).exists():
             self._load_unit_zh_index(Path(db_path))
 
+        self._reviewed_aliases: Dict[str, ResolveResult] = {}
+        self._reviewed_qualified: Dict[str, ResolveResult] = {}
+        self._index_reviewed_aliases()
         self._unit_aliases = load_unit_aliases(app_path) if app_path else {}
         # A removed exact alias is not a typo of a nearby surviving unit.
         # This audited negative identity list contains no rule prose or target
@@ -256,6 +259,48 @@ class EntityResolver:
                                (self._unit_zh_norm, _sep_normalized(zh))):
                 if key:
                     index.setdefault(key, []).append(cid)
+
+    def _index_reviewed_aliases(self) -> None:
+        from db_compile.aliases import REVIEWED_AMBIGUOUS_ZH
+
+        identities = {cid: (en, faction) for cid, (en, _, faction) in self._unit_meta.items()}
+        for alias, cards in REVIEWED_AMBIGUOUS_ZH.items():
+            if not all(identities.get(cid) == (en, faction) for cid, en, faction, _ in cards):
+                continue
+            candidates = []
+            for cid, en, faction, chapter in cards:
+                # The two SM cards share a faction ID. Only the Black Templars
+                # card uses the chapter qualifier, including on re-query.
+                if chapter:
+                    label, scopes = chapter, {chapter.casefold(), "黑色圣堂"}
+                else:
+                    label = "Space Marines" if faction == "SM" else faction
+                    scopes = self._faction_names[faction] | {label.casefold()}
+                    if faction == "TAU":
+                        scopes = scopes | {"t'au", "t'au empire", "t’au"}
+                candidates.append(f"{en} ({label})")
+                exact = ResolveResult(cid, en, "exact")
+                for scope in scopes:
+                    for base in (alias, en.casefold()):
+                        self._reviewed_qualified[f"{base} ({scope})"] = exact
+                        self._reviewed_qualified[f"{scope} {base}"] = exact
+                    self._reviewed_qualified[f"{scope}{alias}"] = exact
+            self._reviewed_aliases[alias] = ResolveResult(None, None, "ambiguous", candidates)
+
+    def resolve_reviewed_alias(self, name: str) -> Optional[ResolveResult]:
+        """Resolve the F17 aliases or their explicit faction-qualified forms."""
+        query = name.strip().casefold()
+        if query in self._reviewed_aliases:
+            return self._reviewed_aliases[query]
+        match = _FACTION_QUALIFIED.fullmatch(query)
+        if match:
+            base = match.group("base").strip()
+            qualifier = match.group("faction").strip()
+            result = self._reviewed_qualified.get(f"{base} ({qualifier})")
+            if result is None and base in self._reviewed_aliases:
+                return ResolveResult(None, None, "none", self._reviewed_aliases[base].candidates)
+            return result
+        return self._reviewed_qualified.get(query)
 
     def _unit_label(self, cid: str) -> str:
         en, _, faction = self._unit_meta.get(cid, (None, None, None))
@@ -342,6 +387,9 @@ class EntityResolver:
         m = _FACTION_QUALIFIED.fullmatch(name.strip())
         if not m:
             return None
+        reviewed = self.resolve_reviewed_alias(name)
+        if reviewed is not None:
+            return reviewed
         base = m.group("base").strip()
         qualifier = m.group("faction").strip().casefold()
         factions = {fid for fid, spellings in self._faction_names.items() if qualifier in spellings}
@@ -386,6 +434,9 @@ class EntityResolver:
         return ResolveResult(None, None, "ambiguous" if matches else "none", candidates)
 
     def resolve(self, name: str) -> ResolveResult:
+        reviewed = self.resolve_reviewed_alias(name)
+        if reviewed is not None:
+            return reviewed
         return self._prefer_active(self._resolve(name))
 
     def _resolve(self, name: str) -> ResolveResult:
@@ -457,6 +508,8 @@ class EntityResolver:
                 if dist <= FUZZY_MAX_EDITS or is_abbr]
         if len(hits) == 1:
             hit = hits[0]
+            if hit in self._reviewed_aliases:
+                return self._reviewed_aliases[hit]
             if hit in self._zh_to_id:
                 cid = self._zh_to_id[hit]
                 return ResolveResult(cid, self._id_to_en.get(cid), "fuzzy")

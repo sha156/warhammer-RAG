@@ -89,6 +89,21 @@ def populate_aliases(db_path, data_refined_dir) -> Dict[str, int]:
 
 BLACKFORUM_SOURCE = "blackforum"
 
+# F17: reviewed readings of two inherited Black Library spellings. The source
+# table allows one row per alias/language/source, and both Repulsors use SM.
+# Preserve the original source rows and resolve these identities independently.
+# Each entry is (canonical ID, English name, faction ID, chapter if applicable).
+REVIEWED_AMBIGUOUS_ZH = {
+    "反击者突击艇": (
+        ("000002721", "Repulsor", "SM", None),
+        ("000002791", "Repulsor", "SM", "Black Templars"),
+    ),
+    "打击小队": (
+        ("000000381", "Strike Squad", "GK", None),
+        ("000000411", "Strike Team", "TAU", None),
+    ),
+}
+
 
 # Canonical IDs and Black Library spellings reviewed for the three vehicle families.
 # Source entries 827, 830 and 829 give the World Eaters display names. The
@@ -275,7 +290,7 @@ def load_alias_expansions(db_path, min_alias_len: int = 3) -> Dict[str, str]:
         conn.close()
     out: Dict[str, str] = {}
     for alias, name_zh, name_en in rows:
-        if not alias or len(alias) < min_alias_len:
+        if not alias or len(alias) < min_alias_len or alias in REVIEWED_AMBIGUOUS_ZH:
             continue
         parts = [p for p in (name_zh, name_en)
                  if p and p.strip() and p != alias]
