@@ -1,6 +1,7 @@
 import json
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 
 import pytest
 
@@ -18,6 +19,7 @@ from wiki_engine._io import save_gen_hashes, text_sha256
 from wiki_engine.build_outputs import build_all_outputs
 from wiki_engine.crosslinks import inject_all, load_link_targets
 from wiki_engine.entity_pages import generate_all
+from wiki_engine.models import WikiPage, WikiPageFrontmatter
 
 
 @pytest.fixture
@@ -156,6 +158,81 @@ def test_historical_name_collision_requires_an_exact_id(lifecycle_db, tmp_path):
                               include_historical=True)
     assert result['ambiguous']
     assert {candidate['id'] for candidate in result['candidates']} == {'101', '201'}
+
+
+@pytest.mark.parametrize('tool', ['get_entity', 'search_wiki'])
+def test_large_stale_wiki_reads_only_candidate_bodies(lifecycle_db, tmp_path, monkeypatch, tool):
+    rows = []
+
+    def add(uid, title, *, kind='unit', summary='', **fields):
+        filename = f'{uid}.md'
+        fm = WikiPageFrontmatter(id=uid, name_en=title, faction='帝皇卫队', type=kind, **fields)
+        (tmp_path / filename).write_text(WikiPage(fm, 'Rules.').to_markdown(), encoding='utf-8')
+        rows.append(f'| {kind} | [{title}]({filename}) | {summary} | - |')
+
+    add('01', 'Old Guard', summary='signal')  # Retired by DB only.
+    add('flag', 'Page flag', current_play=False, summary='signal')
+    add('metadata', 'Page lifecycle', lifecycle={'status': 'retired'}, summary='signal')
+    add('105', 'Old Stratagem', kind='stratagem', detachment='Sunset Host', summary='signal')
+    add('401', 'Boarding', kind='enhancement', detachment_id='400', summary='signal')
+    add('109', 'Sunset Host', kind='detachment', summary='signal')  # Legacy rule ID.
+    add('206', 'Rising Tide', kind='stratagem')
+    add('207', 'Green Tide', kind='stratagem')
+    add('205', 'Current Stratagem', kind='stratagem', detachment='Current Host', summary='signal')
+    add('02', 'Translated Guard', summary='signal')
+    for n in range(1024):
+        add(f'filler-{n}', f'Other Title {n}')
+    (tmp_path / 'index.md').write_text('\n'.join(rows), encoding='utf-8')
+
+    resolver = EntityResolver(db_path=lifecycle_db)
+    monkeypatch.setattr(tools, 'DB_PATH', lifecycle_db)
+    monkeypatch.setattr(tools, '_default_resolver', resolver)
+    body_reads, parses, page_opens = [], [], []
+    open_file, read_text, parse = Path.open, Path.read_text, WikiPage.from_markdown
+
+    def count_open(path, *args, **kwargs):
+        if path.parent == tmp_path and path.suffix == '.md' and path.name != 'index.md':
+            page_opens.append(path.name)
+        return open_file(path, *args, **kwargs)
+
+    def count_read(path, *args, **kwargs):
+        if path.parent == tmp_path and path.suffix == '.md' and path.name != 'index.md':
+            body_reads.append(path.name)
+        return read_text(path, *args, **kwargs)
+
+    def count_parse(text):
+        parses.append(text)
+        return parse(text)
+
+    monkeypatch.setattr(Path, 'open', count_open)
+    monkeypatch.setattr(Path, 'read_text', count_read)
+    monkeypatch.setattr(WikiPage, 'from_markdown', staticmethod(count_parse))
+    for _ in range(2):
+        body_reads.clear()
+        parses.clear()
+        page_opens.clear()
+        if tool == 'get_entity':
+            assert tools.get_entity('02', tmp_path, resolver)['page'].fm.id == '02'
+            assert len(body_reads) <= 1 and len(parses) == 1, (len(body_reads), len(parses))
+            assert len(page_opens) <= len(rows) + 1
+        else:
+            result = tools.search_wiki('signal', tmp_path)
+            assert [entry.path for entry in result['results']] == ['205.md', '02.md']
+            assert not body_reads and not parses, (len(body_reads), len(parses))
+            assert len(page_opens) <= 8
+
+    if tool == 'get_entity':
+        assert not tools.get_entity('Tide', tmp_path, resolver)['found']
+        return
+
+    for title in ('Old Guard', 'Page flag', 'Page lifecycle', 'Old Stratagem', 'Boarding', 'Sunset Host'):
+        assert not tools.search_wiki(title, tmp_path)['found']
+        assert not tools.get_entity(title, tmp_path, resolver)['found']
+    # A page edit must take effect even when the stale navigation file is identical.
+    page = parse(read_text(tmp_path / '205.md', encoding='utf-8'))
+    page.fm.current_play = False
+    (tmp_path / '205.md').write_text(page.to_markdown(), encoding='utf-8')
+    assert [entry.path for entry in tools.search_wiki('signal', tmp_path)['results']] == ['02.md']
 
 
 def test_current_empty_detachment_and_separate_boarding_catalogue(lifecycle_db):

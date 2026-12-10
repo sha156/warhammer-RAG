@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from wiki_engine.models import WikiIndexEntry, WikiPage
 
@@ -59,6 +59,7 @@ def find_entity(
     wiki_root: Path,
     *,
     exact: bool = False,
+    accept: Optional[Callable[[WikiPage], bool]] = None,
 ) -> Optional[WikiPage]:
     """按中文名/英文名/别名查找实体页。可关闭标题子串匹配。
 
@@ -69,15 +70,9 @@ def find_entity(
     for entry in index:
         if (entry.title_zh and entry.title_zh.lower() == name_lower) or \
            (entry.title_en and entry.title_en.lower() == name_lower):
-            page_path = wiki_root / entry.path
-            if page_path.exists():
-                text = page_path.read_text(encoding="utf-8")
-                return WikiPage.from_markdown(text)
-            # 尝试加 .md 后缀
-            page_path = wiki_root / (entry.path + ".md")
-            if page_path.exists():
-                text = page_path.read_text(encoding="utf-8")
-                return WikiPage.from_markdown(text)
+            page = load_entry_page(entry, wiki_root)
+            if page is not None and (accept is None or accept(page)):
+                return page
 
     if exact or not name_lower:
         return None
@@ -88,8 +83,9 @@ def find_entity(
         if any(name_lower in t.lower() for t in titles):
             page_path = wiki_root / entry.path
             if page_path.exists():
-                text = page_path.read_text(encoding="utf-8")
-                return WikiPage.from_markdown(text)
+                page = WikiPage.from_markdown(page_path.read_text(encoding="utf-8"))
+                if page is not None and (accept is None or accept(page)):
+                    return page
 
     return None
 
@@ -115,10 +111,31 @@ def find_title_substring_entries(
     return hits
 
 
-def load_entry_page(entry: WikiIndexEntry, wiki_root: Path) -> Optional[WikiPage]:
+def entry_path(entry: WikiIndexEntry, wiki_root: Path) -> Optional[Path]:
     for page_path in (wiki_root / entry.path, wiki_root / (entry.path + ".md")):
         if page_path.exists():
-            return WikiPage.from_markdown(page_path.read_text(encoding="utf-8"))
+            return page_path
+    return None
+
+
+def load_entry_page(entry: WikiIndexEntry, wiki_root: Path) -> Optional[WikiPage]:
+    path = entry_path(entry, wiki_root)
+    return WikiPage.from_markdown(path.read_text(encoding="utf-8")) if path else None
+
+
+def read_page_header(path: Path) -> Optional[str]:
+    """Read the YAML block without reading or parsing the Markdown body."""
+    try:
+        with path.open(encoding="utf-8") as stream:
+            if stream.readline().strip() != "---":
+                return None
+            lines = []
+            for line in stream:
+                if line.rstrip() == "---":
+                    return "".join(lines)
+                lines.append(line)
+    except (FileNotFoundError, IsADirectoryError):
+        pass
     return None
 
 
@@ -161,11 +178,10 @@ def find_entity_by_id(
             path = path.resolve()
         if not path.is_relative_to(root):
             continue
-        text = path.read_text(encoding="utf-8")
-        header = text.split("\n---", 1)[0]
-        if not pattern.search(header):
+        header = read_page_header(path)
+        if header is None or not pattern.search(header):
             continue
-        page = WikiPage.from_markdown(text)
+        page = WikiPage.from_markdown(path.read_text(encoding="utf-8"))
         if page is not None and str(page.fm.id) == canonical_id:
             matches[path] = page
     return next(iter(matches.values())) if len(matches) == 1 else None

@@ -58,6 +58,7 @@ _EMPTY_CHECKS: Dict[str, Callable[[Dict[str, Any]], bool]] = {
     # fuzzy/ambiguous，`_EMPTY_CHECKS` 对它们的判定逐字节不变。
     "get_entity": lambda r: (not r.get("found")
                              and r.get("reason") not in ("price_selector", "historical_only")
+                             and not r.get("ambiguous")
                              and not r.get("suggestions")
                              and (r.get("resolved_via") or {}).get("confidence")
                              != "ambiguous"),

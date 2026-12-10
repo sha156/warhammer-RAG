@@ -114,6 +114,92 @@ def test_generate_only_the_requested_historical_unit_page(history_db, tmp_path):
     assert 'core-rules/' in page.body and '|Walker]]' in page.body
 
 
+@pytest.mark.parametrize(('query', 'uid'), [
+    ('Agamatus Custodians (AC)', '000001560'),
+    ('Aleya (AC)', '000002088'),
+    ('阿伽马图斯·枪骑士', '000001560'),
+])
+@pytest.mark.parametrize('include_historical', [False, True])
+def test_exact_resolver_spelling_uses_existing_history_path(
+    history_db, tmp_path, query, uid, include_historical,
+):
+    from agent.loop import _is_empty_result
+    from agent.tools import entity_resolver, get_entity
+    from db_compile.entity_resolver import EntityResolver
+    from db_compile.f4_custodes_history import apply_history
+
+    with closing(sqlite3.connect(history_db)) as conn, conn:
+        conn.execute("UPDATE units SET name_zh='阿伽马图斯枪骑士' WHERE id='000001560'")
+    apply_history(history_db)
+    units = tmp_path / 'factions' / '帝皇卫队' / 'units'
+    units.mkdir(parents=True)
+    page = WikiPage(WikiPageFrontmatter(id=uid, name_en=HISTORY[uid], type='unit', faction='AC'),
+                    'Archived card.')
+    (units / 'card.md').write_text(page.to_markdown(), encoding='utf-8')
+    resolver = EntityResolver(db_path=history_db)
+    assert entity_resolver(query, resolver)['lifecycle']['entity_id'] == uid
+
+    result = get_entity(query, tmp_path, resolver, include_historical=include_historical)
+    if include_historical:
+        assert result['found'] and result['historical_record']['id'] == uid
+        assert result['page'].fm.id == uid
+    else:
+        assert not result['found'] and result['reason'] == 'historical_only'
+    assert not _is_empty_result('get_entity', result)
+
+
+def test_history_rejects_competing_identities_and_nonexact_spellings(history_db, tmp_path):
+    from agent.loop import _is_empty_result
+    from agent.tools import entity_resolver, get_entity
+    from db_compile.entity_resolver import EntityResolver
+    from db_compile.f4_custodes_history import apply_history
+
+    apply_history(history_db)
+    with closing(sqlite3.connect(history_db)) as conn, conn:
+        conn.executescript("""
+            INSERT INTO factions(id,name) VALUES ('GK','Grey Knights');
+            INSERT INTO datasheets(id,faction_id,name) VALUES ('990','AC','Agamatus Custodians');
+            INSERT INTO units(id,faction_id,name_en) VALUES ('990','AC','Agamatus Custodians');
+        """)
+    resolver = EntityResolver(db_path=history_db)
+    for include_historical in (False, True):
+        result = get_entity('Agamatus Custodians (AC)', tmp_path, resolver,
+                            include_historical=include_historical)
+        assert not result['found'] and result['ambiguous']
+        assert {c['id'] for c in result['candidates']} == {'000001560', '990'}
+        assert not _is_empty_result('get_entity', result)
+        for query in ('Aleya (GK)', 'Agamatus Custodian'):
+            assert entity_resolver(query, resolver)['confidence'] != 'historical'
+            result = get_entity(query, tmp_path, resolver, include_historical=include_historical)
+            assert not result['found'] and 'historical_record' not in result
+    numeric = get_entity('000001560', tmp_path, resolver)
+    assert numeric['historical_record']['id'] == '000001560'
+
+
+def test_current_same_faction_reprint_keeps_exact_current_lookup(history_db, tmp_path):
+    from agent.tools import get_entity
+    from db_compile.entity_resolver import EntityResolver
+    from db_compile.f4_custodes_history import apply_history
+    from db_compile.mfm_source import write_ledger
+
+    apply_history(history_db)
+    with closing(sqlite3.connect(history_db)) as conn, conn:
+        write_ledger(conn, {'pages': {}})
+        conn.executescript("""
+            INSERT INTO datasheets(id,faction_id,name) VALUES ('990','AC','Aleya');
+            INSERT INTO units(id,faction_id,name_en,points_json)
+                VALUES ('990','AC','Aleya','{"mfm":{"current":true}}');
+            INSERT INTO aliases VALUES ('艾雷雅', '000002088', 'zh', 'blackforum');
+        """)
+    (tmp_path / 'index.md').write_text('| unit | [艾雷雅](current.md) | | - |', encoding='utf-8')
+    card = WikiPage(WikiPageFrontmatter(id='990', name_en='Aleya', type='unit', faction='AC'),
+                    'Current card.')
+    (tmp_path / 'current.md').write_text(card.to_markdown(), encoding='utf-8')
+    resolver = EntityResolver(db_path=history_db)
+    assert get_entity('艾雷雅', tmp_path, resolver)['page'].fm.id == '990'
+    assert get_entity('艾雷雅', tmp_path, resolver, include_historical=True)['page'].fm.id == '990'
+
+
 @pytest.mark.parametrize('column, value', [
     ('name_en', 'Other Agamatus'),
     ('points_json', '{"mfm": {"current": true}}'),
