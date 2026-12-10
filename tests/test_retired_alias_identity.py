@@ -323,6 +323,16 @@ def test_actual_alias_identities_only_change_for_reviewed_cases(retirement_asset
     if state != "active":
         key = "original_aliases" if state == "original" else "retained_aliases"
         assert aliases == retirement_snapshot[key]
+    else:
+        # Pin the F6 rows carried by the F3 baseline independently of the
+        # resolver. A lost alternate would otherwise pass as an exact match.
+        with sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True) as conn:
+            for name, expected in _F3_SHARED_ALIAS_ROWS.items():
+                actual = set(conn.execute(
+                    "SELECT canonical_id, source FROM aliases WHERE lang = 'zh' AND alias = ?",
+                    (name,),
+                ))
+                assert actual == expected, name
     # F17 changes lookup, not the stored source row. Check both reviewed
     # candidates round-trip, and retain the exact-ID checks for every other alias.
     reviewed = {
@@ -361,6 +371,13 @@ def test_actual_alias_identities_only_change_for_reviewed_cases(retirement_asset
 
 # Alias name -> (stored inactive target, active same-faction sibling).
 _ACTIVE_SIBLING_REDIRECTS = {"地狱剥皮机": ("000004101", "000001144")}
+
+# PR #106 added the retired-identity rows alongside the Black Library rows.
+_F3_SHARED_ALIAS_ROWS = {
+    "虚空裂痕海盗": {("000004169", "blackforum"), ("000002532", "retired_identity:000002532")},
+    "豪猪装甲车": {("000000129", "blackforum"), ("000000395", "retired_identity:000000395")},
+    "风暴爪炮艇": {("000001190", "blackforum"), ("000001364", "retired_identity:000001364")},
+}
 
 
 def _assert_inactive_to_active_same_faction(db_path, pairs):
