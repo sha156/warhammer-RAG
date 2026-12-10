@@ -301,6 +301,8 @@ def _line_cut(text: str, fits, hint: str):
 
 def _pack_passage_payload(payload: Dict[str, Any], name: str = "rag_search") -> str:
     """Keep complete retrieved passages within the model-facing message budget."""
+    from core_rules_sections import EXCERPT_PAGE_VERIFIED
+
     passages = payload.get("passages")
     if not isinstance(passages, list):
         return _serialized(payload)
@@ -316,6 +318,8 @@ def _pack_passage_payload(payload: Dict[str, Any], name: str = "rag_search") -> 
         return packed
 
     for passage in passages:
+        if isinstance(passage, dict) and EXCERPT_PAGE_VERIFIED in passage:
+            passage = {key: value for key, value in passage.items() if key != EXCERPT_PAGE_VERIFIED}
         candidate_payload = candidate([*selected, passage])
         if _fits(candidate_payload):
             selected.append(passage)

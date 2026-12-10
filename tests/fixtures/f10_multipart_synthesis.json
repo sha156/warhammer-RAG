@@ -1,0 +1,74 @@
+[
+  {
+    "question": "11版里我的小队想分火。是先给全队选好枪和各自的目标再掷攻击骰，还是可以边打边选？打光一个敌方单位后，多出来的攻击能改打另一个吗？请给核心规则页码。",
+    "answer": "**先全部选好，再掷骰；打光目标后多出的攻击作废，不能改打别的单位。**\n\n**1. 选枪与选目标都在掷骰之前一次定好**\n射击流程是：先为每件武器选目标（SELECT TARGETS），再进入 RESOLVE ATTACKS 结算。选目标时是「For each weapon selected」逐一为已选定的武器指定一个敌方单位为目标，目标须对该模型可见、在射程内且未处于交战状态。也就是说，全队的武器和各自的目标要在结算攻击骰之前就声明完毕，不能打一件再临时挑下一件的目标 [《Core Rules - New 40K Core Rules》第16页]。\n\n注意「分火」在射击里是按**武器**分配目标：一件武器只指定一个目标单位；不同武器可以指向不同敌方单位。近战则不同——一件近战武器可以指定多个目标，但目标数不能超过该武器 A 值，且必须在选目标时就把攻击次数分配到各目标（每个目标至少 1 次），见第16、17页 [《Core Rules - New 40K Core Rules》第16页][《Core Rules - New 40K Core Rules》第17页]。\n\n**2. 目标被打光后，多余攻击直接丢失**\n结算伤害时按豁免骰从低到高逐个处理，直到所有攻击结算完或目标单位模型全灭——原文明确：「in the latter case, any excess attacks are lost」，即目标全灭后剩余攻击作废，不能转移给另一个敌方单位 [《Core Rules - New 40K Core Rules》第18页]。\n\n所以想避免浪费，只能在选目标阶段就把攻击/武器预先分给多个单位，而不是打到一半再改目标。",
+    "passages": [
+      {
+        "text": "## 04\n\n[…]\n\n**2. SELECT TARGETS**: For each weapon selected:\n- WHILE SHOOTING: Select one enemy unit to be the target of that weapon. Unless otherwise stated, each target must be:\n  - ▪Visible to the model that has that weapon (06.01).\n  - ▪Within range of that weapon.\n  - ▪Unengaged.\n\n- WHILE FIGHTING: Select one or more enemy units to be the targets of that weapon:\n  - ▪Each target must be engaged with the model that has that weapon.\n  - ▪You cannot select more targets than that weapon’s A characteristic.\n\n[…]",
+        "book": "Core Rules - New 40K Core Rules",
+        "source": "data\\Core Rules - New 40K Core Rules.pdf",
+        "page": 16,
+        "edition": "11",
+        "layer": "rules",
+        "section_excerpt": "04",
+        "_single_page_excerpt": true
+      },
+      {
+        "text": "## 3. RESOLVE ATTACKS 04.03\n\nResolve attacks using the following sequence:\n\n1. **Select Enemy Unit**: Select one of the enemy units targeted by one or more weapons.\n\n[…]\n\n**IDENTICAL ATTACKS**\n\n[…]\n\n**SPLITTING MELEE ATTACKS**\n\nWhile selecting targets, if you select more than one unit as the target of a melee weapon, you must split that weapon’s attacks between those target units. To do so, declare how many of that weapon’s attacks will be made against each unit (you must declare at least one attack per unit targeted).\n\n[…]",
+        "book": "Core Rules - New 40K Core Rules",
+        "source": "data\\Core Rules - New 40K Core Rules.pdf",
+        "page": 17,
+        "edition": "11",
+        "layer": "rules",
+        "section_excerpt": "04.03",
+        "_single_page_excerpt": true
+      },
+      {
+        "text": "### 4. INFLICT DAMAGE 05.04\n\nThe opposing player resolves the following sequence for each save roll, working from lowest result(s) to highest result(s), until all attacks are resolved or all models in the target unit are destroyed – in the latter case, any excess attacks are lost.\n\n1. **Select Model**: Select one model in the current allocation group (see right); this must be a model that has lost one or more wounds if possible.\n2. **Check Save Roll**: For each result, check if that attack inflicts damage or fails by matching the first condition below that applies:\n\n[…]",
+        "book": "Core Rules - New 40K Core Rules",
+        "source": "data\\Core Rules - New 40K Core Rules.pdf",
+        "page": 18,
+        "edition": "11",
+        "layer": "rules",
+        "section_excerpt": "05.04",
+        "_single_page_excerpt": true
+      }
+    ]
+  },
+  {
+    "question": "11版里我的小队想分火。是先给全队选好枪和各自的目标再掷攻击骰，还是可以边打边选？打光一个敌方单位后，多出来的攻击能改打另一个吗？请给核心规则页码。",
+    "answer": "**先全部选好，再掷骰；打光目标后多出的攻击作废，不能改打别的单位。**\n\n**1. 选枪与选目标都在掷骰之前一次做完**\n射击流程是：先为每个武器选定目标（SELECT TARGETS），每个目标必须对该武器持有模型可见、在射程内且未处于交战状态；随后才进入 RESOLVE ATTACKS 掷骰结算。也就是说，全队的武器配置和各自的目标要在结算前声明完毕，不能打一发再挑下一把枪或下一个目标 [《Core Rules - New 40K Core Rules》第16页]。\n\n**2. 结算时按「已选定的敌方单位」逐个处理**\nRESOLVE ATTACKS 的第一步是「Select Enemy Unit」：从**已经被一件或多件武器选为目标**的敌方单位中挑一个来结算，而不是此时才新选目标 [《Core Rules - New 40K Core Rules》第17页]。所以目标集合在选目标步骤就已锁定。\n\n**3. 打光一个单位后，多余攻击丢失**\n造成伤害阶段明确写道：按豁免骰从低到高逐个结算，直到所有攻击结算完或目标单位所有模型被消灭——**后一种情况下，任何多余的攻击都会丢失**（any excess attacks are lost）[《Core Rules - New 40K Core Rules》第18页]。因此不能把溢出攻击转给另一个敌方单位。\n\n**补充（仅近战适用）**：近战武器可以在选目标时选多个敌方单位，但必须事先把该武器的攻击次数分配到各目标上，每个目标至少 1 次；这是「选目标时预先拆分」，同样不是打光一个再改打另一个 [《Core Rules - New 40K Core Rules》第17页]。",
+    "passages": [
+      {
+        "text": "## 04\n\n[…]\n\n**2. SELECT TARGETS**: For each weapon selected:\n- WHILE SHOOTING: Select one enemy unit to be the target of that weapon. Unless otherwise stated, each target must be:\n  - ▪Visible to the model that has that weapon (06.01).\n  - ▪Within range of that weapon.\n  - ▪Unengaged.\n\n- WHILE FIGHTING: Select one or more enemy units to be the targets of that weapon:\n  - ▪Each target must be engaged with the model that has that weapon.\n  - ▪You cannot select more targets than that weapon’s A characteristic.\n\n[…]",
+        "book": "Core Rules - New 40K Core Rules",
+        "source": "data\\Core Rules - New 40K Core Rules.pdf",
+        "page": 16,
+        "edition": "11",
+        "layer": "rules",
+        "section_excerpt": "04",
+        "_single_page_excerpt": true
+      },
+      {
+        "text": "## 3. RESOLVE ATTACKS 04.03\n\nResolve attacks using the following sequence:\n\n1. **Select Enemy Unit**: Select one of the enemy units targeted by one or more weapons.\n\n[…]\n\n**IDENTICAL ATTACKS**\n\n[…]\n\n**SPLITTING MELEE ATTACKS**\n\nWhile selecting targets, if you select more than one unit as the target of a melee weapon, you must split that weapon’s attacks between those target units. To do so, declare how many of that weapon’s attacks will be made against each unit (you must declare at least one attack per unit targeted).\n\n[…]",
+        "book": "Core Rules - New 40K Core Rules",
+        "source": "data\\Core Rules - New 40K Core Rules.pdf",
+        "page": 17,
+        "edition": "11",
+        "layer": "rules",
+        "section_excerpt": "04.03",
+        "_single_page_excerpt": true
+      },
+      {
+        "text": "### 4. INFLICT DAMAGE 05.04\n\nThe opposing player resolves the following sequence for each save roll, working from lowest result(s) to highest result(s), until all attacks are resolved or all models in the target unit are destroyed – in the latter case, any excess attacks are lost.\n\n1. **Select Model**: Select one model in the current allocation group (see right); this must be a model that has lost one or more wounds if possible.\n2. **Check Save Roll**: For each result, check if that attack inflicts damage or fails by matching the first condition below that applies:\n\n[…]",
+        "book": "Core Rules - New 40K Core Rules",
+        "source": "data\\Core Rules - New 40K Core Rules.pdf",
+        "page": 18,
+        "edition": "11",
+        "layer": "rules",
+        "section_excerpt": "05.04",
+        "_single_page_excerpt": true
+      }
+    ]
+  }
+]

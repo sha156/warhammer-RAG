@@ -624,6 +624,8 @@ def hybrid_retrieve(
         if meta.get(core_rules_sections.EXCERPT_TAG):
             # Tell the reader this passage is a bounded excerpt of the named section.
             results[-1][core_rules_sections.EXCERPT_TAG] = meta[core_rules_sections.EXCERPT_TAG]
+            if meta.get(core_rules_sections.EXCERPT_PAGE_VERIFIED):
+                results[-1][core_rules_sections.EXCERPT_PAGE_VERIFIED] = True
         if tags.get("status") == "historical":
             # Put the limitation in text as well as metadata so bounded tool
             # excerpts cannot silently present archived rules as current.

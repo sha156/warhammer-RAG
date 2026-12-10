@@ -18,6 +18,7 @@ from web_api.contract import (
     Answer, CalcStep, Cite, Cta, Sensitivity, TraceStep, Verdict,
 )
 from web_api.entity_card import build_entity_card
+from web_api.multipart_rule_evidence import procedural_evidence, scoped_paragraphs
 from web_api.richtext import to_richtext
 from web_api.trace import TraceRecorder
 
@@ -37,6 +38,9 @@ class StructuringLLM(Protocol):
 # ── A 类槽位推导 ──────────────────────────────────────────────────
 
 _PAGE_REF = re.compile(r"\[\s*《([^》\n]+)》\s*第\s*([0-9]{1,7})\s*页\s*\]")
+_GROUPED_PAGE_REF = re.compile(
+    r"\[\s*《([^》\n]+)》\s*(第\s*[0-9]{1,7}\s*页(?:\s*[、,，]\s*第\s*[0-9]{1,7}\s*页){1,4})\s*\]"
+)
 _CITE_NUMBER = re.compile(r"\[([0-9]+)\]")
 
 
@@ -53,7 +57,9 @@ def _historical_records(recorder: TraceRecorder) -> List[Dict[str, Any]]:
     return list(records.values())
 
 
-def _derive_cites(result: AgentResult, recorder: TraceRecorder) -> List[Cite]:
+def _derive_cites(
+    result: AgentResult, recorder: TraceRecorder, quote_pages: tuple[tuple[str, int], ...] = (),
+) -> List[Cite]:
     """从工具证据与检索来源确定性抽引用；去重编号。诚实：无页码不编页码。"""
     cites: List[Cite] = []
     seen = set()
@@ -140,6 +146,10 @@ def _derive_cites(result: AgentResult, recorder: TraceRecorder) -> List[Cite]:
             sections.setdefault(key, set()).add(section)
 
     cited = {(book.strip(), int(page)) for book, page in _PAGE_REF.findall(result.answer)}
+    cited.update(quote_pages)
+    if quote_pages:
+        cited.update((book.strip(), int(page)) for book, group in _GROUPED_PAGE_REF.findall(result.answer)
+                     for page in re.findall(r"[0-9]+", group))
     # Fit six distinct sources by default, reserving room for pages named in the answer.
     selected = set(sorted(pages, key=lambda key: key not in cited)[:max(6, len(cited & pages.keys()))])
     for key, wiki in pages.items():
@@ -404,7 +414,9 @@ def format_answer(
 ) -> Answer:
     """把跑完的 AgentResult + 录制的工具证据组装成 Answer 契约。"""
     trace = list(recorder.steps)
-    cites = _derive_cites(agent_result, recorder)
+    procedure = None if agent_result.degraded else procedural_evidence(question, recorder.get_results("rag_search"))
+    quotes = procedure.quotes if procedure else ()
+    cites = _derive_cites(agent_result, recorder, tuple((quote.book, quote.page) for quote in quotes))
     entity_card = _derive_entity_card(recorder, hot_weapon)
     cta = _derive_cta(recorder, agent_result.intent)
     degraded = bool(agent_result.degraded)
@@ -426,8 +438,27 @@ def format_answer(
         return f"[{number}]"
 
     prose = _PAGE_REF.sub(inline_page_cite, prose)
+    if quotes:
+        def inline_grouped_pages(match):
+            numbers = [page_cites.get((match[1].strip(), int(page)))
+                       for page in re.findall(r"[0-9]+", match[2])]
+            if any(number is None for number in numbers):
+                return match[0]
+            return "".join(f"[{number}]" for number in numbers)
+
+        prose = _GROUPED_PAGE_REF.sub(inline_grouped_pages, prose)
     structured: Dict[str, Any] = {}
-    if structurer is not None:
+    if procedure and (paragraphs := scoped_paragraphs(prose, procedure)):
+        # Keep the ruling and authoritative excerpts in existing visible slots.
+        # A layout rewrite could silently remove a clause while keeping its page.
+        lede, *paragraphs = paragraphs
+        structured = {"verdict": {"lede": lede}, "calc": paragraphs}
+        for quote in quotes:
+            citation = page_cites[quote.book, quote.page]
+            cited_quote = f"{quote.sentence} [{citation}]"
+            if not any(cited_quote in paragraph for paragraph in (lede, *paragraphs)):
+                paragraphs.append(f"**规则原文 · {quote.heading}** — {cited_quote}")
+    elif structurer is not None:
         stage = "evidence"
         try:
             evidence = _evidence_digest(recorder)

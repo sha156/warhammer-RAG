@@ -96,6 +96,16 @@ def test_walk_follows_cross_references_from_the_anchor_section():
     assert [[s.metadata["page"] for s in sources] for _, sources in out] == [[34], [16], [17], [18], [18]]
 
 
+def test_only_single_page_sections_attest_to_the_excerpt_page():
+    docs = _rulebook()
+    docs.insert(2, _doc("A continuation of the previous section.", page=17))
+    lane = crs.SectionLane()
+    out = lane.passages("04.03", _store(docs), _everything, docs, set())
+    excerpts = {doc.metadata[crs.EXCERPT_TAG]: doc.metadata for doc, _ in out}
+    assert excerpts["04.03"]["_single_page_excerpt"] is True
+    assert "_single_page_excerpt" not in excerpts["04"]
+
+
 def test_two_questions_each_get_rule_evidence_before_the_section_limit():
     docs = _rulebook(*[
         _doc(f"## Targeting example 10.{i:02}\nSelect targets before rolling, example {i}.")

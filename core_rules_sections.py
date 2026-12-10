@@ -39,6 +39,14 @@ MAX_UNIT_CHARS = 320          # longer paragraphs are cut into whole-line units
 GAP_MARKER = "[…]"            # stands for paragraphs left out of an excerpt
 _SEP = "\n\n"
 EXCERPT_TAG = "section_excerpt"
+EXCERPT_PAGE_VERIFIED = "_single_page_excerpt"
+
+
+def excerpt_is_on_page(page, section_chunks) -> bool:
+    """An excerpt can cite the opening page only when every chunk shares it."""
+    return type(page) is int and page > 0 and all(
+        chunk.metadata.get("page") == page for chunk in section_chunks
+    )
 
 _KEY = r"\d{2}(?:\.\d{2})?"
 _HEADING_HASH = re.compile(r"^(#{1,6})\s+(.*\S)\s*$")
@@ -478,6 +486,9 @@ class SectionLane:
         for section, excerpt in selected:
             first = self._positions[section.chunks[0]]
             metadata = {**first.metadata, EXCERPT_TAG: section.key}
+            if excerpt_is_on_page(first.metadata.get("page"),
+                                  (self._positions[pos] for pos in section.chunks)):
+                metadata[EXCERPT_PAGE_VERIFIED] = True
             sources = [self._positions[pos] for pos in section.chunks
                        if set(index[section.book].chunk_sections.get(pos, [])) <= {s.key for s, _ in selected}]
             results.append((Document(page_content=excerpt, metadata=metadata), sources))
