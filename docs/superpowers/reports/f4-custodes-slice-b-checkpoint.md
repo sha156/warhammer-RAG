@@ -46,6 +46,23 @@ The focused run passed 235 tests with 36 skips for missing local preparation fix
 
 A separate scratch regression bundle at `D:/Project/f-scratch/f4/asset-regression-20261207/` supplies read-only copies of the verified F3 database, candidate database (`f1de196c870b4a51464cfb31c021b7801140ec0f1f32464cb23e3dfd7776261a`), `data_refined/`, and the four September 30 retirement-preparation files matching `tests/fixtures/source_retirement_preparation.json`. Running `tests/test_retired_alias_identity.py` and `tests/test_community_alias_identity.py` against the copied F3 seed passed 69 tests with 0 skips and 0 failures (`f3-seed-assets.xml`). Running the focused 12-file list plus `tests/test_community_alias_identity.py` against the copied candidate database passed 285 tests with 0 skips and 0 failures (`candidate-focused-assets.xml`), exercising all 36 previously skipped cases across active, original, and cleaned states. Running `tests/test_db_compile_entity_resolver.py` on the same candidate copy passed 34 tests with 0 skips (`candidate-entity-resolver.xml`). Live source and database hashes matched before and after the runs. A repository-wide test run was not started concurrently with the active laptop full-suite worker. The earlier interrupted run at 83% in `broad.log` remains incomplete.
 
+## December 9 review fixes
+
+Current wiki lookup checks page frontmatter on demand. Exact ID lookup scans indexed headers and opens the verified page body. Text search ranks index entries before checking lifecycle and keeps up to ten eligible results in rank order. Both paths read the current file and policy on each call. The tests cover a stale index, page flags, inherited retirement, a Boarding Actions container, and ambiguous titles.
+
+`get_entity` verifies an exact historical unit resolution against its canonical database row and checks competing identities before using the existing archive path. Explicit history returns the card for the verified ID. The three reviewed spellings return `historical_only` by default and the agent loop retains that response. The real-copy check exercised all nine archived IDs against a stale navigation index, both F17 homonyms, and the existing Calgar archive.
+
+The same 4,938-entry wiki copy was used with the F4 candidate and its control. Each cell gives the median of three calls in seconds, with full-page reads and parses in parentheses.
+
+| Lookup | Reviewed head, control | Reviewed head, candidate | Fix, control | Fix, candidate |
+| --- | ---: | ---: | ---: | ---: |
+| `get_entity('000002518')` | 1.068 (4,938 / 1) | 5.464 (9,867 / 4,939) | 1.344 (1 / 1) | 1.245 (1 / 1) |
+| `search_wiki('Blade Champion')` | 0.961 (4,938 / 1) | 6.106 (9,867 / 4,939) | 1.258 (1 / 1) | 1.285 (1 / 1) |
+
+Both measured inputs reached Blade Champion `000002518` by canonical ID. Each patched call opened 4,938 headers and one full page. Summary-only search on the 1,034-entry test index opened eight candidate headers with zero full-page reads or parses. Wall-clock figures include file I/O and are observational. The tests assert the operation counts.
+
+Evidence is in `D:/Project/f-scratch/f4/review-fixes-20261209/`. On reviewed code `acbff14c5`, test tree `191ec184e1fa8b42e1e32e0069219829e0954394` reproduced all eight failures (`verified-red.xml`). The fixed focused run passed 15 tests (`green-final.xml`). The asset-backed source archive at `5241102ab15a8fac332b637ef70a958b48dc56ca`, tree `34c33e74b3853d44670485594f519a40bcf43316`, passed 69 tests on the F3 seed and 452 on the F4 candidate, with zero failures, errors or skips in either run. `verification-receipt.json` records the exact commands, JUnit counts and input digests. `before-real-wiki.json`, `after-real-wiki.json` and `verified-entry-points.json` record the real-copy checks. Full native `pytest tests/` remains a separate acceptance gate on the laptop.
+
 ## Retained checkpoint
 
 The original rehearsal is preserved at `D:/Project/f-scratch/f4/sliceB-20261204T035457Z/`. Its `receipt.json`, `row-diff.json`, `build-history-checkpoint.py`, lint logs and 43-pass `focused-final.xml` cover the earlier run. The nine stored decisions are byte-for-byte identical in the two row-diff documents.
