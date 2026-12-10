@@ -33,7 +33,7 @@ and will overwrite the database again.
 | R9 | Release: PR text, merge, handoff notes | R7, R8 | — | default | M | done 2026-11-28: CI skip fix `820951454` (hosted 5,101 passed / 586 skipped), release notes as PR body, PR #75 merged as a merge commit; CLAUDE.md status, devlog, error-notes, learn-notes and memory updated |
 | F1 | Finish the authority rebuild | R9 | F5-prep, F6, F7 | strongest | XL | done — merged in PR #81 (`c230da568`) |
 | F2 | Staged update + safe weekly job | R9 (F2.1–F2.3); F1 (rest) | F1 (F2.1–F2.3 only) | strongest | L | F2.1–F2.3 merged in PR #80 (`a9836e4b3`); F2.4–F2.5 merged in PR #83 (`ee3745be7`); F2.6 parent rendering and hashed HTML handoff merged in PR #92 (`8310b1361`). Done 2026-12-06: the 04:00 scheduled `wh40k-oracle-update` exited 0 with `complete_pending_review` and `publication=false` (`db_update.log`; `db_sources/staged-updates/20261206T120000-41fa0805f2364afeab86c9c1c2fb1332/`). All 3,301 manifest-listed live inputs matched their pre-run SHA-256 and sealed post-run baseline hashes, including `db/wh40k.sqlite` (`d676a56611e195e1b7075000e3b38ea3781fe136414c8d1a92057b0f3cda662b`, mtime 2026-12-03). Both worker traces recorded zero writes outside the stage. The trial warned `10 个中文别名碰撞` (kept the first mapping); no promotion was performed. |
-| F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | Promoted 2026-12-03. The sealed SQLite DB, MFM and Black Library list caches, and raw MFM snapshot are installed. Owner rulings shipped in [#112](https://github.com/sha156/wh40k-oracle/pull/112). The Dec 7 audit confirmed the live hashes, all three rollback copies and all 31 raw files. Full acceptance, indexing/wiki, PDF decisions and Docker/API-image verification remain open. See [F3 evidence and remaining work](#f3--adopt-current-official-data-re-baseline). |
+| F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | Promoted 2026-12-03. The sealed SQLite DB, MFM and Black Library list caches, and raw MFM snapshot are installed. Owner rulings shipped in [#112](https://github.com/sha156/wh40k-oracle/pull/112). The Dec 7 audit confirmed the live hashes, all three rollback copies and all 31 raw files. The requested Unicode R8 run completed at 82.6%. Answer quality, full acceptance, indexing/wiki, PDF decisions and Docker/API-image verification remain open. See [F3 evidence and remaining work](#f3--adopt-current-official-data-re-baseline). |
 | F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | PR1 lifecycle ledger and reviewed policy merged in PR #103 (`2c90c894f`). PR #107 (`9585b7f53`) merged the read-only source coverage audit. No retirement decisions applied. Remaining work: source gaps, decisions, imports, localization, DSL, wiki, benchmark and publication. |
 | F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | F5.1–F5.4 complete within the reviewed scope. F5.5 Fix A [#105](https://github.com/sha156/wh40k-oracle/pull/105) and Fix B [#111](https://github.com/sha156/wh40k-oracle/pull/111) merged. The [Dec 7 copied rehearsal](../reports/2026-12-07-f55-copied-rehearsal.md) ([#117](https://github.com/sha156/wh40k-oracle/pull/117)) verified 307 guarded rows / 419 cells, rollback and replay, and 189 F5-only wiki file changes with 0 lint errors. Optional overlay release and promotion remain pending, including Aquila lifecycle and scoped Custodes errata in F4. |
 | F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | Keyword links #87, synthetic price fixtures #88, benchmark #41 fix #89, reviewed aliases and Dreadherder preview #106. [#114](https://github.com/sha156/wh40k-oracle/pull/114) merged 13 rebuildable historical T’au lookup aliases (`b91c6aac2`). The Dec 7 source recheck (`D:/Project/f-scratch/f6/20261207T092608Z-research/REPORT.md`) found 0 newly proven, 53 still unproven and 5 contradicted across 58 open items. The separate DB and detail-cache candidate awaits approval. |
@@ -874,21 +874,32 @@ canonical full-body declarations remains pending a separately reviewed bundle.
    hash-pinned tests against the reviewed sources (search for `afb9b99da103`,
    `a497c85edbc0`, `20f3c54d`) and document each changed pin. The `fix/f3-atv-praesidium`
    follow-up (copy checks `verified-focused.xml` 654 passed and
-   `verified-offline-gates.xml` 438 passed, 0 skips) and the separate
-   `fix/main-red-tests` full-suite acceptance remain pending.
+   `verified-offline-gates.xml` 438 passed, 0 skips) remains pending. The separate
+   four-file `fix/main-red-tests` candidate `571f50c57` passed all 6,174 tests and
+   remains unmerged. F4 full-suite acceptance remains open. See the candidate
+   report (`D:/Project/f-scratch/red-tests/20261207T092722Z/laptop-verification-01/verification-report.md`).
 3. Complete live wiki regeneration and lint. Rebuild the vector index if Black
    Library or documents changed
    (`./.venv/Scripts/python.exe ingest.py --rebuild`), and diff document identity
    against the 3,404 / 1,128 baseline. In the Dec 7 scratch copy, Windows `tar`
-   corrupted non-ASCII wiki paths; verify live wiki paths independently.
-4. Create a new benchmark expectation version only for reviewed official facts, then
-   re-run R8. The first F3 scratch run exited 0 and wrote `r8-results.json` with
-   88.7 across 115 questions (102 correct, 8 partial, 5 wrong). In a separate
-   run using the Git-verified wiki, the embedding model failed to initialize
-   before scoring (`verified-r8.stderr.log`, `verified-r8-exit-code.txt` = 1).
-   Acceptance on that wiki remains open. Both runs are under
-   `D:/Project/f-scratch/f3/20261207T092658Z/integrated/`. The 86.1 score in
-   the F10 row comes from a separate benchmark on `b91c6aac2`.
+   corrupted non-ASCII wiki paths. The first-generation wiki handoff on the
+   separate branch at `5b1ef83175` reproduced all 4,978 files byte-for-byte
+   with zero lint errors on a copy. Live installation remains pending. See the
+   manifest and lint logs (`D:/Project/f-scratch/f3/wiki-handoff-replay-t3-c5ba9dbd/`).
+4. **Requested Unicode R8 execution complete.** The run on [#119](https://github.com/sha156/wh40k-oracle/pull/119)
+   at `9bb9814bd` completed all 115 questions on unchanged v3.7 gold with exit 0
+   and scored 82.6% (95 correct, 15 partial, 5 wrong). It recorded 26 degraded
+   answers and 8 of 21 dated-source contracts qualified. Answer quality and
+   source coverage still require sign-off. Version benchmark expectations only
+   for reviewed official facts. See the Unicode run report
+   (`D:/Project/f-scratch/f3/r8-unicode-20261210T071808Z-6891a5/REPORT.md`).
+
+   The earlier F3 diagnostic with distorted wiki paths exited 0 and scored
+   88.7% (102 correct, 8 partial, 5 wrong). A separate Dec 7 Unicode attempt
+   failed embedding initialization before scoring and exited 1. The diagnostic
+   JSON and initialization logs are under
+   `D:/Project/f-scratch/f3/20261207T092658Z/integrated/`. F10's 86.1 came from
+   its own benchmark on `b91c6aac2`.
 5. Docker/API-image verification remains an owner-accepted gap. For future
    authorized maintenance, stop the API before a database replacement because
    the Windows read-only bind mount can block it.
@@ -1160,6 +1171,10 @@ Tasks:
   recheck, F10 host verification and F17 merge — the plan still called for completed
   work and needed to show the remaining acceptance and adoption decisions —
   Codex worker.
+
+- 2026-12-10 UTC — Recorded the completed F3 Unicode R8 run, candidate full-suite
+  result and copied wiki handoff — answer-quality approval and live wiki
+  installation remain open — Codex worker.
 
 ## Review log
 
