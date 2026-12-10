@@ -140,8 +140,8 @@ def load_gen_hashes(wiki_root: Path) -> Dict[str, str]:
             if isinstance(k, str) and isinstance(v, str)}
 
 
-def save_gen_hashes(wiki_root: Path, hashes: Dict[str, str]) -> None:
+def save_gen_hashes(wiki_root: Path, hashes: Dict[str, str], *, newline: Optional[str] = None) -> None:
     """原子写回哈希登记表。"""
     atomic_write_text(
         Path(wiki_root) / GEN_HASHES_NAME,
-        json.dumps(hashes, ensure_ascii=False, indent=1, sort_keys=True))
+        json.dumps(hashes, ensure_ascii=False, indent=1, sort_keys=True), newline=newline)
