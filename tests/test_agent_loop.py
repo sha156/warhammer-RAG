@@ -58,6 +58,72 @@ def _fake_tools(**overrides):
 class TestQueryFlowHappyPath:
     """stop condition②：查询类问题走通 意图分类→工具调用→答案合成。"""
 
+    def test_entity_name_argument_allows_retry_with_keyword_tool(self):
+        llm = ScriptedLLM("查", steps=[
+            {"type": "tool_call", "tool": "get_entity", "args": {"name": "渗透者"}},
+            {"type": "tool_call", "tool": "get_keyword_definition", "args": {"keyword": "渗透者"}},
+            {"type": "final", "content": "渗透者部署时需要保持 8 英寸距离。"},
+        ])
+        entity_calls = []
+        tools = _fake_tools(
+            get_entity=lambda **args: entity_calls.append(args),
+            get_keyword_definition=lambda keyword: {"found": True, "page": {
+                "fm": {"name_zh": keyword, "name_en": "Infiltrators"},
+                "body": "Deploy more than 8 inches horizontally away.",
+            }},
+        )
+
+        result = AgentLoop(llm, tools=tools).run("渗透者技能的效果是什么？")
+
+        assert entity_calls == []
+        assert result.tool_calls == ["get_keyword_definition"]
+        assert not result.degraded
+        assert "8 英寸" in result.answer
+
+    def test_repeated_entity_name_argument_falls_back_without_execution(self):
+        invalid = {"type": "tool_call", "tool": "get_entity", "args": {"name": "渗透者"}}
+        llm = ScriptedLLM("查", steps=[invalid, invalid])
+        entity_calls = []
+        tools = _fake_tools(get_entity=lambda **args: entity_calls.append(args))
+
+        result = AgentLoop(llm, tools=tools).run("渗透者技能的效果是什么？")
+
+        assert entity_calls == []
+        assert len(llm.next_step_calls) == 2
+        assert result.degraded and result.tool_calls == ["rag_search"]
+
+    def test_corrected_entity_arguments_dispatch_to_entity_lookup(self):
+        llm = ScriptedLLM("查", steps=[
+            {"type": "tool_call", "tool": "get_entity", "args": {"name": "影阳指挥官"}},
+            {"type": "tool_call", "tool": "get_entity", "args": {"name_or_id": "影阳指挥官"}},
+            {"type": "final", "content": "找到影阳指挥官。"},
+        ])
+        entity_calls = []
+
+        def get_entity(name_or_id):
+            entity_calls.append(name_or_id)
+            return {"found": True, "page": {"fm": {"name_zh": name_or_id}}}
+
+        result = AgentLoop(llm, tools=_fake_tools(get_entity=get_entity)).run("影阳指挥官是谁？")
+
+        assert entity_calls == ["影阳指挥官"]
+        assert result.tool_calls == ["get_entity"] and not result.degraded
+
+    def test_entity_name_plus_unknown_argument_is_rejected_immediately(self):
+        llm = ScriptedLLM("查", steps=[
+            {"type": "tool_call", "tool": "get_entity",
+             "args": {"name": "渗透者", "wiki_root": "foreign"}},
+        ])
+        entity_calls = []
+
+        result = AgentLoop(llm, tools=_fake_tools(
+            get_entity=lambda **args: entity_calls.append(args),
+        )).run("渗透者技能的效果是什么？")
+
+        assert entity_calls == []
+        assert len(llm.next_step_calls) == 1
+        assert result.degraded and result.tool_calls == ["rag_search"]
+
     def test_classifies_intent_calls_tool_then_synthesizes_final_answer(self):
         llm = ScriptedLLM("查", steps=[
             {"type": "tool_call", "tool": "get_entity", "args": {"name_or_id": "影阳指挥官"}},

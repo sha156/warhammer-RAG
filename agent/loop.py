@@ -666,6 +666,7 @@ class AgentLoop:
         tool_calls: List[str] = []
         nudged_for_tools = False
         nudged_for_empty = False       # 空 final 只给一次重答机会（评审 M#5）
+        nudged_for_entity_argument = False
         last_exception_tool: Optional[str] = None  # 连续异常检测（评审 M#6）
         has_usable_evidence = False
         evidence_facts: List[str] = []
@@ -706,13 +707,27 @@ class AgentLoop:
                                prior_evidence=prior_evidence())
             return fallback(reason, trace)
 
-        for _ in range(self.max_steps):
+        for step_index in range(self.max_steps):
             # Recovery must run where the successful trace and facts still exist.
             # The outer safety net cannot recover a loop's local evidence.
             try:
                 step = self.llm.next_step(messages, TOOL_SPECS)
                 _validate_action(step)
-                self._validate_tool_arguments(step)
+                try:
+                    self._validate_tool_arguments(step)
+                except PublicToolContractError:
+                    args = step.get("args", {})
+                    if (step["tool"] != "get_entity" or args.keys() != {"name"}
+                            or not isinstance(args["name"], str) or not args["name"].strip()
+                            or nudged_for_entity_argument or step_index + 1 >= self.max_steps):
+                        raise
+                    nudged_for_entity_argument = True
+                    messages.append({"role": "user", "content": (
+                        "上一步未执行。get_entity 的名称参数是 name_or_id。"
+                        "若用户问的是通用技能或核心术语，请改用 get_keyword_definition，"
+                        "名称参数是 keyword。请重新输出一个 JSON 步骤。"
+                    )})
+                    continue
             except Exception as exc:
                 return recover(f"答案整理异常: {public_failure(exc).describe()}")
 
