@@ -235,7 +235,6 @@
 - [[factions/兽人/enhancements/proper-killy|真能杀]] — 15 分、Da Big Hunt 分队。
 - [[factions/兽人/enhancements/targetin-squigs-more-dakka|瞄准菌]] — 15 分、More Dakka! 分队。
 - [[factions/兽人/enhancements/targetin-squigs-shoota-boyz|瞄准菌]] — 20 分、Shoota Boyz 分队。
-- [[factions/兽人/enhancements/targetin-squigs|瞄准菌]] — 15 分、More Dakka! 分队。
 - [[factions/兽人/enhancements/targetin-gizmos|瞄准装置]] — 分数未知、死亡摇滚 分队。
 - [[factions/兽人/enhancements/tuff-git|硬汉]] — 5 分、闪击旅 分队。
 - [[factions/兽人/enhancements/kustom-shokk-box|自制加速箱]] — 10 分、疾速 WAAAGH！ 分队。
@@ -244,7 +243,6 @@
 - [[factions/兽人/enhancements/squig-hide-tyres|菌皮轮胎]] — 15 分、Kult of Speed 分队。
 - [[factions/兽人/enhancements/supa-glowy-fing-dread-mob|超亮玩意]] — 20 分、Dread Mob 分队。
 - [[factions/兽人/enhancements/supa-glowy-fing-shoota-boyz|超亮玩意]] — 25 分、Shoota Boyz 分队。
-- [[factions/兽人/enhancements/supa-glowy-fing|超亮玩意]] — 20 分、Dread Mob 分队。
 - [[factions/兽人/enhancements/supercharged-squig-oil|超充菌油]] — 10 分、闪击旅 分队。
 - [[factions/兽人/enhancements/supa-burny-fuel|超级燃料]] — 15 分、疾速 WAAAGH！ 分队。
 - [[factions/兽人/enhancements/supa-cybork-body|超级赛博兽人身躯]] — 15 分、War Horde 分队。

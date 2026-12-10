@@ -62,7 +62,6 @@
 | enhancement | [真能杀](factions/兽人/enhancements/proper-killy.md) | 15 分、Da Big Hunt 分队。 | 2026-07-26 |
 | enhancement | [瞄准菌](factions/兽人/enhancements/targetin-squigs-more-dakka.md) | 15 分、More Dakka! 分队。 | 2026-07-26 |
 | enhancement | [瞄准菌](factions/兽人/enhancements/targetin-squigs-shoota-boyz.md) | 20 分、Shoota Boyz 分队。 | 2026-07-26 |
-| enhancement | [瞄准菌](factions/兽人/enhancements/targetin-squigs.md) | 15 分、More Dakka! 分队。 | 2026-07-26 |
 | enhancement | [瞄准装置](factions/兽人/enhancements/targetin-gizmos.md) | 分数未知、死亡摇滚 分队。 | 2026-07-26 |
 | enhancement | [硬汉](factions/兽人/enhancements/tuff-git.md) | 5 分、闪击旅 分队。 | 2026-07-26 |
 | enhancement | [自制加速箱](factions/兽人/enhancements/kustom-shokk-box.md) | 10 分、疾速 WAAAGH！ 分队。 | 2026-07-26 |
@@ -71,7 +70,6 @@
 | enhancement | [菌皮轮胎](factions/兽人/enhancements/squig-hide-tyres.md) | 15 分、Kult of Speed 分队。 | 2026-07-26 |
 | enhancement | [超亮玩意](factions/兽人/enhancements/supa-glowy-fing-dread-mob.md) | 20 分、Dread Mob 分队。 | 2026-07-26 |
 | enhancement | [超亮玩意](factions/兽人/enhancements/supa-glowy-fing-shoota-boyz.md) | 25 分、Shoota Boyz 分队。 | 2026-07-26 |
-| enhancement | [超亮玩意](factions/兽人/enhancements/supa-glowy-fing.md) | 20 分、Dread Mob 分队。 | 2026-07-26 |
 | enhancement | [超充菌油](factions/兽人/enhancements/supercharged-squig-oil.md) | 10 分、闪击旅 分队。 | 2026-07-26 |
 | enhancement | [超级燃料](factions/兽人/enhancements/supa-burny-fuel.md) | 15 分、疾速 WAAAGH！ 分队。 | 2026-07-26 |
 | enhancement | [超级赛博兽人身躯](factions/兽人/enhancements/supa-cybork-body.md) | 15 分、War Horde 分队。 | 2026-07-26 |
@@ -546,6 +544,9 @@
 | unit | [Xiphon Interceptor](factions/吞世者/units/xiphon-interceptor.md) | 历史点数：未匹配到本次官方 MFM 快照，以下数值不能作为当前点数。 | 2026-10-03 |
 | unit | [亵渎者](factions/吞世者/units/defiler.md) |  | 2026-10-03 |
 | unit | [八缚者](factions/吞世者/units/eightbound.md) |  | 2026-10-03 |
+| unit | [吞世者歼灭者型掠食者坦克](factions/吞世者/units/chaos-predator-annihilator.md) |  | 2026-11-29 |
+| unit | [吞世者犀牛装甲车](factions/吞世者/units/chaos-rhino.md) |  | 2026-11-29 |
+| unit | [吞世者破坏者型掠食者坦克](factions/吞世者/units/chaos-predator-destructor.md) |  | 2026-11-29 |
 | unit | [嗜血狂魔](factions/吞世者/units/bloodthirster.md) |  | 2026-10-03 |
 | unit | [因维卡图斯尊主](factions/吞世者/units/lord-invocatus.md) |  | 2026-10-03 |
 | unit | [地狱兽](factions/吞世者/units/helbrute.md) |  | 2026-10-03 |
@@ -559,12 +560,9 @@
 | unit | [斯卡布兰德](factions/吞世者/units/skarbrand.md) |  | 2026-10-03 |
 | unit | [有翼恐虐恶魔王子](factions/吞世者/units/daemon-prince-of-khorne-with-wings.md) |  | 2026-10-03 |
 | unit | [枭首魔将](factions/吞世者/units/master-of-executions.md) |  | 2026-10-03 |
-| unit | [歼灭者型猎食者坦克](factions/吞世者/units/chaos-predator-annihilator.md) |  | 2026-10-03 |
 | unit | [洒血狂](factions/吞世者/units/goremongers.md) |  | 2026-10-03 |
 | unit | [混沌兰德掠袭者](factions/吞世者/units/chaos-land-raider.md) |  | 2026-10-03 |
 | unit | [混沌卵](factions/吞世者/units/chaos-spawn.md) |  | 2026-10-03 |
-| unit | [犀牛装甲车](factions/吞世者/units/chaos-rhino.md) |  | 2026-10-03 |
-| unit | [破坏者型猎食者坦克](factions/吞世者/units/chaos-predator-destructor.md) |  | 2026-10-03 |
 | unit | [碾血骑兵](factions/吞世者/units/bloodcrushers.md) |  | 2026-10-03 |
 | unit | [缚魔战狂](factions/吞世者/units/slaughterbound.md) |  | 2026-10-03 |
 | unit | [背叛者卡恩](factions/吞世者/units/khârn-the-betrayer.md) |  | 2026-10-03 |
@@ -4214,7 +4212,6 @@
 | enhancement | [Celebrated Folk Hero](factions/灰暗联盟/enhancements/celebrated-folk-hero.md) | 0 分、Hearthfire Strike 分队。 | 2026-07-26 |
 | enhancement | [Dead Reckoning](factions/灰暗联盟/enhancements/dead-reckoning.md) | 10 分、Needgaârd Oathband 分队。 | 2026-07-26 |
 | enhancement | [Dêlvewerke Navigator](factions/灰暗联盟/enhancements/dêlvewerke-navigator.md) | 25 分、Dêlve Assault Shift 分队。 | 2026-07-26 |
-| enhancement | [Dêlvwerke Navigator](factions/灰暗联盟/enhancements/dêlvwerke-navigator.md) | 25 分、Dêlve Assault Shift 分队。 | 2026-07-26 |
 | enhancement | [Eye for Weakness](factions/灰暗联盟/enhancements/eye-for-weakness.md) | 25 分、Persecution Prospect 分队。 | 2026-07-26 |
 | enhancement | [Fârstrydr Node](factions/灰暗联盟/enhancements/fârstrydr-node.md) | 20 分、Hearthfyre Arsenal 分队。 | 2026-07-26 |
 | enhancement | [Graviton Vault](factions/灰暗联盟/enhancements/graviton-vault.md) | 5 分、Hearthfyre Arsenal 分队。 | 2026-07-26 |
@@ -4344,7 +4341,6 @@
 | detachment | [次元拦截](factions/灰骑士/detachments/immaterial-interdiction.md) | 灰骑士的分队「次元拦截」。 | 2026-07-26 |
 | detachment | [次元灾星特遣队](factions/灰骑士/detachments/warpbane-task-force.md) | 灰骑士的分队「次元灾星特遣队」，分队规则「Hallowed Ground」。 | 2026-07-26 |
 | detachment | [洗罪之火](factions/灰骑士/detachments/fires-of-purgation.md) | 灰骑士的分队「洗罪之火」。 | 2026-07-26 |
-| enhancement | [A Foot in the Future](factions/灰骑士/enhancements/a-foot-in-the-future.md) | 15 分、Augurium Task Force 分队。 | 2026-07-26 |
 | enhancement | [Astral Overlap](factions/灰骑士/enhancements/astral-overlap.md) | 10 分、次元拦截 分队。 | 2026-07-26 |
 | enhancement | [Banishing Wave (Psychic)](factions/灰骑士/enhancements/banishing-wave-psychic.md) | 20 分、Brotherhood Strike 分队。 | 2026-07-26 |
 | enhancement | [Blinding Aura](factions/灰骑士/enhancements/blinding-aura.md) | 10 分、Brotherhood Strike 分队。 | 2026-07-26 |
@@ -5077,11 +5073,11 @@
 
 ## 统计
 
-- **总实体数**: 4941
+- **总实体数**: 4937
 - **changelog**: 28
 - **core-rule**: 110
 - **detachment**: 328
-- **enhancement**: 1070
+- **enhancement**: 1066
 - **stratagem**: 1684
 - **unit**: 1721
 

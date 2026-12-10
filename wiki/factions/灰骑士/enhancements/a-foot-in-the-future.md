@@ -1,18 +1,10 @@
 ---
-id: '000010364004'
-name_en: A Foot in the Future
-faction: 灰骑士
-type: enhancement
-detachment: Augurium Task Force
-cost: 15
-tags:
-- enhancement
-- enhancement/灰骑士
-- 灰骑士
-sources:
-- book: 官方结构库 db/wh40k.sqlite（Wahapedia 11 版镜像）
-updated: '2026-07-26'
+type: redirect
 ---
+
+已移至 [[factions/灰骑士/enhancements/one-foot-in-the-future.md|One Foot in the Future]]。
+
+## 历史规则（旧版）
 
 15 分、[[factions/灰骑士/detachments/augurium-task-force.md|Augurium Task Force]] 分队。
 

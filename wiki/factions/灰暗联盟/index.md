@@ -110,7 +110,6 @@
 - [[factions/灰暗联盟/enhancements/celebrated-folk-hero|Celebrated Folk Hero]] — 0 分、Hearthfire Strike 分队。
 - [[factions/灰暗联盟/enhancements/dead-reckoning|Dead Reckoning]] — 10 分、Needgaârd Oathband 分队。
 - [[factions/灰暗联盟/enhancements/dêlvewerke-navigator|Dêlvewerke Navigator]] — 25 分、Dêlve Assault Shift 分队。
-- [[factions/灰暗联盟/enhancements/dêlvwerke-navigator|Dêlvwerke Navigator]] — 25 分、Dêlve Assault Shift 分队。
 - [[factions/灰暗联盟/enhancements/eye-for-weakness|Eye for Weakness]] — 25 分、Persecution Prospect 分队。
 - [[factions/灰暗联盟/enhancements/fârstrydr-node|Fârstrydr Node]] — 20 分、Hearthfyre Arsenal 分队。
 - [[factions/灰暗联盟/enhancements/graviton-vault|Graviton Vault]] — 5 分、Hearthfyre Arsenal 分队。
