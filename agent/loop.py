@@ -806,7 +806,10 @@ class AgentLoop:
                 for source in _evidence_sources(result):
                     if source not in evidence_sources:
                         evidence_sources.append(source)
-            messages.append({"role": "tool", "name": tool_name, "content": result})
+            message = {"role": "tool", "name": tool_name, "content": result}
+            if tool_name == "rag_search" and question_parts(user_input):
+                message["multipart_core_rules"] = True
+            messages.append(message)
 
         if has_usable_evidence:
             # A protected late miss can consume the last normal step. Give the

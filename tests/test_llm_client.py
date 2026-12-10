@@ -14,6 +14,7 @@ from agent.llm_client import (
     _render_catalog,
     _render_loop_message,
 )
+from agent.context import SessionContext
 from agent.loop import AgentLoop, DEFAULT_INTENT
 
 
@@ -138,6 +139,65 @@ def test_next_step_system_prompt_carries_hints_and_policy():
     assert "defender_loadout" in system
     assert "attacker_fights_last" in system
     assert "不得省略" in system  # _NEXT_STEP_CONTRACT 新增策略条
+
+
+_RESERVES_ZH = "按核心规则，预备队在什么时候进入？每回合可以部署几个？"
+_RESERVES_EN = "Under the Core Rules, when do Reserves arrive? How many can deploy per turn?"
+
+
+@pytest.mark.parametrize(
+    "question, passages, answer",
+    [
+        (_RESERVES_ZH, [{"text": "Deploy up to one reserve unit at the end of the phase.",
+                        "book": "Test Rules", "page": 40}],
+         "阶段结束时至多部署一个单位 [《Test Rules》第40页]。"),
+        (_RESERVES_EN, [{"text": "Deploy reserve units at the end of the phase.",
+                        "book": "Test Rules", "page": 40}],
+         "阶段结束时部署 [《Test Rules》第40页]。本次无法确认数量上限。"),
+        (_RESERVES_EN, [], "本次未检索到可以确认时间或数量上限的原文。"),
+    ],
+    ids=["zh-evidence", "en-partial-evidence", "en-no-evidence"],
+)
+def test_multipart_rule_synthesis_checks_steps_and_limits_after_search(question, passages, answer):
+    payload = {"found": bool(passages), "passages": passages}
+    llm = _client(["判", '{"type":"tool_call","tool":"rag_search","args":{"query":"reserves"}}',
+                   json.dumps({"type": "final", "content": answer})])
+    # Exercise the existing synthesis-only turn at the budget boundary.
+    result = AgentLoop(llm, {"rag_search": lambda query: payload}, max_steps=1 if passages else 2).run(question)
+
+    assert result.answer == answer
+    assert result.sources == passages
+    assert result.tool_calls == ["rag_search"] and not result.degraded
+    _, search, synthesis = llm.client.calls
+    assert search["messages"][-1] == {"role": "user", "content": question}
+    tool_message = _render_loop_message({"role": "tool", "name": "rag_search", "content": payload})
+    wire = synthesis["messages"]
+    assert tool_message in wire
+    reminder = wire[-1]["content"]
+    assert "逐项回答" in reminder and "此前步骤" in reminder and "数量限制" in reminder
+    assert "相应结论旁" in reminder and "未核实" in reminder
+
+
+@pytest.mark.parametrize("question, prior_question", [
+    ("核心规则里预备队什么时候进入？", None),
+    ("What is the unit's cost? What weapons does it have?", None),
+    ("请简要重复时间。", _RESERVES_ZH),
+])
+def test_multipart_rule_synthesis_leaves_other_turns_alone(question, prior_question):
+    session = SessionContext()
+    if prior_question:
+        session.append_turn("user", prior_question)
+        session.append_turn("assistant", "阶段结束时部署。")
+    payload = {"found": True, "passages": [{"text": "Deploy at the end of the phase."}]}
+    llm = _client(["查", '{"type":"tool_call","tool":"rag_search","args":{"query":"reserves"}}',
+                   '{"type":"final","content":"阶段结束时部署。"}'])
+    result = AgentLoop(llm, {"rag_search": lambda query: payload}).run(question, session)
+
+    assert result.answer == "阶段结束时部署。" and not result.degraded
+    assert len(llm.client.calls) == 3
+    assert llm.client.calls[-1]["messages"][-1] == _render_loop_message(
+        {"role": "tool", "name": "rag_search", "content": payload}
+    )
 
 
 def test_next_step_system_prompt_bans_negative_assertions_on_lookup_miss():
