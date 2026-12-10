@@ -14,18 +14,21 @@ import threading
 import unicodedata
 from contextlib import closing
 from dataclasses import asdict
+from itertools import islice
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Optional
 
 from db_compile.calc_points import UnitPoints, calc_points as _calc_points_impl
-from db_compile.entity_resolver import EntityResolver, load_unit_aliases
+from db_compile.entity_resolver import EntityResolver, _FACTION_QUALIFIED, load_unit_aliases
 from db_compile.lifecycle import Lifecycle, read_only
 from db_compile.tool_provenance import body_sources, citation, with_ledger_points_sources
-from wiki_engine.models import WikiIndexEntry, WikiPage, slugify
+from wiki_engine.models import WikiIndexEntry, WikiPage, WikiPageFrontmatter, slugify
 from wiki_engine.lifecycle import current_page
 from wiki_engine.operations.query_op import (
-    find_entity, find_entity_by_id, find_title_substring_entries, load_entry_page, load_index)
+    entry_path, find_entity, find_entity_by_id, find_title_substring_entries,
+    load_entry_page, load_index, read_page_header, search_entities,
+)
 
 _log = logging.getLogger(__name__)
 
@@ -68,16 +71,21 @@ def search_wiki(query: str, wiki_root: Optional[Path] = None) -> Dict[str, Any]:
         return {"found": True, "page": None, "results": [],
                 "resolved_via": resolved, "note": resolved["note"]}
 
-    index = _current_wiki_index(wiki_root, Lifecycle.from_path(DB_PATH))
+    index = load_index(wiki_root)
     if not index:
         return {"found": False, "page": None, "results": [],
                 "note": "wiki/index.md 不存在或为空"}
 
+    policy = Lifecycle.from_path(DB_PATH)
+
+    def accept(page):
+        return current_page(page.fm, policy)
+
     canonical_id = resolved["canonical_id"] if resolved["confidence"] == "exact" else None
-    page = find_entity(query, index, wiki_root, exact=bool(canonical_id))
+    page = find_entity(query, index, wiki_root, exact=True, accept=accept)
     if canonical_id and (page is None or page.fm.id != canonical_id):
         canonical_page = find_entity_by_id(canonical_id, index, wiki_root)
-        if canonical_page is not None:
+        if canonical_page is not None and accept(canonical_page):
             page = canonical_page
         elif not (_is_legacy_entity_page(page, resolved["name_en"])
                   and entity_resolver(resolved["name_en"])["confidence"] != "ambiguous"):
@@ -85,9 +93,16 @@ def search_wiki(query: str, wiki_root: Optional[Path] = None) -> Dict[str, Any]:
     if page is not None:
         return {"found": True, "page": page, "results": []}
 
-    from wiki_engine.operations.query_op import search_entities
-    results = search_entities(query, index)
-    return {"found": len(results) > 0, "page": None, "results": results[:10]}
+    title_hits = find_title_substring_entries(query, index)
+    if len(title_hits) == 1:
+        page = load_entry_page(title_hits[0], wiki_root)
+        if page is not None and accept(page):
+            return {"found": True, "page": page, "results": []}
+
+    ranked = search_entities(query, index)
+    current = (entry for entry in ranked if _current_wiki_entry(entry, wiki_root, policy))
+    results = list(islice(current, 10))
+    return {"found": bool(results), "page": None, "results": results}
 
 
 # ⚠️ 与 #63 / #109 同型：解析器返回的是「这条名字映射路径的状态」，不是「世上有没有这个东西」。
@@ -298,6 +313,18 @@ def entity_resolver(name: str, resolver: Optional[EntityResolver] = None) -> Dic
         return {**_historical_result(archived), "canonical_id": None,
                 "name_en": archived["name_en"], "confidence": "historical",
                 "candidates": [], "suggestions": []}
+    path = getattr(r, "db_path", None)
+    if result.canonical_id and path and Path(path).is_file():
+        with closing(read_only(path)) as conn:
+            decision = Lifecycle(conn).unit_decision(conn, result.canonical_id)
+        if decision and result.confidence == "exact":
+            return {"canonical_id": None, "name_en": result.name_en, "confidence": "historical",
+                    "candidates": [], "suggestions": [], "lifecycle": asdict(decision),
+                    "note": "该兵牌已归档。可用 lifecycle.entity_id 查询历史资料。"}
+        if decision:
+            return {"canonical_id": None, "name_en": None, "confidence": "none",
+                    "candidates": [], "suggestions": [result.name_en] if result.name_en else [],
+                    "note": _RESOLVER_NEAR_MISS_NOTE}
     out: Dict[str, Any] = {
         "canonical_id": result.canonical_id,
         "name_en": result.name_en,
@@ -439,20 +466,53 @@ def _has_competing_name(key: str, hit: WikiIndexEntry, index: List[WikiIndexEntr
     return False
 
 
-def _current_wiki_index(wiki_root, policy):
-    index = load_index(wiki_root)
-    if policy is None or not (policy.decisions or policy.containers):
-        return index
-    return [entry for entry in index
-            if (page := load_entry_page(entry, wiki_root)) is None or current_page(page.fm, policy)]
+def _current_wiki_entry(entry, wiki_root, policy):
+    path = entry_path(entry, wiki_root)
+    header = read_page_header(path) if path else None
+    fm = WikiPageFrontmatter.from_yaml_text(header) if header is not None else None
+    return fm is not None and current_page(fm, policy)
 
 
-def _lifecycle_lookup(db_path, policy, query, *, by_id=False):
+def _lifecycle_lookup(db_path, policy, query, *, by_id=False, normalized_units=False):
     if policy is None or not policy.decisions:
         return []
     from db_compile.lifecycle_lookup import historical_candidates
     with closing(read_only(db_path)) as conn:
-        return historical_candidates(conn, policy, query, by_id=by_id)
+        return historical_candidates(conn, policy, query, by_id=by_id, normalized_units=normalized_units)
+
+
+def _resolved_unit_history(path, policy, query, resolver, resolved, matches):
+    decision = resolved.get("lifecycle")
+    if resolved["confidence"] == "historical" and decision and decision["entity_type"] == "unit":
+        uid = decision["entity_id"]
+        if any(m["entity_type"] == "unit" and m["id"] == uid and m["lifecycle"] == decision
+               for m in matches):
+            return matches
+        verified = [m for m in _lifecycle_lookup(path, policy, uid, by_id=True)
+                    if m["entity_type"] == "unit" and m["lifecycle"] == decision]
+        if len(verified) != 1:
+            return matches
+
+        # A normalized or qualified spelling can conceal another canonical row.
+        # Qualifiers narrow the comparison only when the resolver verifies them.
+        spelling = query
+        faction = None
+        qualifier = _FACTION_QUALIFIED.fullmatch(query.strip())
+        if qualifier:
+            qualified = resolver.resolve_faction_qualified(query)
+            if qualified and qualified.confidence == "exact" and qualified.canonical_id == uid:
+                spelling = qualifier.group("base")
+                faction = decision["faction_id"]
+        candidates = {(m["entity_type"], m["faction_id"], m["id"]): m for m in (*matches, *verified)}
+        for m in _lifecycle_lookup(path, policy, spelling, normalized_units=True):
+            if faction is None or m["faction_id"] == faction:
+                candidates.setdefault((m["entity_type"], m["faction_id"], m["id"]), m)
+        return list(candidates.values())
+
+    if (resolved["confidence"] in ("exact", "ambiguous") and len(matches) == 1
+            and matches[0]["entity_type"] == "unit" and matches[0]["lifecycle"]):
+        return []  # An exact current identity or a resolver ambiguity takes precedence.
+    return matches
 
 
 def get_entity(
@@ -471,16 +531,23 @@ def get_entity(
     if homonym:
         return {"found": False, "page": None, "resolved_via": homonym, "note": homonym["note"]}
     policy = Lifecycle.from_path(path)
+    resolved = None
     matches = _lifecycle_lookup(path, policy, name_or_id, by_id=True)
     exact_archived = any(m["lifecycle"] for m in matches)
-    if not exact_archived:
+    if not exact_archived and not name_or_id.strip().isdigit():
         matches = _lifecycle_lookup(path, policy, name_or_id)
-        if policy and policy.decisions and not any(m["lifecycle"] for m in matches):
+        if policy and policy.decisions and not matches:
             alias = load_unit_aliases(app_path).get(name_or_id)
             if alias:
                 matches = _lifecycle_lookup(path, policy, alias)
+        if policy and policy.has_decisions("unit"):
+            resolver = resolver or _get_default_resolver()
+            resolved = entity_resolver(name_or_id, resolver=resolver)
+            matches = _resolved_unit_history(path, policy, name_or_id, resolver, resolved, matches)
     archived_matches = [m for m in matches if m["lifecycle"]]
-    if archived_matches and (exact_archived or include_historical is True):
+    resolved_history = bool(resolved and resolved.get("lifecycle"))
+    history_conflict = resolved_history and len(matches) > 1
+    if archived_matches and (exact_archived or include_historical is True or history_conflict):
         if len(matches) != 1:
             return {"found": False, "page": None, "ambiguous": True,
                     "candidates": [{k: v for k, v in m.items() if k != "record"} for m in matches],
@@ -490,37 +557,45 @@ def get_entity(
         page = historical_page(wiki_root, hit, policy)
         return {"found": True, "page": page, "historical_record": hit,
                 "lifecycle": hit["lifecycle"], "note": "历史资料，不用于现行玩法。"}
+    if resolved_history and not archived_matches:
+        return {"found": False, "page": None, "note": "无法验证历史身份，请使用准确 ID 重查。"}
     if archived_matches and len(archived_matches) == len(matches):
-        return {"found": False, "page": None, "note": "只匹配到历史资料。请使用准确 ID 或历史查询。"}
+        return {"found": False, "page": None, "reason": "historical_only",
+                "note": "只匹配到历史资料。请使用准确 ID 或历史查询。"}
     price =_source_price_result(name_or_id, path, resolver)
     if price is not None:
         return price
     archived = _archived_record(name_or_id, resolver=resolver)
     if archived:
         return {**_historical_result(archived), "page": None, "resolved_via": None}
-    index = _current_wiki_index(wiki_root, policy)
+    index = load_index(wiki_root)
+
+    def accept(page):
+        return current_page(page.fm, policy)
+
+    if name_or_id.strip().isdigit():
+        uid = name_or_id.strip()
+        page = find_entity_by_id(uid, index, wiki_root)
+        if page is not None and accept(page):
+            return _entity_page_result(page, {"canonical_id": uid, "confidence": "exact"}, path)
+        return {"found": False, "page": None, "note": "未找到该 ID 的现行实体页。"}
+
     resolver = resolver or _get_default_resolver()
     retired_alias = resolver.resolve_retired_alias(name_or_id)
     reviewed_ambiguity = retired_alias is not None and retired_alias.confidence == "ambiguous"
-    resolved = entity_resolver(name_or_id, resolver=resolver)
+    resolved = resolved or entity_resolver(name_or_id, resolver=resolver)
     confidence = resolved["confidence"]
     canonical_id = resolved["canonical_id"] if confidence == "exact" else None
     direct_page = None
     if confidence != "ambiguous":
-        direct_page = find_entity(name_or_id, index, wiki_root, exact=True)
+        direct_page = find_entity(name_or_id, index, wiki_root, exact=True, accept=accept)
         if direct_page is not None and (not canonical_id or direct_page.fm.id == canonical_id):
             return _entity_page_result(direct_page, None, path)
-
-    if name_or_id.strip().isdigit():
-        page = find_entity_by_id(name_or_id.strip(), index, wiki_root)
-        if page is not None:
-            return _entity_page_result(
-                page, {"canonical_id": name_or_id.strip(), "confidence": "exact"}, path)
 
     alias_target = load_unit_aliases(app_path).get(name_or_id)
     alias_page = None
     if alias_target and confidence != "ambiguous":
-        alias_page = find_entity(alias_target, index, wiki_root, exact=True)
+        alias_page = find_entity(alias_target, index, wiki_root, exact=True, accept=accept)
         if alias_page is not None and (not canonical_id or alias_page.fm.id == canonical_id):
             return _entity_page_result(alias_page, {"alias_target": alias_target}, path)
 
@@ -528,6 +603,8 @@ def get_entity(
         # Re-querying by English name discards the resolved faction and misses
         # translated index titles. Keep the identity all the way to the page.
         page = find_entity_by_id(str(resolved["canonical_id"]), index, wiki_root)
+        if page is not None and not accept(page):
+            page = None
         name_en = resolved["name_en"]
         same_name = entity_resolver(name_en, resolver=resolver) if name_en else {}
         if page is None and name_en and same_name["confidence"] != "ambiguous":
@@ -537,7 +614,7 @@ def get_entity(
                 return _entity_page_result(direct_page, None, path)
             if _is_legacy_entity_page(alias_page, name_en):
                 return _entity_page_result(alias_page, {"alias_target": alias_target}, path)
-            legacy = find_entity(name_en, index, wiki_root, exact=True)
+            legacy = find_entity(name_en, index, wiki_root, exact=True, accept=accept)
             if _is_legacy_entity_page(legacy, name_en):
                 page = legacy
         if page is not None:
@@ -568,16 +645,18 @@ def get_entity(
             if (_title_has_enough_overlap(key, hit)
                     and not _has_competing_name(key, hit, index, wiki_root)):
                 page = load_entry_page(hit, wiki_root)
-                if page is not None:
+                if page is not None and accept(page):
                     out = _entity_page_result(
                         page, {"match": "unique_title_substring", "query": name_or_id}, path)
                     out["note"] = out.get("note", "") + _FUZZY_DECLARE_NOTE + "（本页实际是「{}」）".format(
                         hit.title_zh or hit.title_en)
                     return out
         elif title_hits:
-            titles = [entry.title_zh or entry.title_en for entry in title_hits[:8]]
-            title_hint = "标题包含该名称的页面有 {} 个（如：{}），请用完整名称重查。".format(
-                len(title_hits), "、".join(titles))
+            current_hits = [entry for entry in title_hits if _current_wiki_entry(entry, wiki_root, policy)]
+            if current_hits:
+                titles = [entry.title_zh or entry.title_en for entry in current_hits[:8]]
+                title_hint = "标题包含该名称的现行页面有 {} 个（如：{}），请用完整名称重查。".format(
+                    len(current_hits), "、".join(titles))
     if title_hint:
         note += "。" + title_hint
     if resolved.get("suggestions") and not resolved["candidates"]:
@@ -879,8 +958,10 @@ def calc_points(
                          or not _canonical_identity_matches(db_path, canonical_id, official)):
             units.append(with_ledger_points_sources(official))
             continue
-        if canonical_id:
-            retry = _calc_points_impl(db_path, [canonical_id], **point_options)[0]
+        archived_id = ((resolved or {}).get("lifecycle") or {}).get("entity_id")
+        lookup_id = canonical_id or archived_id
+        if lookup_id:
+            retry = _calc_points_impl(db_path, [lookup_id], **point_options)[0]
             if retry.note != UNKNOWN_UNIT_NOTE:
                 entry: Dict[str, Any] = {
                     "unit_id": retry.unit_id, "name_en": retry.name_en,
@@ -1323,6 +1404,9 @@ def _resolve_unit(name: str, resolver: Optional[EntityResolver] = None) -> Dict[
         return {"ok": False, "reason": "ambiguous", "input": name,
                 "candidates": cands,
                 "note": f"『{name}』有多个候选，请指明其一：" + "、".join(cands[:8])}
+    if r.get("lifecycle"):
+        return {"ok": False, "reason": "unit_retired", "input": name,
+                "lifecycle": r["lifecycle"], "note": r["note"]}
     if cid is None:
         return {"ok": False, "reason": "not_found", "input": name,
                 "note": f"未解析到单位『{name}』（译名未收录或拼写不符），请换用更精确的名称"}

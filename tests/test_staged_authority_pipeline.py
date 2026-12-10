@@ -117,7 +117,10 @@ def test_full_actual_restoration_and_review_on_copied_inputs(inputs):
     assert [r["name"] for r in result["stages"]] == [
         "build", "fp_errata", "fp_rules", "source_reconcile", "mfm_apply", "official_zh",
         "dsl_apply", "aliases", "aliases_blackforum", "aliases_community", "zh_details",
-        "retired_aliases", "zh_weapons", "f3_reviewed_zh_projection", "crosscheck", "mfm_check"]
+        "retired_aliases", "zh_weapons", "f3_reviewed_zh_projection", "f4_custodes_history",
+        "crosscheck", "mfm_check"]
+    history = next(r for r in result["stages"] if r["name"] == "f4_custodes_history")
+    assert history["ok"] and history["detail"]["decisions"] == 0  # Space Marines-only fixture.
     assert result["stages"][-1]["warning"]  # Small fixture is not represented as full coverage.
     archive = next(r for r in result["stages"] if r["name"] == "zh_details")["detail"]["source_archive"]
     assert archive["cached_at"].startswith("2023-11-14T")

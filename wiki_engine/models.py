@@ -163,6 +163,14 @@ class WikiPageFrontmatter:
             known["updated"] = known["updated"].isoformat()
         return cls(**known)
 
+    @classmethod
+    def from_yaml_text(cls, text: str) -> Optional["WikiPageFrontmatter"]:
+        try:
+            fields = yaml.safe_load(text)
+        except yaml.YAMLError:
+            return None
+        return cls.from_dict(fields) if isinstance(fields, dict) else None
+
     def generate_tags(self) -> None:
         """自动生成 Obsidian tags。
 
@@ -209,15 +217,8 @@ class WikiPage:
         parts = text.split("---", 2)
         if len(parts) < 3:
             return None
-        frontmatter_text = parts[1]
-        body = parts[2].strip()
-        try:
-            fm_dict = yaml.safe_load(frontmatter_text)
-        except yaml.YAMLError:
-            return None
-        if not isinstance(fm_dict, dict):
-            return None
-        return cls(fm=WikiPageFrontmatter.from_dict(fm_dict), body=body)
+        fm = WikiPageFrontmatter.from_yaml_text(parts[1])
+        return cls(fm=fm, body=parts[2].strip()) if fm is not None else None
 
 
 @dataclass
