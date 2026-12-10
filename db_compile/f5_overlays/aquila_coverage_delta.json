@@ -1,0 +1,56 @@
+{
+  "manifest": {
+    "schema_version": 1,
+    "records": [
+      {
+        "identity": {
+          "unit_id": "000004174",
+          "name_en": "Aquila Kill Team",
+          "faction_id": "AoI",
+          "faction_slug": "imperial-agents",
+          "faction_keywords": ["Agents of the Imperium"]
+        },
+        "reviewed_on": "2026-12-10",
+        "body": {
+          "status": "newer_full_unavailable",
+          "scope": [],
+          "effective_date": null,
+          "sources": [
+            {
+              "url": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_imperial_agents-a078mjjkhs-7aqwf9mpbr.pdf",
+              "sha256": "bd0f7b9e73336fe21f77afd3fe39f690cf77b7d37b1942d91fe852c83e3cef31",
+              "kind": "pdf",
+              "page": 1,
+              "source_date": "2026-12-09",
+              "captured_at": "2026-12-10T11:53:55.932537+00:00"
+            },
+            {
+              "url": "https://assets.warhammer-community.com/chi_09-12_warhammer_40000_faction_pack_imperial_agents-qpzif1ip29-wwua4bpnwf.pdf",
+              "sha256": "f7dd6ab166d29821f7f146f1e4d8fd0619760095dafe3d1115cad1e16fd504e1",
+              "kind": "pdf",
+              "page": 1,
+              "source_date": "2026-12-09",
+              "captured_at": "2026-12-10T11:57:26.879740+00:00"
+            }
+          ],
+          "retained_snapshot": null
+        },
+        "points": {
+          "status": "current_published",
+          "effective_date": null,
+          "sources": [
+            {
+              "url": "https://mfm.warhammer-community.com/en/imperial-agents",
+              "sha256": "1f4a879e56413fbd27fda83d37c8f998dde70235dd9cf8e634b801d45d0b4a4e",
+              "kind": "web",
+              "page": null,
+              "source_date": null,
+              "captured_at": "2026-11-29T06:06:25.031440+00:00"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected_records": [null]
+}

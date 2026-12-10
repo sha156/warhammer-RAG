@@ -1,0 +1,114 @@
+{
+  "admech.json": [
+    {
+      "table": "stratagems",
+      "id": "000009746006",
+      "reviewed_revision": {
+        "prior_text_sha256": "8c7071695863de590024be7c98c88fe25965559a290a92f5603d57c1e5191ded",
+        "provenance": {
+          "current_text": "<b>WHEN:</b> Your Movement phase, when a friendly <span class=\"kwb\">ADEPTUS</span> <span class=\"kwb\">MECHANICUS</span> unit is selected to make a fall-back move.<br><br><b>TARGET:</b> That <span class=\"kwb\">ADEPTUS</span> <span class=\"kwb\">MECHANICUS</span> unit.<br><br><b>EFFECT:</b><ul><li>If your unit is a <span class=\"kwb\">HALO</span> <span class=\"kwb\">OVERRIDE</span> unit, your unit can re-roll hazard rolls.</li><li>That fall-back move does not prevent your unit from:<ul><li>Being eligible to shoot.</li><li>Being eligible to declare a charge.</li></ul></li></ul>",
+          "text_sha256": "2fcd0049842467e151d46a57b5d09bc61892a5aca81a3fdbdd55a16da26f796d",
+          "reviewed_source": {
+            "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adeptus-mechanicus-g0jwiuyz3x-f5itnst9j9.pdf",
+            "sha256": "35908c5bfa7bd6428936b00f48ca0c4b666ac14575cdf38341180c23650d0149",
+            "page": 8,
+            "title": "Faction Pack: Adeptus Mechanicus",
+            "kind": "official-faction-pack",
+            "version": "1.4",
+            "source_date": "2026-10-14"
+          }
+        },
+        "payload": {
+          "status": "not_modeled",
+          "effects": [],
+          "not_modeled_notes_zh": [
+            "引导撤退：被选中后撤时使用，保留射击和冲锋资格；圣智支配单位可重掷危险掷骰。移动与危险掷骰未建模。"
+          ]
+        }
+      },
+      "base_entry_sha256": "dde36cbfd9fbef82e43b5a76c82afe88269d16e55adc436d6a4b6d9b4051d81a"
+    },
+    {
+      "table": "stratagems",
+      "id": "fp11e-admech-luminen-s2",
+      "reviewed_revision": {
+        "prior_text_sha256": "2418707c5da4aa688cf6a669014ffc515a9ce3967c441db39227aec5d28471a7",
+        "provenance": {
+          "current_text": "<b>WHEN:</b> Your Movement phase, when a friendly <span class=\"kwb\">ELECTRO-PRIESTS</span> unit is selected to make an advance move.<br><br><b>TARGET:</b> That <span class=\"kwb\">ELECTRO-PRIESTS</span> unit.<br><br><b>EFFECT:</b> That move does not prevent your unit from being eligible to declare a charge.",
+          "text_sha256": "4d88a8d830fd70501ba39124abf7d5b73810f0c68ffa9293f9cd506e1f04386a",
+          "reviewed_source": {
+            "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adeptus-mechanicus-g0jwiuyz3x-f5itnst9j9.pdf",
+            "sha256": "35908c5bfa7bd6428936b00f48ca0c4b666ac14575cdf38341180c23650d0149",
+            "page": 4,
+            "title": "Faction Pack: Adeptus Mechanicus",
+            "kind": "official-faction-pack",
+            "version": "1.4",
+            "source_date": "2026-10-14"
+          }
+        },
+        "payload": {
+          "status": "not_modeled",
+          "effects": [],
+          "not_modeled_notes_zh": [
+            "电子牵引圣歌：驭电祭司单位突进后仍可宣告冲锋，移动与冲锋资格未建模。"
+          ]
+        }
+      },
+      "base_entry_sha256": "a9cebc24a2ecedcf70b64510385bd6d3f82489e2c4b4834eb9377c1f195a912c"
+    }
+  ],
+  "sororitas.json": [
+    {
+      "table": "abilities",
+      "id": "det000009028",
+      "reviewed_revision": {
+        "prior_text_sha256": "8cbecd878368b247e410845cdbda01b321ae3cf8a22c01d9e8814f0a017d0c8f",
+        "provenance": {
+          "current_text": "At the start of your Command phase, you can select one of the following Vows of Atonement to be active for your army until the start of your next Command phase. You can only select each Vow of Atonement once per battle.<div style=\"height:8px\"></div><div class=\"BreakInsideAvoid\"><table max-width=\"480px\" border=\"0\" cellpadding=\"3\" style=\"border-width:0px\"><tbody><tbody><tr><td class=\"td_w\"><p style=\"display:block\" class=\"impact18\">The Path of the Penitent</p><p class=\"ShowFluff legend2\">With psalms on their lips, the faithful hurl themselves forward.</p><p>Add 3\" to the Move characteristic of <span class=\"tooltip00073\" data-tooltip-content=\"#tooltip_content00073\" data-tooltip-anchor=\"#tooltip_content00073\"><span class=\"kwb kwbu\">PENITENT</span></span> models from your army.</p></td></tr></tbody></tbody></table></div><div class=\"BreakInsideAvoid\"><table max-width=\"480px\" border=\"0\" cellpadding=\"3\" style=\"border-width:0px\"><tbody><tbody><tr><td class=\"td_w\"><p style=\"display:block\" class=\"impact18\">Absolution in Battle</p><p class=\"ShowFluff legend2\">The penitents smite the Emperor's foes with unmatched zeal.</p><p>Each time a unit from your army is selected to fight, if that unit made a <span class=\"tooltip00041\" data-tooltip-content=\"#tooltip_content00041\"><span class=\"tt kwbu\">Charge</span> <span class=\"tt kwbu\">move</span></span> this turn, until the end of the phase, add 1 to the Attacks and Strength characteristics of melee weapons equipped by <span class=\"tooltip00073\" data-tooltip-content=\"#tooltip_content00073\" data-tooltip-anchor=\"#tooltip_content00073\"><span class=\"kwb kwbu\">PENITENT</span></span> models in that unit.</p></td></tr></tbody></tbody></table></div><div class=\"BreakInsideAvoid\"><table max-width=\"480px\" border=\"0\" cellpadding=\"3\" style=\"border-width:0px\"><tbody><tbody><tr><td class=\"td_w\"><p style=\"display:block\" class=\"impact18\">Death Before Disgrace</p><p class=\"ShowFluff legend2\">Even the most grievous wound cannot stop a penitent warrior in their quest to earn redemption in the eyes of the Emperor.</p><p>Each time a <span class=\"tooltip00073\" data-tooltip-content=\"#tooltip_content00073\" data-tooltip-anchor=\"#tooltip_content00073\"><span class=\"kwb kwbu\">PENITENT</span></span> model from your army is <span class=\"tooltip00006\" data-tooltip-content=\"#tooltip_content00006\"><span class=\"tt kwbu\">destroyed</span></span> by a melee attack, if that model has not fought this phase, roll one D6. On a 2+, do not remove it from play; the destroyed model can fight after the attacking unit has finished making its attacks, and is then removed from play.</p></td></tr></tbody></tbody></table></div>",
+          "text_sha256": "ebdc55cc8a71414631f14099d4085d7bb723e248f75d47d90d64e481d48c35cb",
+          "reviewed_source": {
+            "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_-faction_pack_adepta_sororitas-kby0nywexj-dg7kvr3iiy.pdf",
+            "sha256": "8137e43a7efdc516a5ebc1655ec232551252d711dfaf4e95260332179c60f729",
+            "page": 13,
+            "title": "Faction Pack: Adepta Sororitas",
+            "kind": "official-faction-pack",
+            "version": "1.4",
+            "source_date": "2026-10-14"
+          }
+        },
+        "payload": {
+          "status": "partial",
+          "effects": [
+            {
+              "phase": "attacks",
+              "op": "modify",
+              "source": "赎罪之战誓言：冲锋回合 PENITENT 近战 A+1",
+              "params": [
+                1
+              ],
+              "condition": [
+                "melee_charging"
+              ]
+            },
+            {
+              "phase": "wound",
+              "op": "s_improve",
+              "source": "赎罪之战誓言：冲锋回合 PENITENT 近战 S+1",
+              "params": [
+                1
+              ],
+              "condition": [
+                "melee_charging"
+              ]
+            }
+          ],
+          "not_modeled_notes_zh": [
+            "每次己方指挥阶段开始时可选一项赎罪誓言，此处仅模拟已选「战阵中的赦免」的 PENITENT 单位。",
+            "选择与持续时间、「忏悔者之路」的移动加成和「宁死不辱」的阵亡反打未建模。"
+          ]
+        }
+      },
+      "base_entry_sha256": "7c4503332581b53638573aa5fde73aec7bab6c3aef8250a3d4f735ecf4c9e20b"
+    }
+  ]
+}

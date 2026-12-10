@@ -330,6 +330,10 @@ def render_unit(conn, uid: str, faction_zh: str,
     reviewed_sources = unit_sources(conn, uid)
     if u["version"] and "official-preview" in u["version"]:
         L.insert(0, "Official preview datasheet: rules version " + u["version"] + ". Points use the current MFM; later codex wording has not been verified.\n")
+    from db_compile.coverage_notes import coverage_note
+    reviewed_coverage = coverage_note(conn, unit_id=uid)
+    if reviewed_coverage:
+        L.insert(0, reviewed_coverage + "\n")
     fm = WikiPageFrontmatter(
         id=str(u["id"]), name_zh=u["name_zh"], name_en=u["name_en"],
         faction=faction_zh, type="unit", points=points_fm or None,

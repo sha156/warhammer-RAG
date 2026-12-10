@@ -52,10 +52,11 @@ def describe_coverage(record: dict) -> str:
     elif status == "historical_snapshot":
         note += "Historical full body, not verified current rules. "
     elif status == "newer_full_unavailable":
-        note += "The newer full body unavailable; "
+        note += "Current rule body unverified. The newer full body unavailable; "
         retained = body["retained_snapshot"]
         if retained is None:
-            note += "no verified retained body; stored rows are body-unverified. "
+            note += ("no verified retained body; stored rows are body-unverified "
+                     "and retained for historical reference. ")
         else:
             note += (
                 f'retained full_body effective {retained["effective_date"]}, '
