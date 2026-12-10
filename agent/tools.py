@@ -130,7 +130,7 @@ _RESOLVER_AMBIGUOUS_NOTE = (
 _RESOLVER_NEAR_MISS_NOTE = (
     "没能把这个名字解析到 canonical id。suggestions 里是库里**长得像但并不相同**的名字，"
     "它们只是「你要找的会不会是这个」的**猜测**，不是本次查询的结果。"
-    "⚠️ 作答时：① 必须先如实说明库里没有用户说的这个名字；"
+    "⚠️ 作答时：① 必须先如实说明本次没有核实这个名称对应的单位；"
     "② 若要提到 suggestions，必须**明确标注这是近似匹配的猜测**，"
     "并说清它与用户所问的不是同一个东西；"
     "③ **禁止**把 suggestions 里的单位当成用户问的那个来介绍数值/技能/点数——"
@@ -853,6 +853,15 @@ def _point_citation(value: UnitPoints) -> Dict[str, Any]:
     return out
 
 
+def _with_exact_mfm_history(value: UnitPoints, db_path: Path) -> UnitPoints:
+    # An exact canonical card may have lost its current price while retaining an
+    # official earlier tier. Lifecycle archives keep their separate opt-in.
+    if (value.points_source and value.points_source["status"] == "historical"
+            and value.lifecycle is None and value.historical_points_source is None):
+        value, = _calc_points_impl(db_path, [value.unit_id], include_historical=True)
+    return value
+
+
 def _published_mfm_links(unit: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Keep the existing citation consumer payload alongside the dated evidence."""
     if unit.get("official_prices"):
@@ -946,6 +955,7 @@ def calc_points(
                     unresolved.append(str(query))
                 continue
         if r.note != UNKNOWN_UNIT_NOTE:
+            r = _with_exact_mfm_history(r, db_path)
             units.append({"unit_id": r.unit_id, "name_en": r.name_en,
                           "points": r.points, "note": r.note, **_point_citation(r)})
             continue
@@ -1003,7 +1013,12 @@ def calc_points(
         archived_id = ((resolved or {}).get("lifecycle") or {}).get("entity_id")
         lookup_id = canonical_id or archived_id
         if lookup_id:
-            retry = _calc_points_impl(db_path, [lookup_id], **point_options)[0]
+            exact = resolved.get("confidence") == "exact"
+            # The resolver only attaches lifecycle records to exact archive identities.
+            options = point_options if exact or archived_id else {}
+            retry, = _calc_points_impl(db_path, [lookup_id], **options)
+            if exact:
+                retry = _with_exact_mfm_history(retry, db_path)
             if retry.note != UNKNOWN_UNIT_NOTE:
                 entry: Dict[str, Any] = {
                     "unit_id": retry.unit_id, "name_en": retry.name_en,
@@ -1052,7 +1067,13 @@ def calc_points(
                       "note": (_RESOLVER_NEAR_MISS_NOTE if near
                                else _CALC_POINTS_UNRESOLVED_NOTE)})
 
-    out: Dict[str, Any] = {"found": True, "units": units}
+    out: Dict[str, Any] = {"found": True}
+    if any(source["status"] in ("published_snapshot", "historical")
+           for unit in units if not unit.get("source_scope")
+           for source in unit.get("points_sources", [])):
+        out["source_scope"] = ("MFM 快照仅查证所引点数，未核对完整现行 Codex 或官方应用中的规则与单位身份。"
+                               "快照日期为抓取日，不是生效日。")
+    out["units"] = units
     sources: List[Dict[str, Any]] = []
     for unit in units:
         for item in _published_mfm_links(unit):
@@ -1162,6 +1183,13 @@ def get_datasheet(
         # 其余查空情形（俗名/集合名，一个近似名都没有）维持原样降级——那是 loop.py
         # `_EMPTY_CHECKS["get_datasheet"]` 注释里点名的「回归 7 题」防线，不要动。
         resolved = _resolve_for_points(name_or_id, resolver) or {}
+        near = resolved.get("suggestions")
+        if near:
+            # Keep a recoverable multiple-match result visible to the agent,
+            # but never invite an exact re-query of an unverified suggestion.
+            reason = "ambiguous" if resolved.get("candidates") else "near_miss_only"
+            return {"found": False, "datasheet": None, "reason": reason,
+                    "suggestions": list(near), "note": _RESOLVER_NEAR_MISS_NOTE}
         if resolved.get("confidence") == "ambiguous" and resolved.get("candidates"):
             # A name-resolution ambiguity is recoverable evidence, not an
             # absent datasheet. Keep the candidates without accepting fuzzy
@@ -1169,10 +1197,6 @@ def get_datasheet(
             return {"found": False, "datasheet": None, "reason": "ambiguous",
                     "candidates": resolved["candidates"],
                     "note": _RESOLVER_AMBIGUOUS_NOTE}
-        near = resolved.get("suggestions")
-        if near:
-            return {"found": False, "datasheet": None, "reason": "near_miss_only",
-                    "suggestions": list(near), "note": _RESOLVER_NEAR_MISS_NOTE}
         return {"found": False, "datasheet": None,
                 "candidates": resolved.get("candidates", []),
                 "note": "库中未找到该名称与阵营的唯一匹配；未命中不等于单位不存在。"

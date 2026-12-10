@@ -515,7 +515,11 @@ class EntityResolver:
                 return ResolveResult(cid, self._id_to_en.get(cid), "fuzzy")
             return self._resolve_en_key(hit, "fuzzy")   # 模糊命中同名碰撞键同样要消歧
         if hits:
-            return ResolveResult(None, None, "ambiguous", hits)
+            # Multiple edit-distance hits with no literal abbreviation are
+            # spelling suggestions. Exact-card callers must not promote one
+            # simply by copying its stored name into a second lookup.
+            guesses = hits if not any(is_abbr for _, _, is_abbr in near) else []
+            return ResolveResult(None, None, "ambiguous", hits, suggestions=guesses)
 
         # 被编辑距离挡下的近似名只作为**猜测**回报，canonical_id 仍是 None、confidence 仍是
         # none——调用方据此如实说「库里没有这个名字」，同时可以标注着猜测把它们告诉用户。

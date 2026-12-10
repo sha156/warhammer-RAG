@@ -406,7 +406,12 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
             if unit.get("points") is not None and not ambiguous:
                 facts.append(f"{label}：点数 {unit['points']}")
             if unit.get("historical_points") is not None:
-                facts.append(f"{label}：历史缓存点数 {unit['historical_points']}（非现行）")
+                history_source = unit.get("historical_points_source") or {}
+                scope = "非现行"
+                if (history_source.get("name") and history_source.get("date")
+                        and history_source.get("date_kind") == "snapshot_capture"):
+                    scope += f"；{history_source['name']} 抓取日 {history_source['date']}"
+                facts.append(f"{label}：历史缓存点数 {unit['historical_points']}（{scope}）")
             if unit.get("points") is None:
                 for price in unit.get("official_prices") or []:
                     if not isinstance(price, dict) or price.get("cost") is None:
@@ -574,7 +579,11 @@ def _evidence_sources(result: Dict[str, Any]) -> List[Dict[str, Any]]:
     fm = page.get("fm") if isinstance(page, dict) else getattr(page, "fm", None)
     add(fm.get("sources") if isinstance(fm, dict) else getattr(fm, "sources", None))
     records = [result.get("historical_record")]
-    records.extend(unit.get("historical_record") for unit in _evidence_unit_rows(result))
+    for unit in _evidence_unit_rows(result):
+        records.append(unit.get("historical_record"))
+        historical_source = unit.get("historical_points_source")
+        if isinstance(historical_source, dict) and historical_source.get("url"):
+            add([historical_source])
     for record in records:
         if isinstance(record, dict) and record.get("source_url"):
             source = {"url": record["source_url"]}
