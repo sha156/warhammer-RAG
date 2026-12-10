@@ -148,18 +148,22 @@ def procedural_evidence(question: str, results: list) -> ProcedureEvidence | Non
 
 
 def scoped_paragraphs(prose: str, procedure: ProcedureEvidence) -> list[str]:
-    """Keep the model's ruling and drop explicitly optional off-scope comparisons."""
-    paragraphs = [part for part in re.split(r"\n\s*\n", prose.strip()) if part]
+    """Keep the answer text, including qualifications inside optional comparisons."""
     kept = []
-    for part in paragraphs:
-        if not (_ASIDE.match(part) and any(re.search(pattern, part, re.I) for pattern in procedure.other_scopes)):
-            kept.append(part)
+    for part in re.split(r"\n\s*\n", prose.strip()):
+        if not part:
             continue
-        # Some optional comparisons end by returning to the requested scope.
-        # Keep a standalone sentence that starts there and stays there.
-        for sentence in re.split(r"(?<=[。！？])|(?<=[.!?])\s+|\n", part):
-            sentence = sentence.strip()
-            if (re.match(procedure.scope, sentence, re.I)
-                    and not any(re.search(pattern, sentence, re.I) for pattern in procedure.other_scopes)):
-                kept.append(sentence)
+        heading, _, body = part.partition("\n")
+        # A comparison can return to the requested case without naming it in
+        # every sentence. Never discard prose or detach its inline citations.
+        # Drop only a standalone, off-scope aside heading when the text below
+        # explicitly identifies both sides and can be read without the heading.
+        if (body and heading.startswith("**") and heading.endswith("**")
+                and _ASIDE.match(heading) and not re.search(procedure.scope, heading, re.I)
+                and re.search(procedure.scope, body, re.I)
+                and any(re.search(pattern, heading, re.I) and re.search(pattern, body, re.I)
+                        for pattern in procedure.other_scopes)):
+            kept.append(body)
+        else:
+            kept.append(part)
     return kept

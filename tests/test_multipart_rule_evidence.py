@@ -90,6 +90,19 @@ def test_misleading_off_topic_aside_is_removed_without_losing_the_answer():
     assert "射击可以把其他武器分给另一个目标。" in body
 
 
+@pytest.mark.parametrize("aside", [
+    "**补充：近战的选目标规则不同**\n{caveat}",
+    "补充：近战有另一个选目标步骤。{caveat}",
+])
+def test_mixed_aside_keeps_supported_target_conditions_in_visible_output(aside):
+    row = _CASES[0]
+    caveat = "若要分火，每件武器的目标仍须对持有该武器的模型可见、在射程内且未处于交战状态。"
+    prose = "先声明全队目标，再结算。\n\n" + aside.format(caveat=caveat)
+    rendered = _render(row["question"], prose, row["passages"])
+    assert caveat in _body(rendered["answer"])
+    assert caveat in json.dumps(rendered["events"], ensure_ascii=False)
+
+
 @pytest.mark.parametrize("case", [
     "single", "unrelated", "historical", "dated", "both scopes", "negated scope", "no successor", "gap",
     "unrelated successor", "same topic but new choice", "truncated source", "scope exception",
