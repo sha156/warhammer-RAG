@@ -1,9 +1,17 @@
 # F5 and F6 copied release rehearsal
 
-Recommend the existing F6 DB and detail-cache pair first. A later, separately
-approved F5 stage must start with that F6 pair and restore the reviewed F5
-envelope, its staged DSL directory and the F6 detail cache together. Copying
-either older standalone database over the other would discard reviewed rows.
+The coordinator published the existing F6 DB and detail-cache pair on
+December 10. The promotion receipt `f6-20261210T120916Z-a9a9ef66/PROMOTION-RECEIPT.json`
+records SHA-256 `7f6c9ec6f72cc538189f38c39a4838167212fe229ca93474b01a136e4938f58c`
+for the database and `5b1fbe256a21862a5e33a20cfbfcef5cecea1c2df19800e99e0443abced46bdd`
+for the cache. The scheduled task returned to Ready. F5, wiki, FAISS and
+code stayed outside the maintenance scope.
+
+The recommended sequence is now at its F6 checkpoint. A later, separately
+approved F5 stage must start with that exact F6 pair and restore the reviewed
+F5 envelope, its staged DSL directory and the F6 detail cache together.
+Copying either older standalone database over the other would discard
+reviewed rows. The F5 rollback target is the verified F6 pair.
 
 The two restore orders converged to the exact union of the prior reviewed
 candidates. The overlap was 13 identical historical T’au aliases. The
@@ -48,12 +56,15 @@ or eligibility. [English December pack](https://assets.warhammer-community.com/e
 · [GW December points](https://40k-rules.warhammer-community.com/en/imperial-agents)
 · [June datasheet](https://assets.warhammer-community.com/eng_11-06_warhammer40000_faction_pack_imperial_agents-qhp2xzepry-gapdknla3x.pdf#page=6)
 
-F6-only approval is bound to the original DB and cache hashes. Aquila's
-coverage declaration belongs to a separate staged candidate with its own
-approval. The combined rehearsals use the retained November price ledger and
-the scoped September and October edits. Games Workshop released a new balance
-update December 9, so any later F5 production review must account for the
-changed rules and points. [December balance update](https://www.warhammer-community.com/en-gb/articles/hinyh1uu/update-to-the-warhammer-40000-rules-site/)
+The combined candidate with Aquila's disclosure adds one coverage registry
+row and one coverage history row. The copied-card check confirmed its
+disclosure in the datasheet, web card and generated wiki page. The two price
+tiers and stored body remain intact. The unsupported-body guard blocks
+simulation from that stored body. The combined candidate requires separate
+approval. It uses the retained November price ledger and the scoped
+September and October edits. Games Workshop released a new balance update
+December 9, so any later F5 production review must account for the changed
+rules and points. [December balance update](https://www.warhammer-community.com/en-gb/articles/hinyh1uu/update-to-the-warhammer-40000-rules-site/)
 
 ## F6 source follow-up
 
