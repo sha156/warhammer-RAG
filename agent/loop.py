@@ -20,7 +20,7 @@ from agent.context import SessionContext
 from agent.answer_notes import clean_answer, distinct_notes, public_note, qualify_answer
 from agent.public_errors import (PublicActionError, PublicToolContractError,
                                  public_failure, public_tool_result)
-from agent.tools import PUBLIC_TOOL_ARGUMENTS, TOOL_SPECS, TOOLS
+from agent.tools import PUBLIC_TOOL_ARGUMENTS, TOOL_SPECS, TOOLS, attested_keyword_slug
 from core_rules_sections import question_parts
 
 MAX_STEPS = 6
@@ -599,6 +599,25 @@ _FINALIZE_EVIDENCE_NUDGE = (
 )
 
 
+_RULE_DEFINITION = re.compile(
+    r'(?:(?P<zh>.+?)\s*(?:这个\s*)?(?:通用\s*)?(?:技能|规则|关键词)\s*'
+    r'(?:的\s*(?:效果|定义)\s*是什么|是什么意思|是什么)'
+    r'|what does (?:the )?(?P<en>.+?) (?:ability|rule|keyword) do)\s*[?？]?',
+    re.IGNORECASE,
+)
+
+
+def _explicit_rule_term(question: str) -> Optional[str]:
+    match = _RULE_DEFINITION.fullmatch(question.strip())
+    if match is None:
+        return None
+    term = (match["zh"] or match["en"]).strip()
+    for left, right in (("「", "」"), ("『", "』"), ("“", "”"), ('"', '"'), ("'", "'")):
+        if term.startswith(left) and term.endswith(right):
+            return term[1:-1].strip()
+    return term
+
+
 class AgentLoop:
     """查/判/算/谋/闲聊 意图路由 + 工具调用循环。"""
 
@@ -665,9 +684,11 @@ class AgentLoop:
         # requires current evidence for every rules/points question.
         messages: List[Dict[str, Any]] = [dict(m) for m in (history or [])[-12:]]
         messages.append({"role": "user", "content": user_input})
+        definition_term = _explicit_rule_term(user_input) if not history else None
         tool_calls: List[str] = []
         nudged_for_tools = False
         nudged_for_empty = False       # 空 final 只给一次重答机会（评审 M#5）
+        nudged_for_entity_argument = False
         last_exception_tool: Optional[str] = None  # 连续异常检测（评审 M#6）
         has_usable_evidence = False
         evidence_facts: List[str] = []
@@ -708,13 +729,27 @@ class AgentLoop:
                                prior_evidence=prior_evidence())
             return fallback(reason, trace)
 
-        for _ in range(self.max_steps):
+        for step_index in range(self.max_steps):
             # Recovery must run where the successful trace and facts still exist.
             # The outer safety net cannot recover a loop's local evidence.
             try:
                 step = self.llm.next_step(messages, TOOL_SPECS)
                 _validate_action(step)
-                self._validate_tool_arguments(step)
+                try:
+                    self._validate_tool_arguments(step)
+                except PublicToolContractError:
+                    args = step.get("args", {})
+                    if (step["tool"] != "get_entity" or args.keys() != {"name"}
+                            or not isinstance(args["name"], str) or not args["name"].strip()
+                            or nudged_for_entity_argument or step_index + 1 >= self.max_steps):
+                        raise
+                    nudged_for_entity_argument = True
+                    messages.append({"role": "user", "content": (
+                        "上一步未执行。get_entity 的名称参数是 name_or_id。"
+                        "若用户问的是通用技能或核心术语，请改用 get_keyword_definition，"
+                        "名称参数是 keyword。请重新输出一个 JSON 步骤。"
+                    )})
+                    continue
             except Exception as exc:
                 return recover(f"答案整理异常: {public_failure(exc).describe()}")
 
@@ -747,6 +782,17 @@ class AgentLoop:
 
             tool_name = step.get("tool")
             args = step.get("args", {})
+            if (tool_name == "get_entity" and definition_term
+                    and "get_entity" in self.tools and "get_keyword_definition" in self.tools
+                    and args.keys() == {"name_or_id"}
+                    and isinstance(args["name_or_id"], str)
+                    and args["name_or_id"].strip().lower() == definition_term.lower()):
+                # An independently attested glossary definition takes precedence
+                # for the same explicitly named rule. Dispatch it in this step so
+                # the entity resolver cannot suggest unrelated datasheets first.
+                rule_slug = attested_keyword_slug(definition_term)
+                if rule_slug is not None:
+                    tool_name, args = "get_keyword_definition", {"keyword": rule_slug}
             tool_fn = self.tools.get(tool_name)
 
             if tool_fn is None:

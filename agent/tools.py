@@ -716,6 +716,41 @@ _KEYWORD_NOT_FOUND_NOTE = (
 )
 
 
+_PARAMETERIZED_KEYWORD_IDS = frozenset({
+    "blast", "cleave", "deadly-demise", "firing-deck", "melta", "rapid-fire", "sustained-hits",
+})
+_KEYWORD_PARAMETER_SUFFIX = re.compile(r"\s*(?:x|d[36](?:\+[0-9]+)?|[0-9]+)$")
+
+
+def _keyword_names(page: WikiPage) -> set[str]:
+    return {name.strip().lower()
+            for name in (page.fm.name_zh, page.fm.name_en, *page.fm.aliases) if name}
+
+
+def attested_keyword_slug(keyword: str) -> Optional[str]:
+    """Find one sourced core rule by an exact name or declared alias."""
+    key = keyword.strip().lower()
+    match = None
+    try:
+        for path in CORE_RULES_DIR.glob("*.md"):
+            page = WikiPage.from_markdown(path.read_text(encoding="utf-8"))
+            if page is None or page.fm.type != "core-rule" or key not in _keyword_names(page):
+                continue
+            if match is not None:
+                return None
+            match = (path.stem, page)
+    except (OSError, ValueError, TypeError, AttributeError):
+        # An unreadable or invalid glossary cannot establish a unique definition.
+        return None
+    if match is not None:
+        slug, page = match
+        if page.body and page.fm.sources and not page.fm.faction and slugify(slug) == slug:
+            # The normal keyword tool accepts the filename slug and reads that
+            # same page directly, even if another filename resembles the alias.
+            return slug
+    return None
+
+
 def get_keyword_definition(
     keyword: str, core_rules_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
@@ -733,14 +768,21 @@ def get_keyword_definition(
         if page is not None:
             return {"found": True, "page": page}
 
+    base_name = _KEYWORD_PARAMETER_SUFFIX.sub("", keyword_norm)
+    parameterized_page = None
     for md_path in sorted(core_rules_dir.glob("*.md")):
         page = WikiPage.from_markdown(md_path.read_text(encoding="utf-8"))
         if page is None:
             continue
-        names = [page.fm.name_zh, page.fm.name_en, *page.fm.aliases]
-        if any(n and n.strip().lower() == keyword_norm for n in names):
+        names = _keyword_names(page)
+        if keyword_norm in names:
             return {"found": True, "page": page}
+        if (parameterized_page is None and page.fm.id in _PARAMETERIZED_KEYWORD_IDS
+                and base_name != keyword_norm and base_name in names):
+            parameterized_page = page
 
+    if parameterized_page is not None:
+        return {"found": True, "page": parameterized_page}
     return {"found": False, "page": None, "note": _KEYWORD_NOT_FOUND_NOTE}
 
 
