@@ -135,12 +135,15 @@ def _enhancements(conn, snapshot, apply=False):
             "changes": changes, "points_only": unmatched}
 
 
-def apply_snapshot(db_path, snapshot):
+def apply_snapshot(db_path, snapshot, *, preserve_historical_unit_ids=()):
+    """Sync official points and keep explicitly pinned, still-unmatched historical rows."""
+    protected = frozenset(preserve_historical_unit_ids)
     factions = operational_factions(snapshot)
     before = mfm.check_points(db_path, factions, source_snapshot=snapshot)
     with closing(sqlite3.connect(str(db_path))) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
         enhancement_report = _enhancements(conn, snapshot, apply=True)
+        preserved = {}
         # An old MFM provenance block must not permanently mean "current".
         # Keep historical costs, but only entries matched by this snapshot regain
         # current=True. The official ledger remains complete independently.
@@ -148,6 +151,12 @@ def apply_snapshot(db_path, snapshot):
             try:
                 data = json.loads(raw or "{}")
             except (TypeError, ValueError):
+                continue
+            if uid in protected:
+                provenance = data.get("mfm") if isinstance(data, dict) else None
+                if not isinstance(provenance, dict) or provenance.get("current") is not False:
+                    raise ValueError(f"Expected a historical price record for {uid}")
+                preserved[uid] = raw
                 continue
             if isinstance(data, dict):
                 if not isinstance(data.get("mfm"), dict):
@@ -158,6 +167,11 @@ def apply_snapshot(db_path, snapshot):
                              (json.dumps(data, ensure_ascii=False), uid))
         applied = mfm.apply_points(db_path, factions, fetched_at=snapshot["fetched_at"],
                                    connection=conn, source_snapshot=snapshot)
+        if preserved.keys() != protected:
+            raise ValueError("An explicitly preserved historical price record is missing")
+        for uid, raw in preserved.items():
+            if conn.execute("SELECT points_json FROM units WHERE id=?", (uid,)).fetchone() != (raw,):
+                raise ValueError(f"Official points now match historical unit {uid}; review required")
         count = write_ledger(conn, snapshot)
         conn.execute("""CREATE TABLE IF NOT EXISTS official_mfm_detachments (
             faction_slug TEXT, name TEXT, dp INTEGER, disposition_json TEXT,

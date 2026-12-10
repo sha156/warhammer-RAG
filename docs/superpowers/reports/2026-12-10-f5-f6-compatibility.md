@@ -1,5 +1,9 @@
 # F5 and F6 copied release rehearsal
 
+The December source review and proposed subset are recorded in the
+[December F5 stage report](2026-12-10-f5-december-stage.md). The November
+ledger and the wider overlays below document the historical compatibility run.
+
 The coordinator published the existing F6 DB and detail-cache pair on
 December 10. The promotion receipt `f6-20261210T120916Z-a9a9ef66/PROMOTION-RECEIPT.json`
 records SHA-256 `7f6c9ec6f72cc538189f38c39a4838167212fe229ca93474b01a136e4938f58c`

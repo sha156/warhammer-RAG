@@ -131,6 +131,26 @@ def test_failed_post_write_reconciliation_rolls_back_every_table(tmp_path, monke
     assert path.read_bytes() == before
 
 
+def test_sync_preserves_pinned_historical_price_and_rejects_new_match(tmp_path):
+    path = database(tmp_path, [{"desc": "1 model", "cost": 300}])
+    historical = '{"points":95,"mfm":{"current":false,"checked_at":"2026-09-01"}}'
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.execute("CREATE TABLE enhancements (id TEXT, faction_id TEXT, name TEXT, detachment_name TEXT, cost INTEGER)")
+        conn.execute("INSERT INTO units VALUES ('old','ORK','Historical Unit',?)", (historical,))
+    data = snapshot()
+    report = apply_snapshot(path, data, preserve_historical_unit_ids=("old",))
+    assert report["ledger"]["equal"]
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute("SELECT points_json FROM units WHERE id='old'").fetchone() == (historical,)
+
+    before = path.read_bytes()
+    row = data["pages"]["orks"]["rows"][0]
+    data["pages"]["orks"]["rows"].append({**row, "unit": "HISTORICAL UNIT"})
+    with pytest.raises(ValueError, match="Official points now match historical unit old"):
+        apply_snapshot(path, data, preserve_historical_unit_ids=("old",))
+    assert path.read_bytes() == before
+
+
 @pytest.mark.parametrize(("uid", "keywords", "source_slug", "allowed"), [
     ("000001158", ["Adeptus Astartes"], "space-marines", True),
     ("000001158", ["Adeptus Astartes", "Ultramarines"], "space-marines", False),
