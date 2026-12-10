@@ -1,0 +1,184 @@
+{
+  "version": 1,
+  "sources": {
+    "update-en": {
+      "authority": "official_errata",
+      "catalogue_date": "2026-10-14",
+      "edition": "11e",
+      "effective_date": null,
+      "mode": "matched_play",
+      "path": "inputs/printed-update-english/eng_14-10_wh40k_printed_product_updates_adeptus_custodes_updates-fmj4bdwwhh-0qshh8eauk.pdf",
+      "printed_date": null,
+      "reference": "F5.4 retained english Printed Product Update",
+      "revision": "1.0",
+      "sha256": "1adb1ccfde5c11b2e521a6cbe740095ecf3340954c8b1fbfd19f09876afa2357",
+      "url": "https://assets.warhammer-community.com/eng_14-10_wh40k_printed_product_updates_adeptus_custodes_updates-fmj4bdwwhh-0qshh8eauk.pdf",
+      "language": "en"
+    },
+    "update-zh": {
+      "authority": "official_errata",
+      "catalogue_date": "2026-10-14",
+      "edition": "11e",
+      "effective_date": null,
+      "mode": "matched_play",
+      "path": "inputs/printed-update-chinese/chi_14-10_wh40k_printed_product_updates_adeptus_custodes_updates-1fv0izscjd-piibatycec.pdf",
+      "printed_date": null,
+      "reference": "F5.4 retained chinese Printed Product Update",
+      "revision": "1.0",
+      "sha256": "2394a43b3099d595c88c5c996a5a3f4e3eaabc8c3c7ae74b3cd01875eaf86482",
+      "url": "https://assets.warhammer-community.com/chi_14-10_wh40k_printed_product_updates_adeptus_custodes_updates-1fv0izscjd-piibatycec.pdf",
+      "language": "zh"
+    },
+    "literal-review": {
+      "authority": "retained_literal_review",
+      "edition": "11e",
+      "effective_date": null,
+      "mode": "matched_play",
+      "path": "inputs/f54-custodes-update/custodes-update.json",
+      "reference": "F5.4 custodes-update.json",
+      "sha256": "d5f672d529ecc05cfa7a35f5e96c93ebe2030df1965e74364aec87e358678148"
+    },
+    "pack-en": {
+      "authority": "official_faction_pack",
+      "catalogue_date": "2026-09-30",
+      "edition": "11e",
+      "effective_date": null,
+      "mode": "matched_play",
+      "path": "inputs/pack-en-v12/pack-en.pdf",
+      "reference": "gw-known-pdfs/pack-en.pdf",
+      "revision": "1.2",
+      "sha256": "251e919b0d12e7aa09fe15e9136fd6fd13040c76d1bfc751677fc02fba7b7a7a",
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_adeptus_custodes-xlscee8b1b-b1evo9u920.pdf",
+      "language": "en"
+    },
+    "pack-zh": {
+      "authority": "official_faction_pack",
+      "catalogue_date": "2026-09-30",
+      "edition": "11e",
+      "effective_date": null,
+      "mode": "matched_play",
+      "path": "inputs/pack-zh-v12/pack-zh.pdf",
+      "reference": "gw-chinese-pack/pack-zh.pdf",
+      "revision": "1.2",
+      "sha256": "3999fd1ac357e25e9fbe0c4f68854718d54ff1e6661d1ff4cc8d87ee9190360e",
+      "url": "https://assets.warhammer-community.com/chi_30-09_wh40k_faction_pack_adeptus_custodes-xxexnhdzsw-xkwsjtza4q.pdf",
+      "language": "zh"
+    },
+    "f3-mfm-raw": {
+      "authority": "official_points",
+      "edition": "11e",
+      "effective_date": null,
+      "mode": "matched_play",
+      "path": "inputs/f3-mfm-raw/adeptus-custodes.html",
+      "reference": "f3 raw Custodes MFM",
+      "sha256": "422daaadb1f1fb2d0000201a23fbdcbd101b69efaff5c31781818fd4bb3469db",
+      "url": "https://mfm.warhammer-community.com/en/adeptus-custodes"
+    },
+    "Enhancements": {
+      "authority": "community_mirror",
+      "edition": "11e",
+      "effective_date": null,
+      "mode": "mixed",
+      "path": "inputs/waha-11e-Enhancements/Enhancements.csv",
+      "reference": "wahapedia-11e/Enhancements.csv",
+      "revision": "2026-12-01 20:06:33 (timezone unspecified)",
+      "sha256": "7250cf7af9fdc8b664a22193f45d98f3365d2ccc0c88a16ef3a2867f34847cc8",
+      "url": "https://wahapedia.ru/wh40k11ed/Enhancements.csv"
+    },
+    "Detachments": {
+      "authority": "community_mirror",
+      "edition": "11e",
+      "effective_date": null,
+      "mode": "mixed",
+      "path": "inputs/waha-11e-Detachments/Detachments.csv",
+      "reference": "wahapedia-11e/Detachments.csv",
+      "revision": "2026-12-01 20:06:33 (timezone unspecified)",
+      "sha256": "d323c5cc7e025ba8c3c004805fedf1adfbf0126305a770e448287d6280b4c536",
+      "url": "https://wahapedia.ru/wh40k11ed/Detachments.csv"
+    },
+    "Datasheets": {
+      "authority": "community_mirror",
+      "edition": "11e",
+      "effective_date": null,
+      "mode": "mixed",
+      "path": "inputs/waha-11e-Datasheets/Datasheets.csv",
+      "reference": "wahapedia-11e/Datasheets.csv",
+      "revision": "2026-12-01 20:06:33 (timezone unspecified)",
+      "sha256": "8efae3c90918ff44a50442668d40afeff73f8bce425471f09f78f1a354646e9c",
+      "url": "https://wahapedia.ru/wh40k11ed/Datasheets.csv"
+    },
+    "Datasheets_abilities": {
+      "authority": "community_mirror",
+      "edition": "11e",
+      "effective_date": null,
+      "mode": "mixed",
+      "path": "inputs/waha-11e-Datasheets_abilities/Datasheets_abilities.csv",
+      "reference": "wahapedia-11e/Datasheets_abilities.csv",
+      "revision": "2026-12-01 20:06:33 (timezone unspecified)",
+      "sha256": "1521d26dbe9d75c66f04c6da9eedc63b0e473128cf95a43b89e4b93adc47d502",
+      "url": "https://wahapedia.ru/wh40k11ed/Datasheets_abilities.csv"
+    },
+    "Abilities": {
+      "authority": "community_mirror",
+      "edition": "11e",
+      "effective_date": null,
+      "mode": "mixed",
+      "path": "inputs/waha-11e-Abilities/Abilities.csv",
+      "reference": "wahapedia-11e/Abilities.csv",
+      "revision": "2026-12-01 20:06:33 (timezone unspecified)",
+      "sha256": "e9ed84c0c0dc8dbf02e56e98dc16c463f16e600025d7e7ab743052f6d197463d",
+      "url": "https://wahapedia.ru/wh40k11ed/Abilities.csv"
+    },
+    "Datasheets_leader": {
+      "authority": "community_mirror",
+      "edition": "11e",
+      "effective_date": null,
+      "mode": "mixed",
+      "path": "inputs/waha-11e-Datasheets_leader/Datasheets_leader.csv",
+      "reference": "wahapedia-11e/Datasheets_leader.csv",
+      "revision": "2026-12-01 20:06:33 (timezone unspecified)",
+      "sha256": "fdeae08d16064cc48afcfbe67c51b9ffb280b79298a278cfb3437e3ec5c71416",
+      "url": "https://wahapedia.ru/wh40k11ed/Datasheets_leader.csv"
+    },
+    "Source": {
+      "authority": "community_mirror",
+      "edition": "11e",
+      "effective_date": null,
+      "mode": "mixed",
+      "path": "inputs/waha-11e-Source/Source.csv",
+      "reference": "wahapedia-11e/Source.csv",
+      "revision": "2026-12-01 20:06:33 (timezone unspecified)",
+      "sha256": "1b9d28d0d8c8c47746088e5f778afe1b4eb39a7e3ac35a7a8d4cce3a276ad9a9",
+      "url": "https://wahapedia.ru/wh40k11ed/Source.csv"
+    },
+    "f3-mfm-cache": {
+      "path": "mfm_points.json",
+      "sha256": "5ba6df9b5291c8fe2064e43eb3d94ee7aeb94b011fa44a8fda10276bf5712ef1",
+      "authority": "promoted_points_cache",
+      "reference": "F3 promotion receipt (20261207T092658Z), installed cache copy"
+    },
+    "f3-db": {
+      "path": "f3-seed.sqlite",
+      "sha256": "d676a56611e195e1b7075000e3b38ea3781fe136414c8d1a92057b0f3cda662b",
+      "authority": "promoted_application_inventory",
+      "reference": "#117 baseline; history-main-20261207/f3-seed.sqlite"
+    },
+    "carrier-review": {
+      "path": "f5-errata-carriers.json",
+      "sha256": "43d39769e7102fcd82ea2ab47bbc6167003239062c85de14f5151b446430cb14",
+      "authority": "retained_carrier_review",
+      "reference": "history-main-20261207/f5-errata-carriers.json"
+    },
+    "oct3-mfm-raw": {
+      "authority": "official_points",
+      "captured_at": "2026-10-03T19:00:56.192123+00:00",
+      "edition": "11e",
+      "effective_date": null,
+      "mode": "matched_play",
+      "path": "inputs/oct3-mfm-raw/adeptus-custodes.html",
+      "reference": "oct3 raw Custodes MFM",
+      "sha256": "f2a39ac11e1b24590f2ea0a042f2754c69c195dd80be736112537190242df328",
+      "url": "https://mfm.warhammer-community.com/en/adeptus-custodes"
+    }
+  }
+}
