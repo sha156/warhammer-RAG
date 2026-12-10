@@ -5,6 +5,8 @@ import json
 import logging
 import re
 from datetime import date, datetime
+from functools import lru_cache
+from pathlib import Path
 from urllib.parse import urlparse
 
 from db_compile.source_reconcile import _read_source_history
@@ -28,6 +30,32 @@ def citation(name, recorded_at=None, date_kind=None, **fields):
     if day is None:
         result["date_note"] = "未记录可用的来源日期。"
     return {**result, **{key: value for key, value in fields.items() if value is not None}}
+
+
+@lru_cache(maxsize=1)
+def _reviewed_stat_amendments():
+    from db_compile.fp_errata import _STAT_FIELDS, load_patches
+
+    patches = load_patches(Path(__file__).with_name("fp_errata_patches.json"))
+    return tuple(p for p in patches["stat_patches"] if p.get("strict") and p.get("source")
+                 and p["field"] in _STAT_FIELDS)
+
+
+def _stat_amendment_sources(conn, unit_id):
+    for patch in _reviewed_stat_amendments():
+        if patch["unit_id"] != unit_id:
+            continue
+        field = patch["field"]  # Validated against the stat column allowlist.
+        rows = conn.execute(f"SELECT u.name_en, u.faction_id, m.{field} "
+                            "FROM units u JOIN models m ON u.id = m.unit_id WHERE u.id = ?",
+                            (unit_id,)).fetchall()
+        if rows != [(patch["unit"], patch["faction"], patch["to"])]:
+            continue
+        source = patch["source"]
+        yield citation(source["title"], source["matched_play_start"], "matched_play_start",
+                       scope="stat_amendment", field=field.upper(), value=patch["to"],
+                       version=source["version"], page=source["page"], url=source["url"],
+                       sha256=patch["source_sha256"])
 
 
 def body_sources(conn, unit_id):
@@ -75,8 +103,11 @@ def body_sources(conn, unit_id):
         sources.append(citation(name or filename, recorded_at, date_kind, scope=scope,
                                 url=url, page=source.get("page"), version=source.get("version"),
                                 article=source.get("article")))
-    return sources or [citation("结构库兵牌（未记录书名）", scope="datasheet",
-                                source_id=source_id or None, url=link or None)]
+    if not sources:
+        sources.append(citation("结构库兵牌（未记录书名）", scope="datasheet",
+                                source_id=source_id or None, url=link or None))
+    sources.extend(_stat_amendment_sources(conn, unit_id))
+    return sources
 
 
 def canonical_points_source(points_json, points):
@@ -88,9 +119,14 @@ def canonical_points_source(points_json, points):
     if isinstance(mfm, dict):
         captured_at, url = mfm.get("fetched_at"), mfm.get("source_url")
         if mfm.get("current") is False:
+            rows = mfm.get("historical_source_rows") or []
+            page_urls = {row["source_url"] for row in rows if row.get("source_url")
+                         and row.get("fetched_at") == captured_at}
+            if len(page_urls) == 1:
+                url = next(iter(page_urls))
             return citation(_MFM if captured_at or url else "结构库历史点数（未记录价格来源）",
                             captured_at, "snapshot_capture", status="historical", url=url,
-                            mfm_checked_at=mfm.get("checked_at"))
+                            mfm_checked_at=mfm.get("checked_at"), tiers=mfm.get("tiers"))
         if mfm.get("current") is True:
             return citation(_MFM, captured_at, "snapshot_capture", status="published_snapshot",
                             url=url, fetched_at=captured_at)

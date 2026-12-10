@@ -85,7 +85,10 @@ def calc_points(db_path: Path, unit_ids: List[str], *,
             if pts is None:
                 retired = source and source["status"] == "historical"
                 note = "该单位未匹配到最新官方 MFM；历史点数不作为当前点数" if retired else MISSING_COST_NOTE
-                out.append(UnitPoints(uid, name_en, None, note, source))
+                prior = _min_points(points_json, historical=True) if retired and include_historical else None
+                out.append(UnitPoints(uid, name_en, None, note, source,
+                                      historical_points=prior,
+                                      historical_points_source=source if prior is not None else None))
             else:
                 out.append(UnitPoints(uid, name_en, pts, None, source))
         return out

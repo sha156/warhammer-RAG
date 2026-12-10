@@ -14,6 +14,13 @@
    "to": "5",
    "strict": true,
    "src": "Faction Pack: World Eaters v1.3 (2026-09-30), PDF p. 7, Datasheets",
+   "source": {
+    "title": "Faction Pack: World Eaters",
+    "version": "1.3",
+    "matched_play_start": "2026-09-30",
+    "page": 7,
+    "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_world_eaters-rxxj1fzeoh-kfx1cectxb.pdf"
+   },
    "source_sha256": "93e29f1b166d2a06fafa37a543890e56ae59c712b73b5a1e26f0a1c1ecf6a8e9"
   },
   {
