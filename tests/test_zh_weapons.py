@@ -24,20 +24,33 @@ LANGUAGE_ACCEPTANCE = json.loads(
     (Path(__file__).parent / "fixtures/chinese_name_recovery.json").read_text("utf-8"))
 
 
+INVENTORY = Path("db_sources/blacklibrary/units.json")
+F3_PROMOTION = LANGUAGE_ACCEPTANCE["f3_promotion"]
+
+
 @pytest.fixture(scope="module")
-def normal_language_db(tmp_path_factory):
+def language_sources():
+    """Accept the original pinned sources or the approved F3 asset bundle."""
+    original = {Path(rel): digest for rel, digest in LANGUAGE_ACCEPTANCE["source_sha256"].items()}
+    assert all(path.is_file() for path in original), "Required localization source evidence missing"
+    sources = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in original}
+    # The F3 promotion receipt records the listing refresh. The detail and
+    # weapon history caches retain their original approved fingerprints.
+    f3 = {**original, INVENTORY: F3_PROMOTION["inventory_sha256"]}
+    assert sources in (original, f3), "Source drift requires review"
+    return sources
+
+
+@pytest.fixture(scope="module")
+def normal_language_db(tmp_path_factory, language_sources):
     """Normal offline projection on a private copy, with frozen source evidence."""
     from db_compile.update import UpdateConfig, stage_zh_details, stage_zh_weapons
 
-    sources = {Path(rel): digest for rel, digest in LANGUAGE_ACCEPTANCE["source_sha256"].items()}
-    assert all(path.exists() for path in sources), "Required localization source evidence missing"
-    assert {str(p).replace("\\", "/"): hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in sources} == LANGUAGE_ACCEPTANCE["source_sha256"], "Source drift requires review"
     original_db_hash = hashlib.sha256(DB.read_bytes()).hexdigest()
     trial = tmp_path_factory.mktemp("normal-language")
     db = trial / "copy.sqlite"
     shutil.copy2(DB, db)
-    for path in sources:
+    for path in language_sources:
         shutil.copy2(path, trial / path.name)
     cfg = UpdateConfig(db=db, offline=True, blacklibrary_cache=trial / "units.json",
                        blacklibrary_details=trial / "details.json")
@@ -45,7 +58,8 @@ def normal_language_db(tmp_path_factory):
     assert stage_zh_weapons(cfg).ok
     yield db
     assert hashlib.sha256(DB.read_bytes()).hexdigest() == original_db_hash
-    assert all(hashlib.sha256(p.read_bytes()).hexdigest() == digest for p, digest in sources.items())
+    assert all(hashlib.sha256(path.read_bytes()).hexdigest() == digest
+               for path, digest in language_sources.items())
 
 
 def _assert_current_name_coverage(conn):
@@ -308,10 +322,14 @@ def test_active_db_current_names_reconcile():
 @needs_db
 @pytest.mark.parametrize("guard", LANGUAGE_ACCEPTANCE["pending_name_recoveries"],
                          ids=lambda r: r["canonical_id"])
-def test_pending_name_recoveries_keep_accepted_sources_and_unchanged_names(normal_language_db, guard):
-    # Decision C (empty-cell name restore) is unanswered: the source identity
-    # stays accepted and evidenced, but units.name_zh must remain 'before'.
+def test_name_recoveries_keep_accepted_sources_and_reviewed_display_names(
+        normal_language_db, language_sources, guard):
     from db_compile.blacklibrary import _norm_en, load_details
+
+    expected_name = guard["before"]
+    # F3 (PR #98, b6434d55d) approved two display names from this recovery list.
+    if language_sources[INVENTORY] == F3_PROMOTION["inventory_sha256"]:
+        expected_name = F3_PROMOTION["restored_unit_names"].get(guard["canonical_id"], expected_name)
 
     records = [r for r in load_details(Path("db_sources/blacklibrary/details.json"))
                if str(r.get("id")) == guard["source_id"]]
@@ -326,7 +344,7 @@ def test_pending_name_recoveries_keep_accepted_sources_and_unchanged_names(norma
     with closing(sqlite3.connect(normal_language_db)) as conn:
         assert conn.execute("SELECT faction_id,name_en,name_zh FROM units WHERE id=?",
                             (guard["canonical_id"],)).fetchone() == (
-            guard["faction_id"], guard["canonical_name_en"], guard["before"])
+            guard["faction_id"], guard["canonical_name_en"], expected_name)
         assert conn.execute("SELECT * FROM blacklibrary_detail_identity WHERE canonical_id=?",
                             (guard["canonical_id"],)).fetchone() == (
             guard["canonical_id"], guard["source_id"], guard["source_name_en"],
@@ -336,7 +354,7 @@ def test_pending_name_recoveries_keep_accepted_sources_and_unchanged_names(norma
 
 
 @needs_db
-def test_fallback_source_absence_and_ambiguity_remain_exact(normal_language_db):
+def test_fallback_source_absence_and_ambiguity_remain_exact(normal_language_db, language_sources):
     from db_compile.blacklibrary import _norm_en, load_details
     from db_compile.blacklibrary_scope import POLICY, reviewed_empty_listing
 
@@ -349,12 +367,16 @@ def test_fallback_source_absence_and_ambiguity_remain_exact(normal_language_db):
         for w in ((r.get("detail") or {}).get(kind) or []))] == (
         evidence["literal_twin_boltgun_details_ids"])
     assert [r["id"] for r in details if "双联爆弹枪" in json.dumps(r, ensure_ascii=False)] == [1265]
-    inventory = json.loads(Path("db_sources/blacklibrary/units.json").read_text("utf-8"))
-    bike = [r for r in inventory if _norm_en(r.get("unitEnglishName")) == "captainonbike"]
-    assert bike == [evidence["inventory"]]
+    inventory = json.loads(INVENTORY.read_text("utf-8"))
+    bike, = [r for r in inventory if _norm_en(r.get("unitEnglishName")) == "captainonbike"]
+    if language_sources[INVENTORY] == F3_PROMOTION["inventory_sha256"]:
+        listing = json.dumps(bike, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        assert hashlib.sha256(listing.encode("utf-8")).hexdigest() == F3_PROMOTION["bike_listing_sha256"]
+    else:
+        assert bike == evidence["inventory"]
     # The named inventory listing exists, but is not an accepted full detail or
     # a reviewed empty-listing exclusion. A source gap is not proof of legality.
-    assert reviewed_empty_listing(bike[0]) is None
+    assert reviewed_empty_listing(bike) is None
     history = json.loads(Path("db_sources/blacklibrary/weapon_names_history.json").read_text("utf-8"))
     assert [r["guard"][0] for r in history["records"] if r["guard"][1] == "000002702"] == (
         evidence["history_weapon_ids"])

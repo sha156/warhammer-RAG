@@ -75,7 +75,8 @@ def test_points_badge_is_not_universally_empty_on_the_real_db():
     rows = [(uid, pj) for uid, pj in rows if uid in current]
     total = len(rows)
     non_null = sum(1 for uid, pj in rows if _min_points(pj) is not None)
-    assert total > 1000, "库里单位数异常，用例前提失效"
+    # The approved F3 refresh (PR #112) reduced current membership to 997.
+    assert total >= 997, f"当前官方单位清单不完整：{total} 个单位"
     assert non_null == total, f"当前官方单位点数缺失：{non_null}/{total}"
 
 
