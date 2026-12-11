@@ -80,3 +80,6 @@ db_sources/bsdata/
 
 # from_db 生成的数值漂移 QA 报告（每次重生成，不入库）
 wiki/factions/_from_db_drift.md
+
+# Project-local GNHF source, dependencies, and build
+/.gnhf-local/

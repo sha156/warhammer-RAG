@@ -1,0 +1,6 @@
+{
+  "upstream": "https://github.com/kunchenguid/gnhf.git",
+  "commit": "98d6a5f3d588ee6e241558f06dfc0d495e6354d6",
+  "patchSha256": "c98f5e58031370cf01831e1dc4232c776932c445336c225edea0c3ef45fd0732",
+  "pnpmVersion": "11.1.1"
+}

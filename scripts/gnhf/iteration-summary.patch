@@ -1,0 +1,83 @@
+diff --git a/src/templates/iteration-prompt.test.ts b/src/templates/iteration-prompt.test.ts
+index 1edef44..2887a66 100644
+--- a/src/templates/iteration-prompt.test.ts
++++ b/src/templates/iteration-prompt.test.ts
+@@ -1,8 +1,64 @@
+ import { describe, it, expect } from "vitest";
+ import { buildIterationPrompt } from "./iteration-prompt.js";
+-import { CONVENTIONAL_COMMIT_MESSAGE } from "../core/commit-message.js";
++import {
++  buildCommitMessage,
++  CONVENTIONAL_COMMIT_MESSAGE,
++} from "../core/commit-message.js";
+ 
+ describe("buildIterationPrompt", () => {
++  it("asks for an unprefixed subject describing the actual diff", () => {
++    const result = buildIterationPrompt({
++      n: 1,
++      runId: "run-1",
++      prompt: "test",
++    });
++
++    expect(result).toContain("concise imperative commit subject");
++    expect(result).toContain("Do not add a type or scope prefix");
++    expect(result).toContain("Describe report changes in report-only diffs");
++    expect(result).toContain(
++      "name the material changes in the diff instead of a generic handoff",
++    );
++    expect(result).toContain("Otherwise set success=false");
++  });
++
++  it.each([
++    {
++      summary: "record restore verification in the archive report",
++      changes: ["Documented the restore verification"],
++      type: "docs",
++      expected:
++        "docs(archive): record restore verification in the archive report",
++    },
++    {
++      summary: "retry restore on a transient lock",
++      changes: ["Added a retry on transient locks", "Updated the handoff"],
++      type: "fix",
++      expected: "fix(archive): retry restore on a transient lock",
++    },
++  ])(
++    "uses the submitted subject for $summary",
++    ({ summary, changes, type, expected }) => {
++      const output = {
++        success: true,
++        summary,
++        key_changes_made: changes,
++        key_learnings: [],
++        type,
++        scope: "archive",
++      };
++
++      expect(buildCommitMessage(undefined, output, { iteration: 1 })).toBe(
++        "gnhf 1: " + summary,
++      );
++      expect(
++        buildCommitMessage(CONVENTIONAL_COMMIT_MESSAGE, output, {
++          iteration: 1,
++        }),
++      ).toBe(expected);
++    },
++  );
++
+   it("includes the iteration number", () => {
+     const result = buildIterationPrompt({
+       n: 3,
+diff --git a/src/templates/iteration-prompt.ts b/src/templates/iteration-prompt.ts
+index bc67b84..7f7db8f 100644
+--- a/src/templates/iteration-prompt.ts
++++ b/src/templates/iteration-prompt.ts
+@@ -12,7 +12,7 @@ export function buildIterationPrompt(params: {
+ }): string {
+   const outputFields = [
+     "- success: whether you were able to make a meaningful contribution that got us closer towards the objective. setting this to false means any code change you made should be discarded. A complete no-op iteration (no file changes AND no new meaningful learnings worth recording) is not a success - set success=false so the run can halt rather than spin on no-op iterations",
+-    "- summary: a concise one-sentence summary of the accomplishment in this iteration",
++    "- summary: If files changed, write one concise imperative commit subject describing the actual changes. Do not add a type or scope prefix. Describe report changes in report-only diffs. If code changed alongside a handoff, name the material changes in the diff instead of a generic handoff or 'no additional edits' summary. If no files changed, summarize a meaningful new finding if there was one. Otherwise set success=false.",
+     "- key_changes_made: an array of descriptions for key changes you made. don't group this by file - group by logical units of work. don't describe activities - describe material outcomes",
+     "- key_learnings: an array of new learnings that were surprising, weren't captured by previous notes and would be informative for future iterations",
+   ];
