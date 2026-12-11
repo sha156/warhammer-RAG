@@ -25,19 +25,34 @@ LANGUAGE_ACCEPTANCE = json.loads(
 
 
 INVENTORY = Path("db_sources/blacklibrary/units.json")
+DETAILS = Path("db_sources/blacklibrary/details.json")
 F3_PROMOTION = LANGUAGE_ACCEPTANCE["f3_promotion"]
+F6_DETAILS_SHA256 = LANGUAGE_ACCEPTANCE["f6_promotion"]["details_sha256"]
+
+
+def _verify_language_bundle(sources):
+    original = {Path(rel): digest for rel, digest in LANGUAGE_ACCEPTANCE["source_sha256"].items()}
+    # F3 refreshed the listing. F6 adopted the verified detail for identity 2904.
+    f3 = {**original, INVENTORY: F3_PROMOTION["inventory_sha256"]}
+    f6 = {**f3, DETAILS: F6_DETAILS_SHA256}
+    assert sources in (original, f3, f6), "Source drift requires review"
+
+
+def test_approved_f6_detail_requires_its_matching_listing():
+    original = {Path(rel): digest for rel, digest in LANGUAGE_ACCEPTANCE["source_sha256"].items()}
+    candidate = {**original, DETAILS: F6_DETAILS_SHA256}
+    with pytest.raises(AssertionError, match="Source drift requires review"):
+        _verify_language_bundle(candidate)
+    _verify_language_bundle({**candidate, INVENTORY: F3_PROMOTION["inventory_sha256"]})
 
 
 @pytest.fixture(scope="module")
 def language_sources():
-    """Accept the original pinned sources or the approved F3 asset bundle."""
-    original = {Path(rel): digest for rel, digest in LANGUAGE_ACCEPTANCE["source_sha256"].items()}
-    assert all(path.is_file() for path in original), "Required localization source evidence missing"
-    sources = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in original}
-    # The F3 promotion receipt records the listing refresh. The detail and
-    # weapon history caches retain their original approved fingerprints.
-    f3 = {**original, INVENTORY: F3_PROMOTION["inventory_sha256"]}
-    assert sources in (original, f3), "Source drift requires review"
+    """Accept the exact original, F3, or F6 source bundle."""
+    paths = [Path(rel) for rel in LANGUAGE_ACCEPTANCE["source_sha256"]]
+    assert all(path.is_file() for path in paths), "Required localization source evidence missing"
+    sources = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in paths}
+    _verify_language_bundle(sources)
     return sources
 
 
@@ -60,6 +75,19 @@ def normal_language_db(tmp_path_factory, language_sources):
     assert hashlib.sha256(DB.read_bytes()).hexdigest() == original_db_hash
     assert all(hashlib.sha256(path.read_bytes()).hexdigest() == digest
                for path, digest in language_sources.items())
+
+
+@needs_db
+def test_approved_detail_2904_projects_only_with_the_f6_bundle(normal_language_db, language_sources):
+    f6 = language_sources[DETAILS] == F6_DETAILS_SHA256
+    with closing(sqlite3.connect(normal_language_db)) as conn:
+        binding = conn.execute("SELECT canonical_id,source_id FROM blacklibrary_detail_identity "
+                               "WHERE canonical_id=? OR source_id=?", ("000000148", "2904")).fetchall()
+        assert binding == ([("000000148", "2904")] if f6 else [])
+        if f6:
+            detail, = conn.execute("SELECT name_zh FROM unit_zh_detail WHERE canonical_id=?",
+                                   ("000000148",))
+            assert detail == ("帝国星际战士【传奇】",)
 
 
 def _assert_current_name_coverage(conn):
@@ -331,10 +359,15 @@ def test_name_recoveries_keep_accepted_sources_and_reviewed_display_names(
     if language_sources[INVENTORY] == F3_PROMOTION["inventory_sha256"]:
         expected_name = F3_PROMOTION["restored_unit_names"].get(guard["canonical_id"], expected_name)
 
-    records = [r for r in load_details(Path("db_sources/blacklibrary/details.json"))
+    records = [r for r in load_details(DETAILS)
                if str(r.get("id")) == guard["source_id"]]
     assert len(records) == 1
     record = records[0]
+    if language_sources[DETAILS] == F6_DETAILS_SHA256:
+        # The approved F6 snapshot retained these rows with one new provenance layer.
+        provenance = record["provenance"]
+        assert provenance["status"] == "retained_previous_cache"
+        record = {**record, "provenance": provenance["previous"]}
     assert hashlib.sha256(json.dumps(record, ensure_ascii=False, sort_keys=True,
                                      separators=(",", ":")).encode("utf-8")).hexdigest() == (
         guard["source_record_sha256"])
@@ -360,7 +393,7 @@ def test_fallback_source_absence_and_ambiguity_remain_exact(normal_language_db, 
 
     evidence = LANGUAGE_ACCEPTANCE["source_evidence"]
     assert hashlib.sha256(POLICY.read_bytes()).hexdigest() == evidence["listing_policy_sha256"]
-    details = load_details(Path("db_sources/blacklibrary/details.json"))
+    details = load_details(DETAILS)
     assert [r["id"] for r in details if _norm_en(r.get("name_en")) == "captainonbike"] == evidence["details_ids"]
     assert [r["id"] for r in details if any(
         w.get("name") == "双联爆弹枪" for kind in ("射击武器", "近战武器")

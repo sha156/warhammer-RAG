@@ -13,6 +13,9 @@
       "000000044": "拾荒小子"
     }
   },
+  "f6_promotion": {
+    "details_sha256": "5b1fbe256a21862a5e33a20cfbfcef5cecea1c2df19800e99e0443abced46bdd"
+  },
   "recovery": {
     "canonical": {
       "id": "000001542",
