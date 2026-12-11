@@ -70,7 +70,7 @@ Page numbers refer to physical PDF pages. Each row's exact previous and proposed
 | 23 | Faction Pack: Emperor's Children | EN v1.0 → v1.3. Versus v1.2, EN p. 3 changes Frantic Focus from a Strength bonus to a Battleline Sustained Hits effect. EN pp. 9–10 revise stratagem/datasheet updates. | Reuse reviewed September field mappings and record ZH's different printed date. |
 | 24 | Faction Pack: Genestealer Cults | EN v1.0 → v1.1 pp. 7–8 changes Cult Ambush exclusions and stratagem timings/distances. ZH v1.1 retained. | Adopt as scoped army-rule and stratagem evidence. |
 | 25 | Faction Pack: Grey Knights | EN v1.0 → v1.2. Since v1.1, EN pp. 9–10 change toughness/weapon profiles, Voldus, Stormraven and a Sigil FAQ. Shifted Legends pp. 13–14 add Frame to the Relic Razorback. ZH v1.2 retained. | Reuse the verified September amendment ledger with its mode labels. |
-| 26 | Faction Pack: Imperial Agents | EN v1.0 → v1.3. Compared with v1.2, EN/ZH pp. 6–7 Aquila removed, old pp. 10–11 → new pp. 8–9 include Neural Shredder, Immolator and Vindicare changes. | Reuse F5.5 scoped review. Keep Aquila lifecycle unresolved because current MFM still lists it. |
+| 26 | Faction Pack: Imperial Agents | EN v1.0 → v1.3. Compared with v1.2, EN/ZH pp. 6–7 Aquila removed, old pp. 10–11 → new pp. 8–9 include Neural Shredder, Immolator and Vindicare changes. | Owner decision preserves Aquila `000004174`, official current MFM tiers and the EN/ZH historical card. Current Aquila rule body is unverified. F5 owns newer scoped evidence and the other Imperial Agents fields. |
 | 27 | Faction Pack: Imperial Knights | EN v1.0 → v1.2 p. 5 changes Freeblade Company enhancement text, and p. 27 adds Dauntless Defenders marker/defensive-line rules. | Adopt as scoped detachment/enhancement evidence. |
 | 28 | Faction Pack: Leagues of Votann | EN v1.0 → v1.2. Compared with v1.1, EN/ZH p. 11 changes a transport stratagem trigger, Dêlvewerke Navigator and the Arkanyst Evaluator FAQ. | Stage October p. 11 fields with their exact owners. |
 | 29 | Faction Pack: Necrons | EN v1.0 → v1.3. Compared with v1.2, EN pp. 32–35 add Frame to Seraptek and Gauss Pylon. ZH remains v1.2. | Reuse EN keyword evidence. Keep ZH separately versioned. |
@@ -98,7 +98,7 @@ Page numbers refer to physical PDF pages. Each row's exact previous and proposed
 2. **Current Auric Champions.** Supply the authorized current detachment rule and enhancement pages, including both *Superior Creation* and *Inspirational Exemplar*, plus *Martial Philosopher*'s historical disposition if supported. To resolve reused `000009987002`, include the current Lions of the Emperor *Lightning Descent* page. The owner needs to approve a versioned identity mapping preserving the three historical stored IDs. Both Printed Product Update p. 1 corrections are already available in EN/ZH.
 3. **Current Dawneagle attachment carriers.** Supply the current official Dawneagle full card including Core Abilities and Leader panel, current Vertus and Gyrfalcon cards, and their official localized names/cards where available. Specify the authorized attachment projection before changing existing stored identity. Current MFM already verifies the two attachment names and their separately scoped points.
 4. **Custodes scope and historical ambiguities.** Supply the current official digital Imperial Armour pages for Orion and Ares, the official Legends sheets for the named roster moves, and the current Boarding Actions rules and mode precedences if in scope. Supply the controlling current Vertus Hurricane Bolter profile or official clarification of historical Pack EN p. 35's contradictory S values. Confirm the current Codex/app effective revision and material licensed for derived content.
-5. **Withdrawn Pack successors and translations.** For #14, #21, #30 and #31, supply the authorized current matched-play replacement or explicit scope/withdrawal notice. For #15, #19, #32 the EN Legends replacement is verified. The current non-Legends sections and any corresponding official ZH Legends bodies remain open. Supply the official ZH Titanicus rule page and any newer localized Necrons and T’au pages if bilingual revision parity is required. To resolve Sororitas #08's mixed Command-phase/battle-round wording, supply the corrected ZH Desperate for Redemption entry or an official clarification. For Aquila, supply the controlling current roster ruling or the reinstated EN/ZH datasheet. October Pack removal and current MFM retention are both evidenced.
+5. **Withdrawn Pack successors and translations.** For #14, #21, #30 and #31, supply the authorized current matched-play replacement or explicit scope/withdrawal notice. For #15, #19, #32 the EN Legends replacement is verified. The current non-Legends sections and any corresponding official ZH Legends bodies remain open. Supply the official ZH Titanicus rule page and any newer localized Necrons and T’au pages if bilingual revision parity is required. To resolve Sororitas #08's mixed Command-phase/battle-round wording, supply the corrected ZH Desperate for Redemption entry or an official clarification. For Aquila, supply the controlling current EN/ZH datasheet. The owner has ruled on preservation of the unit and its official price, and the October Pack removal and current MFM retention are both evidenced.
 6. **Downstream adoption scope.** For newly reviewed non-Custodes rules supply any required carrier mapping decisions, precedence where versions conflict and owner approval for the selected PDF/retrieval rules. Same-URL historical comparisons use the retained bytes. An earlier body is necessary for any claimed content change in additions that lack an earlier source, including a comparison against Space Marines Printed Product Updates v1.0 if requested.
 
 ## Verification and integration
@@ -116,3 +116,46 @@ $env:F4_CUSTODIAN_GUARD_STAGE = 'D:/Project/f-scratch/f4/source-adoption-2026121
 Invoke `scripts/stage_f4_custodian_guard_preview.py --stage` with a fresh input directory to produce another receipt. The existing F3 rehearsal showed the 3,403-entry candidate FAISS index with 1,127 Black Library documents and the copied wiki handoffs. Those receipts remain the integration baseline. A later adoption can regenerate only affected scoped wiki pages with their source labels, compare the diff on copies, and verify that historical material stays out of current retrieval. The scratch work in this slice did not require a new wiki build, FAISS rebuild, live benchmark or scheduler run.
 
 [Packet verification](/D:/Project/f-scratch/f4/source-adoption-20261210/verification.json) · [Focused JUnit](/D:/Project/f-scratch/f4/source-adoption-20261210/focused.xml) · [F3 copied wiki replay](/D:/Project/f-scratch/f3/wiki-handoff-replay-t3-c5ba9dbd/clean-replay.log) · [F3 copied index check](/D:/Project/f-scratch/f3/20261207T092658Z/integrated/vector-refresh-verification.txt) · [F4 history acceptance](/D:/f4i-a5fa6fe2-20261210/REPORT.md)
+
+## Approved staging on copies
+
+The stage verifies the pinned decision packet and all 139 retained PDF bodies, then materializes a new standalone corpus under the scratch directory. Each listing records its disposition, archived old and new sources and locale-specific output counts. The archive preserves the PDF bytes, original scope and printed version or effective date where available. The original page diffs remain alongside the decisions. Default keyword search selects only general rules in the requested language. Historical Packs, Legends, Imperial Armour, matched-play excerpts, errata, points, previews and each event mode require explicit selection before BM25 scoring. Querying an event mode selects that mode alone.
+
+| Search scope | EN | ZH |
+| --- | ---: | ---: |
+| General rules | 1 | 1 |
+| Historical Packs and Aquila card | 466 | 159 |
+| Legends | 70 | 0 |
+| Scoped matched play | 15 | 13 |
+| Imperial Armour | 2 | 0 |
+| Errata and separately tagged official Leader-panel evidence | 6 | 5 |
+| Points | 3 | 0 |
+| Public preview | 1 | 0 |
+| Event companions, across four modes | 6 | 6 |
+| **Total** | **570** | **184** |
+
+The 754 query documents come from 51 PDFs and supplemental evidence. Two image-only Deathwatch p. 7 bodies remain available in the archive. Six reference listings (02, 03, 06, 07, 37, 38), eleven reuse listings (08, 10, 13, 16, 18, 20, 23, 25, 29, 34, 36), and the Armageddon alias (41) produce zero query documents. The affected excerpts cover reviewed changes. The archive carries the surrounding pages and earlier revisions. The Imperial Knights *Run Them Through!* target differs between EN p. 27 and ZH p. 9. Votann's Hekaton transport requirement differs between locales at p. 11. The Space Marines Eradicator weapon update is present only on ZH p. 1. Those fields remain unbound pending official clarification or authorized current card mapping.
+
+Aquila's F3 identity binds to the frozen DB copy. MFM primary ordinals 20–21 give 110 points for five models and 210 points for ten models. Allied ordinals 57–58 carry the same prices in their own section. The prior v1.2 EN/ZH card is searchable in history at pp. 6–7. Guard is searchable as an official public preview, with official prices in points and the community-mirror candidate ID confined to the receipt and manifest. Auric and Dawneagle have searchable corrections and MFM evidence. Their current canonical carriers remain blocked. The stage inserts zero current cards and zero mirror-only numerical profiles.
+
+Run from the checkout root. `dry-run` verifies and calculates the prospective manifest. `stage` requires a fresh scratch destination and publishes it after successful verification. A failed stage leaves the destination absent. The query command consumes an explicitly selected bundle.
+
+```powershell
+$Py = 'D:/Project/py/RAG/.venv/Scripts/python.exe'
+$Packet = 'D:/Project/f-scratch/f4/source-adoption-20261210'
+$Inputs = @(
+    '--evidence', $Packet,
+    '--agents-mfm', 'D:/Project/f-scratch/f3/answer-quality-20261210/mfm-nov29/imperial-agents.html',
+    '--errata-receipt', 'D:/Project/f-scratch/f4/printed-errata-20261210/stage/custodes-printed-errata.json'
+)
+& $Py -B -m scripts.stage_f3_f4_source_adoption dry-run @Inputs
+& $Py -B -m scripts.stage_f3_f4_source_adoption stage @Inputs --output "$Packet/replay"
+& $Py -B -m scripts.stage_f3_f4_source_adoption query --bundle "$Packet/replay" --locale en --scope points --listing 26 'Aquila Kill Team'
+& $Py -B -m scripts.stage_f3_f4_source_adoption query --bundle "$Packet/replay" --locale zh --scope history --listing 26 '天鹰杀戮小队'
+```
+
+One proposed integration is to feed the verified bundle selector into the existing copied F3 retrieval rehearsal, with locale and scope selection before ranking. Use the packet's exact same-asset and replacement mappings to avoid duplicate citations. Keep pricing and history independently selectable. A copied wiki replay can use affected verified excerpts and their labels after the relevant carrier and precedence decisions. The standalone BM25 query provides the copy acceptance for this stage. The earlier F3 wiki and FAISS rehearsals remain the comparison baseline. Any runtime routing, index replacement, or canonical import requires its own review.
+
+The original run passed 90 focused tests and verified seven command-line queries. The final 20-test source-staging run rechecked the original inputs and archive hashes, the query scopes and the drift failures. The checkout policy uses LF line endings. The replay matches the saved manifest apart from the policy file hash, with identical policy content after line-ending normalization and identical corpus bytes.
+
+[Staged per-listing manifest](/D:/Project/f-scratch/f4/source-adoption-20261210/approved-stage-v1/adoption-manifest.json) · [Stage receipt](/D:/Project/f-scratch/f4/source-adoption-20261210/approved-stage-v1-receipt.json) · [Query and frozen-copy verification](/D:/Project/f-scratch/f4/source-adoption-20261210/approved-stage-v1-query-verification.json) · [Original focused JUnit](/D:/Project/f-scratch/f4/source-adoption-20261210/approved-stage-v1-focused.xml) · [Final source-staging JUnit](/D:/Project/f-scratch/f4/source-adoption-20261210/approved-stage-v1-resume-final-focused.xml)

@@ -1,0 +1,126 @@
+﻿{
+  "version": 1,
+  "packet_sha256": "8993de1b618b396a203d358d0b74b0a6457d3845b14e304799fbeceddf8a13b8",
+  "inventory_sha256": "0f4fbead65b756165f2e3e19fa9860649c8a8eaaaf4c82d45c6a3be618648249",
+  "dispositions": {
+    "01": "errata", "02": "reference", "03": "reference", "04": "legends", "05": "legends",
+    "06": "reference", "07": "reference", "08": "reuse", "09": "history", "10": "reuse",
+    "11": "scoped", "12": "scoped", "13": "reuse", "14": "history", "15": "history",
+    "16": "reuse", "17": "scoped", "18": "reuse", "19": "history", "20": "reuse",
+    "21": "history", "22": "scoped", "23": "reuse", "24": "scoped", "25": "reuse",
+    "26": "preserve_aquila", "27": "scoped", "28": "scoped", "29": "reuse", "30": "history",
+    "31": "history", "32": "history", "33": "scoped", "34": "reuse", "35": "scoped",
+    "36": "reuse", "37": "reference", "38": "reference", "39": "errata", "40": "legends",
+    "41": "alias", "42": "general", "43": "event_dominatus", "44": "event_doubles",
+    "45": "event_companion", "46": "event_teams"
+  },
+  "legends_anchors": {"04": [15, 11, 20], "05": [19, 12, 6], "40": [32, 10, 36]},
+  "unresolved": {
+    "01": "The two current carriers are blocked. See the staged Custodes errata receipt and the owner source requests.",
+    "08": "Chinese v1.4 p. 13 retains both timing phrases. Requires a corrected Desperate for Redemption entry or official clarification.",
+    "09": "Historical EN p. 35 conflicts on Hurricane Bolter Strength. Requires controlling current Vertus profile or official clarification.",
+    "14": "Current matched-play Black Templars replacement or withdrawal ruling required.",
+    "15": "Current non-Legends Blood Angels material and a separate official Chinese Legends replacement required.",
+    "19": "Current non-Legends Dark Angels material and a separate official Chinese Legends replacement required.",
+    "21": "Current matched-play Deathwatch replacement or withdrawal ruling required.",
+    "26": "Preserve 000004174 and the official MFM price tiers. The current Aquila body requires its controlling official datasheet. Any newer scoped evidence has its own authority and belongs to the F5 reconciliation.",
+    "27": "The Run Them Through! target is inconsistent on EN p. 27 and ZH p. 9. Requires official clarification of move versus fight.",
+    "28": "Hekaton transport wording differs by locale on p. 11. Requires confirmation of the Infantry restriction. The reviewed three October changes are scoped separately.",
+    "29": "The Chinese source is v1.2. Requires official Chinese pages for the English v1.3 changes.",
+    "30": "Current matched-play Orks replacement or withdrawal ruling required. Current points are separate.",
+    "31": "Current matched-play Space Marines replacement or withdrawal ruling required. Row 39 supplies scoped errata.",
+    "32": "Current non-Legends Space Wolves material and a separate official Chinese Legends replacement required.",
+    "33": "The Chinese source is v1.1. Requires official Chinese pages for the English v1.2 changes.",
+    "39": "The Eradicator weapon amendment is present only on ZH p. 1 in these copies. Requires current card binding and a locale-specific ruling before projection. The other changes are scoped errata citations."
+  },
+  "claims": {
+    "01": [
+      ["en", 1, "errata", "Superior Creation Enhancement", "Auric Champions Superior Creation is limited to Adeptus Custodes Infantry and once per battle per army. At the end of the phase in which the model was destroyed, a 2+ on a D6 returns it unengaged as close as possible to its former position with 3 wounds remaining."],
+      ["en", 1, "errata", "Shield-Captain on Dawneagle Jetbike", "The Shield-Captain on Dawneagle Jetbike gains Leader in Core Abilities."],
+      ["zh", 1, "errata", "超凡造物强化", "金甲勇士超凡造物仅限帝皇禁军步兵。每支军队每场一次，在模型被摧毁的阶段结束时掷出 2+，使其以 3 点剩余耐伤返回，尽可能靠近被摧毁的位置且不处于交战状态。"],
+      ["zh", 1, "errata", "晨鹰喷气摩托盾卫连长", "晨鹰喷气摩托盾卫连长的核心技能增加领袖。"]
+    ],
+    "11": [["en", 2, "matched_play", "Take and Hold", "Adeptus Titanicus Towering Example skips detachment selection, allows a Titanicus model without Character to be Warlord and sets Take and Hold as the force disposition."]],
+    "12": [
+      ["en", 30, "matched_play", "Agile Manoeuvres, Sudden Strike", "Aeldari Sudden Strike triggers when an eligible unit ends a charge move. Its models can pile in or consolidate up to 6 inches until the end of the turn."],
+      ["en", 32, "matched_play", "Ride the Wind", "Windrider Host Ride the Wind allows Asuryani Mounted or Vyper units to make an ingress move in the first battle round."],
+      ["zh", 26, "matched_play", "敏捷机动，突然袭击", "突然袭击在合格单位完成冲锋移动时触发，该单位模型在本回合结束前可进行最多 6 英寸的堆进或集结。"],
+      ["zh", 28, "matched_play", "驭风而行", "驭风者军团分遣队的驭风而行允许方舟灵族骑乘或蝮蛇战车单位在第一战斗轮次进行入场移动。"]
+    ],
+    "17": [
+      ["en", 25, "matched_play", "Storm of Darkness Stratagem", "Storm of Darkness triggers after enemy target selection in the opposing Shooting phase or the Fight phase. The unit gains Stealth and melee attacks against it take a hit penalty of 1."],
+      ["en", 26, "matched_play", "Darkflame Lance", "Knight Ruinator Darkflame Lance has Ignores Cover and Torrent. Its profile is range 18 inches, D6+6 attacks, N/A BS, S8, AP -1 and D2."],
+      ["zh", 7, "matched_play", "黑暗风暴计谋", "黑暗风暴在对手的射击阶段或近战阶段中，敌方单位选择目标后触发。己方目标单位获得隐匿，针对其的近战命中掷骰减 1。"],
+      ["zh", 8, "matched_play", "黑炎光矛武器", "毁灭者骑士的黑炎光矛具有无视掩体和洪流。攻击范围 18 英寸，A D6+6，BS 不适用，S 8，AP -1，D 2。"]
+    ],
+    "22": [
+      ["en", 8, "matched_play", "Aerialists ability", "Drukhari Venom Aerialists can pick a qualifying infantry unit at the end of the Fight phase. It permits embarkation in the turn the unit disembarked."],
+      ["zh", 8, "matched_play", "空中飞人技能", "毒液飞艇的空中飞人技能允许符合条件的单位在脱离该运输工具的同一回合重新搭乘。"],
+      ["en", 9, "legends", "RAVEN STRIKE FIGHTER", "In Drukhari v1.2 the Legends Raven Strike Fighter keyword list omits Frame."],
+      ["en", 11, "legends", "REAPER", "In Drukhari v1.2 the Legends Reaper keyword list omits Frame."],
+      ["en", 13, "legends", "TANTALUS", "In Drukhari v1.2 the Legends Tantalus keyword list omits Frame."]
+    ],
+    "24": [
+      ["en", 7, "matched_play", "Cult Ambush", "Genestealer Cults Cult Ambush excludes attached Character models from its eligibility and Starting Strength calculation."],
+      ["en", 8, "matched_play", "Rapid Feint Stratagem", "The Faction Pack changes the Rapid Feint target distance from 9 to 8 inches."],
+      ["zh", 7, "matched_play", "教派伏兵", "教派伏兵判定技能资格和初始兵力时排除附属角色模型。"],
+      ["zh", 8, "matched_play", "快速佯攻计谋", "快速佯攻计谋的目标距离由 9 英寸改为 8 英寸。"]
+    ],
+    "27": [
+      ["en", 27, "matched_play", "Dauntless Defenders", "Imperial Knights Gate Warden Lance Dauntless Defenders sets two objectives as foundations at the start of the first battle round, placing a round 40 mm marker in each. A unit is on its defensive line if a model's base or hull crosses a line drawn between the markers."],
+      ["zh", 9, "matched_play", "无畏守护者分遣队规则", "在第一战斗轮次开始时，守门人骑士队选择两个目标作为防御基石并各放置一个 40 毫米圆形标识。模型底座或车体跨越两个标识之间的连线时，其所属单位位于防御线上。"],
+      ["en", 5, "matched_play", "Mysterious Guardian", "Freeblade Company Mysterious Guardian is limited to an Imperial Knights model and once per battle per army. At the end of the opponent's turn an unengaged unit can enter Strategic Reserves, gain Deep Strike until its next Shooting phase begins, and must make an ingress move in its next Movement phase, including its first turn."],
+      ["zh", 5, "matched_play", "神秘守护者", "自由之刃连队的神秘守护者仅限帝国骑士模型，每支军队每场战斗限一次。在对手回合结束时，不处于交战状态的单位可进入战略预备队，并获得深入打击直到己方下个射击阶段开始。该单位必须在己方下个移动阶段进行入场移动，包括首个回合。"]
+    ],
+    "28": [
+      ["en", 11, "matched_play", "Navigator Enhancement", "Dêlvewerke Navigator returns one destroyed non-Character model and up to one more non-Character model per two YP spent."],
+      ["en", 11, "matched_play", "Science Guild Support", "Arkanyst Evaluator Science Guild Support does not grant Lone Operative when the only nearby unit is another Arkanyst Evaluator."],
+      ["en", 11, "matched_play", "Secure Positions Stratagem", "Brandfast Oathband Secure Positions triggers at the end of any of your phases, targeting a friendly Leagues of Votann Transport. An embarked Leagues of Votann unit can disembark wholly within 6 inches of it and cannot charge that turn."],
+      ["zh", 11, "matched_play", "科技行会支援", "如果距炼金士评估师 3 英寸内唯一其他单位是另一名炼金士评估师，科技行会支援不会给予独行特工。"],
+      ["zh", 11, "matched_play", "采掘网络导航仪强化", "采掘网络导航仪返还一个被摧毁的非角色模型，每消耗 2YP 可再返还一个被摧毁的非角色模型。"],
+      ["zh", 11, "matched_play", "确立阵地计谋", "极速烙印铁誓团在任意己方阶段结束时选择一个沃坦联盟运输工具。一个搭乘的沃坦联盟单位可以在完全位于该运输工具 6 英寸内脱离，本回合不能冲锋。"]
+    ],
+    "33": [
+      ["en", 19, "matched_play", "Strike Swiftly Enhancement", "T'au Empire Strike Swiftly selects up to two friendly T'au Empire units within 6 inches of the model that lack Scouts, during Resolve Pre-battle Abilities. Their models gain Scouts 6 inches until the end of the battle."],
+      ["en", 13, "imperial_armour", "TIGER SHARK", "The T'au Empire v1.2 Tiger Shark Imperial Armour keyword list omits Frame."],
+      ["en", 15, "imperial_armour", "AX-1-0 TIGER SHARK", "The T'au Empire v1.2 AX-1-0 Tiger Shark Imperial Armour keyword list omits Frame."],
+      ["en", 21, "legends", "ORCA DROPSHIP", "The T'au Empire v1.2 Legends Orca Dropship keyword list omits Frame."],
+      ["en", 27, "legends", "TX42 PIRANHA", "The T'au Empire v1.2 Legends TX42 Piranha keyword list omits Frame."],
+      ["en", 45, "legends", "LONGSTRIKE", "The T'au Empire v1.2 Legends Longstrike keyword list omits Frame."],
+      ["en", 53, "legends", "TETRAS", "The T'au Empire v1.2 Legends Tetras keyword list omits Frame."],
+      ["en", 57, "legends", "BARRACUDA", "The T'au Empire v1.2 Legends Barracuda keyword list omits Frame."]
+    ],
+    "35": [
+      ["en", 21, "matched_play", "Seed Spore Mines", "A Tyranids Biovores unit does not lose hidden when using Seed Spore Mines."],
+      ["zh", 17, "matched_play", "散布孢子雷", "吐菌虫使用散布孢子雷技能时不会失去隐藏状态。"]
+    ],
+    "39": [
+      ["en", 1, "errata", "Righteous Fury Ability", "Space Marines Captain Titus Righteous Fury adds 1 Strength to melee attacks. After fighting he heals D3 wounds, or 2D3 if he destroyed an enemy model that phase."],
+      ["en", 1, "errata", "Iron Father Feirros", "Iron Father Feirros and the Techmarine gain Lone Operative within 3 inches of a friendly Adeptus Astartes Vehicle unit."],
+      ["en", 1, "errata", "Kayvaan Shrike", "Kayvaan Shrike gains Character and Epic Hero. The Librarian in Terminator Armour gains Character."],
+      ["zh", 1, "errata", "正义之怒技能", "泰图斯连长可在近战阶段使用正义之怒，使该单位近战攻击力量加 1。完成近战后，他治疗 D3 点耐伤，若在该阶段摧毁了敌方模型则治疗 2D3 点。"],
+      ["zh", 1, "errata", "钢铁圣父费洛斯", "钢铁圣父费洛斯和技术军士各自在距己方阿斯塔特修会载具单位 3 英寸内时拥有独行特工。"],
+      ["zh", 1, "errata", "凯万·史瑞克", "凯万·史瑞克获得角色和史诗英雄关键词。终结者装甲智库员获得角色关键词。"]
+    ],
+    "43": [
+      ["en", 1, "event_dominatus", "GENERATING COMMAND POINTS", "Dominatus caps non-Core CP gain at 1 per player per battle round, including discarded active Secondary Mission cards."],
+      ["zh", 1, "event_dominatus", "产生指挥点数", "战锤征服中，除核心 CP 外，每名玩家每战斗轮次最多获得 1 CP。"]
+    ],
+    "44": [
+      ["en", 2, "event_doubles", "DETERMINE A LAYOUT", "In Warhammer Doubles the Companion recommends rotating layouts A, B and C in order across rounds."],
+      ["zh", 2, "event_doubles", "按照顺序使用布局", "战锤双人赛事手册建议按顺序轮换布局 A、B、C。"]
+    ],
+    "45": [
+      ["en", 7, "event_companion", "Terrain Layouts", "The October Warhammer Event Companion uses the latest Chapter Approved Mission Deck and provides three recommended terrain layouts per Primary Mission combination."],
+      ["en", 83, "event_companion", "Wazbom Blastajet", "The October Warhammer Event Companion Base Size Guide gives Wazbom Blastajet a 120 by 92 mm oval base."],
+      ["zh", 7, "event_companion", "每种主要任务组合拥有三种推荐的地形布局", "十月版《战锤赛事手册》采用最新的战团认证任务，每种主要任务组合有三个推荐的地形布局。"],
+      ["zh", 83, "event_companion", "爆炸喷气战机", "十月版《战锤赛事手册》底座尺寸指南将爆炸喷气战机列为 120 × 92 毫米椭圆底座。"]
+    ],
+    "46": [
+      ["en", 1, "event_teams", "GENERATING COMMAND POINTS", "Warhammer Teams caps non-Core CP gain at 1 per player per battle round."],
+      ["en", 2, "event_teams", "DETERMINE ATTACKER AND DEFENDER", "In Warhammer Teams, roll off and let the winner choose Attacker and Defender."],
+      ["zh", 1, "event_teams", "产生指挥点数", "战锤团队中，除核心 CP 外，每名玩家每战斗轮次最多获得 1 CP。"],
+      ["zh", 2, "event_teams", "决定进攻方与防守方", "战锤团队赛事通过拼骰决定进攻方与防守方，胜者选择双方角色。"]
+    ]
+  }
+}
