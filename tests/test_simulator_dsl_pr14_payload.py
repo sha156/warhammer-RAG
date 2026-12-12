@@ -11,6 +11,7 @@
     （half_range）/ 巨兽蛮汉守方 AP 恶化 各至少一条
 """
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -113,13 +114,17 @@ class TestDbReconciliation:
             f"漏编 {sorted(active - covered)} / 多编 {sorted(covered - active)}")
 
     def test_active_ork_enhancements_all_covered(self, entries):
-        con = self._db()
-        active = {r[0] for r in con.execute(
-            "SELECT id FROM enhancements WHERE faction_id='ORK' "
-            "AND COALESCE(fp_status, '') != 'removed_11e'")}
-        con.close()
+        with closing(self._db()) as con:
+            active = {row_id: (name, detachment, status, effects)
+                      for row_id, name, detachment, status, effects in con.execute(
+                          "SELECT id, name, detachment_name, dsl_status, effect_dsl_json "
+                          "FROM enhancements WHERE faction_id='ORK' "
+                          "AND COALESCE(fp_status, '') != 'removed_11e'")}
+        # F6 (PR #106) added Dreadherder as an official preview without DSL effects.
+        preview = active.pop("official-preview-ork-dreadherder", None)
+        assert preview in (None, ("Dreadherder", "Dread Mob", "not_modeled", None))
         covered = {e.row_id for e in entries if e.table == "enhancements"}
-        assert covered == active
+        assert covered == active.keys()
 
     def test_ork_detachments_materialized(self, entries):
         covered = {e.row_id for e in entries if e.table == "abilities"}

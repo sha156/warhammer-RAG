@@ -5,6 +5,17 @@
     "db_sources/blacklibrary/details.json": "665c54c74f13b9ba29b7eb7d93df98c0b5982a9d5afd9907fede439bcf0bedbc",
     "db_sources/blacklibrary/weapon_names_history.json": "d62eb339627ad99a650c1f60052c64b652bdebbb36a90b72f08298a9503f1fb3"
   },
+  "f3_promotion": {
+    "inventory_sha256": "aca496a6e62dba13a01eeb48d6c56fdb450029d2770273d4ff8c61e575c5e4ec",
+    "bike_listing_sha256": "a7c6f299c789fb02aa896565a8b57b2644388f8bc58681adca11563a24dc07ba",
+    "restored_unit_names": {
+      "000000019": "烧烤小子",
+      "000000044": "拾荒小子"
+    }
+  },
+  "f6_promotion": {
+    "details_sha256": "5b1fbe256a21862a5e33a20cfbfcef5cecea1c2df19800e99e0443abced46bdd"
+  },
   "recovery": {
     "canonical": {
       "id": "000001542",

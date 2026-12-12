@@ -7,12 +7,51 @@ Use the same local BGE-M3 snapshot as the existing index, never a different mode
 from __future__ import annotations
 
 import argparse
+from collections import Counter
+from hashlib import sha256
 import json
 import shutil
 from pathlib import Path
 
 import numpy as np
 from langchain_community.vectorstores import FAISS
+
+
+# This staging decision is scoped to one reviewed source/canonical pair, not
+# to a book, a display name, all Legends records, or an MFM membership flag.
+_F3_UNDATED_IDENTITY = {"source": "blacklibrary", "book": "黑图书馆",
+                        "canonical_id": "000000148", "source_id": "2904"}
+
+
+def select_f3_documents(docs):
+    """Opt-in selection on the F6 projection, before embeddings or ranking.
+
+    An undated history receipt is not index metadata. Do not mark the document
+    historical in the shared corpus or make it available via book selection.
+    """
+    selected, excluded = [], []
+    for doc in docs:
+        target = excluded if all(doc.metadata.get(k) == v
+                                 for k, v in _F3_UNDATED_IDENTITY.items()) else selected
+        target.append(doc)
+    if len(excluded) != 1:
+        raise ValueError("F3 staging requires exactly one reviewed Black Library 000000148/2904 document")
+    doc = excluded[0]
+    return selected, {"disposition": "excluded_from_search_pending_effective_date",
+                      "metadata": dict(doc.metadata), "effective_date": None,
+                      "text_sha256": sha256(doc.page_content.encode("utf-8")).hexdigest()}
+
+
+def validate_f3_candidate(selected, documents_by_uuid):
+    """Validate exact Black Library membership and metadata, not vector provenance."""
+    def inventory(docs):
+        return Counter((d.page_content, json.dumps(d.metadata, sort_keys=True)) for d in docs)
+
+    actual = [doc for doc in documents_by_uuid.values()
+              if doc.metadata.get("source") == "blacklibrary"]
+    if inventory(actual) != inventory(selected):
+        raise ValueError("F3 candidate Black Library membership or content differs from staged selection")
+    return len(actual)
 
 
 def refresh(store, docs, embeddings):

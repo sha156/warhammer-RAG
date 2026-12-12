@@ -278,6 +278,46 @@ class TestEntityPageOfficialAbilities:
 
 
 class TestGetKeywordDefinition:
+    @pytest.mark.parametrize(("keyword", "expected"), [
+        ("连击X", "sustained-hits"),
+        ("连击 X", "sustained-hits"),
+        ("连击", "sustained-hits"),
+        ("持续命中D3", "sustained-hits"),
+        ("Sustained Hits 2", "sustained-hits"),
+        ("速射D6+3", "rapid-fire"),
+        ("热熔2", "melta"),
+        ("爆炸 X", "blast"),
+        ("火力平台 2", "firing-deck"),
+        ("Deadly Demise D3", "deadly-demise"),
+        ("横扫X", "cleave"),
+        ("劈砍 X", "cleave"),
+        ("致命一击X", None),
+        ("未知X", None),
+        ("连击 X 的效果", None),
+    ])
+    def test_parameterized_keyword_identity(self, tmp_path, keyword, expected):
+        core_dir = _write_core_rules_fixture(tmp_path)
+        for rule_id, chinese, english, aliases in (
+            ("sustained-hits", "连击", "Sustained Hits", ["持续命中"]),
+            ("rapid-fire", "速射", "Rapid Fire", []),
+            ("melta", "热熔", "Melta", []),
+            ("blast", "爆炸", "Blast", []),
+            ("firing-deck", "火力平台", "Firing Deck", []),
+            ("deadly-demise", "致命破灭", "Deadly Demise", []),
+            ("cleave", "劈砍", "Cleave", ["横扫X", "横扫"]),
+        ):
+            (core_dir / f"{rule_id}.md").write_text(
+                f"---\nid: {rule_id}\nname_zh: {chinese}\nname_en: {english}\n"
+                f"aliases: {json.dumps(aliases, ensure_ascii=False)}\n"
+                f"type: core-rule\n---\n\n{english}\n", encoding="utf-8",
+            )
+
+        result = agent_tools.get_keyword_definition(keyword, core_rules_dir=core_dir)
+
+        assert result["found"] is (expected is not None)
+        if expected is not None:
+            assert result["page"].fm.id == expected
+
     def test_matches_by_filename_slug(self, tmp_path):
         core_dir = _write_core_rules_fixture(tmp_path)
 

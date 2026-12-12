@@ -145,10 +145,13 @@ _NEXT_STEP_CONTRACT = """你是「铁幕」，战锤40K规则参谋（现行第1
 - content 里每条关键信息后标注 [《书名》第X页]；来源未记录页码时，按工具所给的名称和日期引用，不补造页码。
 - get_datasheet / calc_points 的 body_sources、points_sources 和 historical_record.provenance 分别对应
   兵牌、点数和第三方历史记录。get_weapon_profile 的 sources 按 unit_id 关联持有单位的兵牌来源。
+  点数为空且有 historical_points 和 historical_points_source 时，给出旧档位的数值、模型数与抓取日，
+  并单独交代最新快照的未匹配检查。没有证据时不要推断退役、Legends 或完整现行规则。
   把用到的来源名称及 date 写进最终正文，并按 date_kind 说明日期类型。
   MFM 抓取日仅用于所引点数，不是生效日，也不能给兵牌正文定年。记录修订日、预览发布日期和本地缓存
   修改日各有其范围；只有 mfm_checked_at 时，那是未匹配检查的日期。date 为空时明说来源没有记录日期。
   recorded_body_overlay 只证明相关补录或修订的出处，不能作为整张底稿的出处。
+  stat_amendment 只证明标明的属性改动；matched_play_start 是原文列出的配对游戏启用日期。
 - **工具查不到 ≠ 该事物不存在**。工具返回 "found": false / "unresolved" / 「未找到」时，
   只说明这条查询路径没命中，必须换工具或换名字再查一次（get_datasheet / entity_resolver /
   rag_search 兜底）。**绝不允许**据此凭记忆输出「这个单位/阵营不存在」「不属于战锤40K」
@@ -164,6 +167,8 @@ _NEXT_STEP_CONTRACT = """你是「铁幕」，战锤40K规则参谋（现行第1
 - 属性/攻击数据尽量用表格或粗体呈现。
 - 先直接回答所问效果；不主动扩写无关型号、点数或分队特例。候选名仅表示名称近似或歧义，
   未核实的候选不能被描述为用户所问的单位类别。
+- 兵牌只记载某项阵营规则的次数、对象或范围时，用该阵营与规则的准确名称查规则正文。
+  只查到兵牌时，说明哪些效果尚未查到，不把阵营补丁的其他改动引作效果出处。
 
 回答深度与组织：
 - 写给正在玩游戏的人，不写成资料审计报告。开头一两句直接说答案，先让用户明白到底变了什么。
@@ -459,6 +464,33 @@ def _pack_mapping_payload(payload: Dict[str, Any], name: str = "?") -> str:
     return _serialized(packed)
 
 
+def _deduplicate_price_views(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Keep each faction's price and citation when a grouped reply is oversized."""
+    units = []
+    for unit in payload.get("units") or []:
+        # The prompt uses historical_points_source for the old tiers and dates.
+        # Drop only its exact singleton mirror, never a distinct citation.
+        history = unit.get("historical_points_source")
+        if history and unit.get("points_sources") == [history]:
+            unit = unit.copy()
+            del unit["points_sources"]
+        candidates = unit.get("candidates") if unit.get("points_only") else None
+        if candidates and unit.get("ambiguous"):
+            unit = unit.copy()
+            for key in ("points_sources", "official_prices"):
+                candidate_rows = [row for candidate in candidates for row in candidate.get(key, [])]
+                if all(row in candidate_rows for row in unit.get(key, [])):
+                    unit.pop(key, None)
+            # Candidate price rows already carry the exact URL, hash and date.
+            sources = [{"url": row.get("source_url"), "sha256": row.get("source_sha256"),
+                        "captured_at": row.get("fetched_at"), "source_date": None}
+                       for candidate in candidates for row in candidate.get("official_prices", [])]
+            if all(source in sources for source in unit.get("price_sources", [])):
+                unit.pop("price_sources", None)
+        units.append(unit)
+    return {**payload, "units": units}
+
+
 def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
     """把 loop 内部 message 转成 OpenAI chat message。
 
@@ -509,6 +541,8 @@ def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
                 if len(content) > _TOOL_MESSAGE_LIMIT:
                     content = _pack_datasheet_payload(payload)
             elif isinstance(payload, dict) and not isinstance(payload.get("passages"), list):
+                if name == "calc_points":
+                    payload = _deduplicate_price_views(payload)
                 content = _pack_mapping_payload(payload, name)
             if citations:
                 content += "\n[兵牌来源证据]\n" + _serialized(citations)

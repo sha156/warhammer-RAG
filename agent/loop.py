@@ -20,7 +20,7 @@ from agent.context import SessionContext
 from agent.answer_notes import clean_answer, distinct_notes, public_note, qualify_answer
 from agent.public_errors import (PublicActionError, PublicToolContractError,
                                  public_failure, public_tool_result)
-from agent.tools import PUBLIC_TOOL_ARGUMENTS, TOOL_SPECS, TOOLS
+from agent.tools import PUBLIC_TOOL_ARGUMENTS, TOOL_SPECS, TOOLS, attested_keyword_slug
 from core_rules_sections import question_parts
 
 MAX_STEPS = 6
@@ -334,6 +334,33 @@ def _rag_evidence_facts(
     return facts
 
 
+def _stat_source_labels(sources: Any, model: Dict[str, Any]):
+    """Use the same field/value check for the fallback text and the web source list."""
+    for source in sources if isinstance(sources, list) else []:
+        if not isinstance(source, dict) or not isinstance(source.get("name"), str) or not source["name"].strip():
+            continue
+        if source.get("scope") == "datasheet_base":
+            yield source, "底本", "", f"（{source.get('date') or '日期未记录'}）"
+        elif source.get("scope") == "stat_amendment":
+            field, value = source.get("field"), source.get("value")
+            if (field not in ("M", "T", "SV", "W", "LD", "OC") or value is None
+                    or model.get(field.lower()) is None or str(model[field.lower()]) != str(value)):
+                continue
+            version = f" v{source['version']}" if source.get("version") else ""
+            date = ""
+            if source.get("date_kind") == "matched_play_start" and source.get("date"):
+                date = f"，匹配赛起始日 {source['date']}"
+            yield source, f"{field} {value} 修订", version, date
+
+
+def _stat_source_note(sources: Any, model: Dict[str, Any]) -> str:
+    notes = []
+    for source, label, version, date in _stat_source_labels(sources, model):
+        page = f" p.{source['page']}" if source.get("page") else ""
+        notes.append(f"{label}：{source['name']}{version}{page}{date}")
+    return "（" + "；".join(notes) + "）" if notes else ""
+
+
 def _evidence_facts(tool_name: str, result: Any) -> List[str]:
     """Bounded facts for deterministic presentation when synthesis is incomplete."""
     if not isinstance(result, dict):
@@ -406,7 +433,12 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
             if unit.get("points") is not None and not ambiguous:
                 facts.append(f"{label}：点数 {unit['points']}")
             if unit.get("historical_points") is not None:
-                facts.append(f"{label}：历史缓存点数 {unit['historical_points']}（非现行）")
+                history_source = unit.get("historical_points_source") or {}
+                scope = "非现行"
+                if (history_source.get("name") and history_source.get("date")
+                        and history_source.get("date_kind") == "snapshot_capture"):
+                    scope += f"；{history_source['name']} 抓取日 {history_source['date']}"
+                facts.append(f"{label}：历史缓存点数 {unit['historical_points']}（{scope}）")
             if unit.get("points") is None:
                 for price in unit.get("official_prices") or []:
                     if not isinstance(price, dict) or price.get("cost") is None:
@@ -457,6 +489,7 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
                                    for key in ("m", "t", "sv", "w", "ld", "oc")
                                    if model.get(key) is not None)
                 if stats:
+                    stats += _stat_source_note(result.get("body_sources"), model)
                     facts.append(f"{label} / {model.get('name') or '模型'}：{stats}")
             qualify(start, datasheet)
         qualify(0, historical)
@@ -566,6 +599,7 @@ def _evidence_sources(result: Dict[str, Any]) -> List[Dict[str, Any]]:
                 if isinstance(item, dict) and item and item not in sources:
                     sources.append(dict(item))
 
+    add(result.get("body_sources"))
     add(result.get("official_sources"))
     add(result.get("sources"))
     if result.get("passages"):
@@ -574,7 +608,11 @@ def _evidence_sources(result: Dict[str, Any]) -> List[Dict[str, Any]]:
     fm = page.get("fm") if isinstance(page, dict) else getattr(page, "fm", None)
     add(fm.get("sources") if isinstance(fm, dict) else getattr(fm, "sources", None))
     records = [result.get("historical_record")]
-    records.extend(unit.get("historical_record") for unit in _evidence_unit_rows(result))
+    for unit in _evidence_unit_rows(result):
+        records.append(unit.get("historical_record"))
+        historical_source = unit.get("historical_points_source")
+        if isinstance(historical_source, dict) and historical_source.get("url"):
+            add([historical_source])
     for record in records:
         if isinstance(record, dict) and record.get("source_url"):
             source = {"url": record["source_url"]}
@@ -597,6 +635,25 @@ _FINALIZE_EVIDENCE_NUDGE = (
     "用这些证据回答能确定的部分，并把剩余缺口明确标为未确认。不要再调用工具，"
     "不要声称已经查到的事实不可用。"
 )
+
+
+_RULE_DEFINITION = re.compile(
+    r'(?:(?P<zh>.+?)\s*(?:这个\s*)?(?:通用\s*)?(?:技能|规则|关键词)\s*'
+    r'(?:的\s*(?:效果|定义)\s*是什么|是什么意思|是什么)'
+    r'|what does (?:the )?(?P<en>.+?) (?:ability|rule|keyword) do)\s*[?？]?',
+    re.IGNORECASE,
+)
+
+
+def _explicit_rule_term(question: str) -> Optional[str]:
+    match = _RULE_DEFINITION.fullmatch(question.strip())
+    if match is None:
+        return None
+    term = (match["zh"] or match["en"]).strip()
+    for left, right in (("「", "」"), ("『", "』"), ("“", "”"), ('"', '"'), ("'", "'")):
+        if term.startswith(left) and term.endswith(right):
+            return term[1:-1].strip()
+    return term
 
 
 class AgentLoop:
@@ -665,9 +722,11 @@ class AgentLoop:
         # requires current evidence for every rules/points question.
         messages: List[Dict[str, Any]] = [dict(m) for m in (history or [])[-12:]]
         messages.append({"role": "user", "content": user_input})
+        definition_term = _explicit_rule_term(user_input) if not history else None
         tool_calls: List[str] = []
         nudged_for_tools = False
         nudged_for_empty = False       # 空 final 只给一次重答机会（评审 M#5）
+        nudged_for_entity_argument = False
         last_exception_tool: Optional[str] = None  # 连续异常检测（评审 M#6）
         has_usable_evidence = False
         evidence_facts: List[str] = []
@@ -708,13 +767,27 @@ class AgentLoop:
                                prior_evidence=prior_evidence())
             return fallback(reason, trace)
 
-        for _ in range(self.max_steps):
+        for step_index in range(self.max_steps):
             # Recovery must run where the successful trace and facts still exist.
             # The outer safety net cannot recover a loop's local evidence.
             try:
                 step = self.llm.next_step(messages, TOOL_SPECS)
                 _validate_action(step)
-                self._validate_tool_arguments(step)
+                try:
+                    self._validate_tool_arguments(step)
+                except PublicToolContractError:
+                    args = step.get("args", {})
+                    if (step["tool"] != "get_entity" or args.keys() != {"name"}
+                            or not isinstance(args["name"], str) or not args["name"].strip()
+                            or nudged_for_entity_argument or step_index + 1 >= self.max_steps):
+                        raise
+                    nudged_for_entity_argument = True
+                    messages.append({"role": "user", "content": (
+                        "上一步未执行。get_entity 的名称参数是 name_or_id。"
+                        "若用户问的是通用技能或核心术语，请改用 get_keyword_definition，"
+                        "名称参数是 keyword。请重新输出一个 JSON 步骤。"
+                    )})
+                    continue
             except Exception as exc:
                 return recover(f"答案整理异常: {public_failure(exc).describe()}")
 
@@ -747,6 +820,17 @@ class AgentLoop:
 
             tool_name = step.get("tool")
             args = step.get("args", {})
+            if (tool_name == "get_entity" and definition_term
+                    and "get_entity" in self.tools and "get_keyword_definition" in self.tools
+                    and args.keys() == {"name_or_id"}
+                    and isinstance(args["name_or_id"], str)
+                    and args["name_or_id"].strip().lower() == definition_term.lower()):
+                # An independently attested glossary definition takes precedence
+                # for the same explicitly named rule. Dispatch it in this step so
+                # the entity resolver cannot suggest unrelated datasheets first.
+                rule_slug = attested_keyword_slug(definition_term)
+                if rule_slug is not None:
+                    tool_name, args = "get_keyword_definition", {"keyword": rule_slug}
             tool_fn = self.tools.get(tool_name)
 
             if tool_fn is None:
