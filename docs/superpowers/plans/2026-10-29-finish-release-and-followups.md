@@ -4,8 +4,9 @@ Written 2026-10-29 from the Oct 29 review (full native run, branch audit, data-d
 diff). It covers every open item from that review. Each step is self-contained:
 read **Global context**, **Decisions**, **Invariants**, then only the step you run.
 
-**Start with R0 today.** The weekly scheduled job runs again **Sun 2026-11-01 04:00**
-and will overwrite the database again.
+**Current checkpoint, Dec 12:** R0–R9 shipped. The weekly update is stage-only.
+Use the status table for the follow-ups and the dated receipts for the scope of
+accepted changes. The October recovery instructions below are historical.
 
 ## Status
 
@@ -33,21 +34,21 @@ and will overwrite the database again.
 | R9 | Release: PR text, merge, handoff notes | R7, R8 | — | default | M | done 2026-11-28: CI skip fix `820951454` (hosted 5,101 passed / 586 skipped), release notes as PR body, PR #75 merged as a merge commit; CLAUDE.md status, devlog, error-notes, learn-notes and memory updated |
 | F1 | Finish the authority rebuild | R9 | F5-prep, F6, F7 | strongest | XL | done — merged in PR #81 (`c230da568`) |
 | F2 | Staged update + safe weekly job | R9 (F2.1–F2.3); F1 (rest) | F1 (F2.1–F2.3 only) | strongest | L | F2.1–F2.3 merged in PR #80 (`a9836e4b3`); F2.4–F2.5 merged in PR #83 (`ee3745be7`); F2.6 parent rendering and hashed HTML handoff merged in PR #92 (`8310b1361`). Done 2026-12-06: the 04:00 scheduled `wh40k-oracle-update` exited 0 with `complete_pending_review` and `publication=false` (`db_update.log`; `db_sources/staged-updates/20261206T120000-41fa0805f2364afeab86c9c1c2fb1332/`). All 3,301 manifest-listed live inputs matched their pre-run SHA-256 and sealed post-run baseline hashes, including `db/wh40k.sqlite` (`d676a56611e195e1b7075000e3b38ea3781fe136414c8d1a92057b0f3cda662b`, mtime 2026-12-03). Both worker traces recorded zero writes outside the stage. The trial warned `10 个中文别名碰撞` (kept the first mapping); no promotion was performed. |
-| F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | Chinese name and alias rulings (rounds 1–5 in `db_sources/staged-updates/20261129T063000-f3-offline2/review/`) replay through PR #98 (`982e68820`), preserving all seven F12 alias rows in copy checks. Route B candidate-cache binding and review preflight merged in PR #100 (`5ab53e9ba`). Reviewed Chinese homonym aliases and canonical-ID handling in wiki tools merged in PR #102 (`7076e5eca`). Promotion and rollback were rehearsed on a miniature copy. Live promotion remains open. The December 2 owner decisions keep Invader ATV `000001158` current and require the Praesidium Shield surcharge placement fix. Resealing is in progress on `fix/f3-atv-praesidium`. The owner accepted Docker/API-image verification as an outstanding gap. Review the F12-bound stage's prices, current-unit changes and downloads catalogue (earlier inventory: 12 new, 26 revised, 8 removed), then complete the remaining F3 promotion checks. |
-| F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | PR1 lifecycle ledger and reviewed policy merged in PR #103 (`2c90c894f`). PR #107 (`9585b7f53`) merged the read-only source coverage audit. No retirement decisions applied. Remaining work: source gaps, decisions, imports, localization, DSL, wiki, benchmark and publication. |
-| F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | F5.1 and F5.2 preparation merged (PR #86 `4e9bfa377`, PR #90 `b4de4dce8`). F5.3 consolidates 13 overlays (2 integrated, 11 prepared, 0 unstarted). F5.4 catalogue and scoped literal PDF checks complete (22 guarded rows / 24 cells). F5.5 Fix A merged in PR #105 (`f06cc501f`), keeping the official restore transaction whole on stage failure. Fix B (Chinese pairing and wiki paths, `fix/f5-5-zh-wiki-r2`), source follow-up, F5.5 rehearsal and F3 promotion remain open. |
-| F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | keyword links #87, synthetic price fixtures #88, benchmark #41 #89, reviewed aliases and Dreadherder preview #106. PR #114 merged into `main` (`b91c6aac2`): 13 rebuildable historical T’au lookup aliases. Post-F3 copy: 25/47 historical spellings proven for their canonical identities (including those 13 new lookup aliases), 21 unproven, 1 faction conflict. Black Library `2904` and two weapon name cells rehearsed on the existing Legends card; four quarantines still return wrong identities. Neither Bike name nor any of the 30 released Ork rules verified from official public sources; the Ork mirror bodies are deferred. Candidate DB at `D:/Project/f-scratch/f6/20261204T041123Z/` and candidate detail cache were not promoted. |
+| F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | Promoted 2026-12-03. The sealed SQLite DB, MFM and Black Library list caches, and raw MFM snapshot are installed. Owner rulings shipped in [#112](https://github.com/sha156/wh40k-oracle/pull/112). The Dec 7 audit confirmed the then-live hashes, all three rollback copies and all 31 raw files. The requested Unicode R8 run completed at 82.6%. All 46 source decisions were staged on copies. Answer quality, full acceptance, live indexing/wiki and Docker/API-image verification remain open. See [F3 evidence and remaining work](#f3--adopt-current-official-data-re-baseline). |
+| F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | PR1 lifecycle ledger and reviewed policy merged in PR #103 (`2c90c894f`). PR #107 (`9585b7f53`) merged the read-only source coverage audit. Owner scope is officially verifiable fields only. The [#120](https://github.com/sha156/wh40k-oracle/pull/120) integration candidate with `571f50c57` passed 6,189 full-suite and 452 focused tests on the history copy. Merge, deployment and broader source adoption remain open. |
+| F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | F5.1–F5.4 complete within the reviewed scope. F5.5 Fix A [#105](https://github.com/sha156/wh40k-oracle/pull/105) and Fix B [#111](https://github.com/sha156/wh40k-oracle/pull/111) merged. The [Dec 7 copied rehearsal](../reports/2026-12-07-f55-copied-rehearsal.md) ([#117](https://github.com/sha156/wh40k-oracle/pull/117)) verified 307 guarded rows / 419 cells, rollback and replay, and 189 F5-only wiki file changes with 0 lint errors. Dec 10 cross-rehearsal and opt-in copy gate passed. The owner retained Aquila with official prices and historical-card disclosure. F5 deployment awaits the December-reconciled gate and separate approval. |
+| F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | Keyword links #87, synthetic price fixtures #88, benchmark #41 fix #89, reviewed aliases and Dreadherder preview #106. [#114](https://github.com/sha156/wh40k-oracle/pull/114) merged 13 rebuildable historical T’au lookup aliases (`b91c6aac2`). The Dec 7 source recheck (`D:/Project/f-scratch/f6/20261207T092608Z-research/REPORT.md`) found 0 newly proven, 53 still unproven and 5 contradicted across 58 open items. The F6-only SQLite and detail-cache promotion completed Dec 10 (`7f6c9ec6…`, `5b1fbe25…`). See [publication receipt and scope](#f6--long-tail-data-gaps-and-test-quality-small-independent-prs). |
 | F7 | Docker restart durability | R7 | anything | default | S | F7.1 start-on-login enabled 2026-11-28; F7.2 runbook `docs/operations/docker-restart.md`; F7.3 verified 2026-11-30 after an unplanned reboot (evidence `finish/F7/F7.3-20261130/`) |
-| F8 | Repo hygiene + CLAUDE.md trim | R9; F1, F2, F5 for their worktrees | — | default | M | PR #97 (`a079977cd`) archived the dated `CLAUDE.md` checkpoints and progress log verbatim and added the worker commit-subject rule. The learn-notes decision is recorded. Saved the PR25 stash patch and verified the recovery bundle before removing six worktrees and deleting 34 local and 15 origin branches. Kept F2/F5/F14, worktrees with protected databases or local changes, and release branches outside main ancestry where required. Evidence is in `finish/F8/` and `archive/f8-hygiene-20261201/`. Task 6 archives `archive/drift-20261101/` after F3. The upstream GNHF prompt change remains open; review done, see `D:/Project/f-scratch/f8/20261207T091523Z/REVIEW.md`. |
+| F8 | Repo hygiene + CLAUDE.md trim | R9; F1, F2, F5 for their worktrees | — | default | M | PR #97 (`a079977cd`) archived the dated `CLAUDE.md` checkpoints and progress log verbatim and added the worker commit-subject rule. The learn-notes decision is recorded. Saved the PR25 stash patch and verified the recovery bundle before removing six worktrees and deleting 34 local and 15 origin branches. Kept F2/F5/F14, worktrees with protected databases or local changes, and release branches outside main ancestry where required. Evidence is in `finish/F8/` and `archive/f8-hygiene-20261201/`. Dec 10 drift tar and restoration verified. Seven named idle worktrees were removed with owner approval and all branch refs retained. The owner chose project-local GNHF only. `chore/f8-project-local-gnhf` at `7ba0c2df2` tested fresh online and offline setups of v0.1.53 with the pinned prompt; both builds passed 18 tests and produced the same CLI bytes. The global v0.1.41 installation stayed unchanged. The launcher is on the feature branch, not on `main`. Earlier review: `D:/Project/f-scratch/f8/20261207T091523Z/REVIEW.md`. |
 | F9 | Card/chat abilities keep English rows; stop counting the faction heading (Captain, R7 chat 06) | R9 | F1–F7 | default | M | done — merged in PR #76 (`f459b096c`) |
-| F10 | 07b Core-Rules coverage: section-aware retrieval (§05.04 with p.16–17), passage-aware packing instead of the 2,600/1,200 character cut, keep retrieved evidence when the step budget ends instead of `_fallback` replacing it | R9 | F1–F9 | strongest | M | PR #82 merged (`96c227fda`); loose-end fixes merged in PR #95 (`f130a3592`). Emergency summaries keep whole PDF passages and Wiki sections, and an oversized top passage or first section becomes a bounded excerpt that keeps its heading and rule text and is marked 节选; explicit Core Rules requests use PDF evidence first and balance multipart retrieval. Natural-language 07b live replay improved 0/5 → 5/5 (pp.16–17 and §05.04, indexed p.18 / printed p.19). Strict source-grounded paraphrase results were split fire 0/2 → 0/2, delayed allocation 1/2 → 1/2, and English 0/2 → 0/2. Unchanged v3.7 scored 83.5 (96 correct / 11 partial / 8 wrong) vs R8c 77.4 and same-assets control 82.6. Final #14/#16/#17 had identical source lists to the control and were factually correct, but hit the dated-source cap; the earlier #14 retrieval miss was removed by scoping the multipart expansion to Core Rules. Laptop full suite after the excerpt fixes: 6,023 passed, 0 failed/errors/skips. Dec 3 continuation merged into `main` in PR #113 (`0dcb84b0d`, `fix/f10-coverage-citations`): the first Core Rules search on a fresh multipart question preserves the original wording; the section lane keeps the opening rule and uses explicit chapter links to cover another step. On the real index, the model received all five clauses in one search: verbatim 2/5 → 5/5, split fire 2/5 → 5/5, delayed allocation 4/5 → 5/5, English 2/5 → 5/5. The web formatter keeps retrieved pages named inline and falls back to the original prose if layout drops one. In one live replay each, split fire and English both linked target selection to p.16 and excess attacks to p.18; delayed allocation was checked offline only. Full benchmark and broader live repeatability are pending host verification; no gold or active assets changed. Earlier evidence: `finish/F10/loose-ends/` (excerpt fixes in `excerpt-fix/` and `excerpt-fix-2/`). |
+| F10 | 07b Core-Rules coverage: section-aware retrieval (§05.04 with p.16–17), passage-aware packing instead of the 2,600/1,200 character cut, keep retrieved evidence when the step budget ends instead of `_fallback` replacing it | R9 | F1–F9 | strongest | M | PR #82 merged (`96c227fda`); loose-end fixes merged in PR #95 (`f130a3592`). Emergency summaries keep whole PDF passages and Wiki sections, and an oversized top passage or first section becomes a bounded excerpt that keeps its heading and rule text and is marked 节选; explicit Core Rules requests use PDF evidence first and balance multipart retrieval. Natural-language 07b live replay improved 0/5 → 5/5 (pp.16–17 and §05.04, indexed p.18 / printed p.19). Strict source-grounded paraphrase results were split fire 0/2 → 0/2, delayed allocation 1/2 → 1/2, and English 0/2 → 0/2. Unchanged v3.7 scored 83.5 (96 correct / 11 partial / 8 wrong) vs R8c 77.4 and same-assets control 82.6. Final #14/#16/#17 had identical source lists to the control and were factually correct, but hit the dated-source cap; the earlier #14 retrieval miss was removed by scoping the multipart expansion to Core Rules. Laptop full suite after the excerpt fixes: 6,023 passed, 0 failed/errors/skips. Dec 3 continuation merged into `main` in [#113](https://github.com/sha156/wh40k-oracle/pull/113) (`0dcb84b0d`): the first Core Rules search on a fresh multipart question preserves the original wording; the section lane keeps the opening rule and uses explicit chapter links to cover another step. On the real index, the model received all five clauses in one search: verbatim 2/5 → 5/5, split fire 2/5 → 5/5, delayed allocation 4/5 → 5/5, English 2/5 → 5/5. The web formatter keeps retrieved pages named inline and falls back to the original prose if layout drops one. In one live replay each, split fire and English both linked target selection to p.16 and excess attacks to p.18; delayed allocation was checked offline only. Dec 7 host verification at `b91c6aac2`: unchanged v3.7 scored 86.1 (99 correct / 10 partial / 6 wrong of 115). The historical runs used different DBs. #87 and #89 regressed in that run; the Dec 10 glossary candidate subsequently passed 3/3 live for each, not a new full benchmark. All nine multipart trials delivered all five clauses to model context and cited pp.16 and 18 in the answers. Full visible coverage was split fire 2/3, delayed allocation 3/3 and English paraphrase 1/3. Visible-answer completeness remains open. Dec 7 report (`D:/Project/f-scratch/f10/20261207T092733Z-verify/REPORT.md`). Earlier evidence: `finish/F10/loose-ends/` (excerpt fixes in `excerpt-fix/` and `excerpt-fix-2/`). See [Dec 10 candidate evidence](#f10--december-10-candidate-evidence). |
 | F11 | Tighten the `get_entity` unique-title-substring fallback: 49 newly surfaced wrong pages (e.g. `Blast` → Kustom Boosta-blasta, `增援` → 撤退并增援); try Latin word boundaries, query/title length ratio ≈0.5, skip keyword names; keep the multiple-title hint through the near-miss return | R9 | F1–F10 | default | S | done — merged in PR #78 (`0f2f76c76`) |
 | F12 | Restore identity-only aliases for retired spellings that still name live units (XV107, 冷星战斗服指挥官, 幻影泰坦, 警戒者小队, 坦克指挥官 → ambiguous), clean `name_zh` suffixes such as （疑似删除）, re-pin the DB (R8 #4, #44, #52, #63, #111) | R9 | F1 | strongest | M | done — merged in PR #91 (`99c157da0`) |
 | F13 | DB corrections: Berzerkers T5 (World Eaters FP v1.3), #114/#115 point values vs the Sep 14 MFM | F3 | — | strongest | S | done — merged in PR #104 (`45981cd62`) |
 | F14 | Weapon-name lookup from DB weapon rows (R8 #3, 高能融合炮) | R9 | F12 | default | M | merged (PR #96, `80019d4c1`). Read-only bilingual lookup returns profiles, carriers, factions and recorded sources. Offline #3 matches S 10, AP −4, D6; native 6,052 passed, 0 failed/errors/skips (`finish/F14/`). Review added per-carrier web citations; the rerun with them is native 6,053 passed, 0 failed/errors/skips (`finish/F14/review/`). Known limit, not changed: the web evidence digest keeps only each tool's last call. |
 | F15 | Keep earlier tool findings when the loop falls back to PDF search (R8 #119) | R9 | F10 | strongest | S | done — merged in PR #77 (`23b179bcb`) |
 | F16 | Carry the source book and date in datasheet/points tool output so dated-source coverage can be met (R8c: 15 contract questions still "missing", e.g. #113 factually right but capped) | R9 | F12–F15 | default | S | done — merged in PR #79 (`25ae709b3`) |
-| F17 | Disambiguate the inherited aliases `反击者突击艇` and `打击小队` | F3 | — | default | S | Open. `反击者突击艇` selects Black Templars Repulsor `000002791` without chapter evidence, although generic Repulsor `000002721` has the same names. `打击小队` silently selects T’au Strike Team `000000411`, and Grey Knights Strike Squad `000000381` is unreachable through prefix matching. |
+| F17 | Disambiguate the inherited aliases `反击者突击艇` and `打击小队` | F3 | — | default | S | Done in [#116](https://github.com/sha156/wh40k-oracle/pull/116) (`b9f62e784`). Bare `反击者突击艇` lists Space Marines and Black Templars Repulsors (`000002721`, `000002791`). Bare `打击小队` lists Grey Knights Strike Squad and T’au Strike Team (`000000381`, `000000411`). Qualifiers resolve exactly. The offline copy comparison found zero other alias changes. All 269 focused tests passed with 0 skips. Four offline benchmark anchors matched and live model benchmarking was outside scope. Verification report (`D:/Project/f-scratch/f17/20261207T092648Z/REPORT.md`). |
 
 Model tiers: **strongest** = Opus-class (or Codex's top tier) for design, review and
 judgement; **default** = Sonnet-class for mechanical work. Sizes: S < 1 h,
@@ -563,8 +564,8 @@ own both.
 7. Commit the regenerated wiki and the guard test.
 
 **Exit:** the receipt holds the new baseline hash; the counts match; the tests pass;
-lint has 0 errors; the wiki diff is limited to the expected pages. The FAISS index is
-deliberately not rebuilt; R9's release notes state this, and F3 refreshes it.
+lint has 0 errors; the wiki diff is limited to the expected pages. The FAISS index
+was deferred at release. The refresh remains an F3 follow-up.
 
 **Rollback:** `cp -p $EV/pre-publish.sqlite db/wh40k.sqlite`, then revert the wiki
 commit.
@@ -846,34 +847,94 @@ canonical full-body declarations remains pending a separately reviewed bundle.
   units.
 - **Owner decisions, 2026-12-02:** Keep Invader ATV (`000001158`) current and move
   the Praesidium Shield +25 points surcharge from unit-size tiers to wargear
-  options. The stage is being resealed on `fix/f3-atv-praesidium`. Docker/API-image
-  verification remains an accepted gap. Carry the two inherited aliases unchanged
-  for this promotion; F17 tracks disambiguation.
+  options. Both rulings shipped in [#112](https://github.com/sha156/wh40k-oracle/pull/112)
+  (`415dea4e9`). F3 carried forward the two inherited aliases. F17 shipped
+  their disambiguation separately.
+- **Review and publication history:** PR #98 (`982e68820`) replayed the five rounds
+  of Chinese-name and alias rulings in
+  `db_sources/staged-updates/20261129T063000-f3-offline2/review/` and preserved the
+  seven F12 alias rows in copy checks. Route B cache binding and review preflight
+  merged in #100 (`5ab53e9ba`). Reviewed homonyms and canonical-ID handling in wiki
+  tools merged in #102 (`7076e5eca`). Promotion and rollback were rehearsed on a copy.
+- **Historical F3 baseline, 2026-12-03:** The receipt records `promoted` for
+  `db/wh40k.sqlite`, `db_sources/mfm/mfm_points.json`,
+  `db_sources/blacklibrary/units.json` and the sealed raw MFM snapshot. The Dec 7
+  audit verified SQLite SHA-256
+  `d676a56611e195e1b7075000e3b38ea3781fe136414c8d1a92057b0f3cda662b`,
+  both live caches, all three rollback copies and all 31 raw files. See the
+  promotion receipt (`D:/Project/py/RAG/db/backups/f3-promotion-20261203T114854Z/promotion-receipt.json`)
+  and Dec 7 verification and rollback notes (`D:/Project/f-scratch/f3/20261207T092658Z/PROMOTE.md`).
+  This is the frozen baseline for the F3 copy checks and Unicode R8 run below.
+  The Dec 10 F6 promotion superseded its live SQLite hash.
 
-**Tasks**
+**Remaining tasks**
 
-1. Triage `python -m db_compile downloads --check` (proxy). Run `--harvest` only after
-   review.
-2. Run a staged online capture (`update --stage-only`) and review its report:
-   - price changes and ledger rows;
-   - changes to the current set;
-   - each of the 100 changed and 51 lost Chinese names: accept or reject;
-   - alias changes: the reviewed alias set is not overwritten without approval.
-3. Stop the API container first (`docker compose stop api`). Its read-only mount can
-   still block a Windows replace. Publish through the F1 path, record the new
-   baseline hashes, then `docker compose start api`.
-4. Re-pin the hash-pinned tests (grep for `afb9b99da103`, `a497c85edbc0`, `20f3c54d`),
-   naming the reviewed source change in each commit.
-5. Rebuild the vector index if Black Library or documents changed
+1. **Copy staging complete.** `e9ac6d7b0` applied the 46 catalogue decisions to
+   copied sources: 139 archived PDFs, 754 scoped documents (570 EN, 184 ZH).
+   The [source decision packet](https://github.com/sha156/wh40k-oracle/commit/b3dda3930)
+   does not authorize a live update. The two Custodes corrections still lack
+   verified current carriers. Do not publish mirror-only values as official.
+   See `D:/Project/f-scratch/f4/source-adoption-20261210/approved-stage-v1/adoption-manifest.json`.
+2. Finish the F3 follow-up and independent full-suite acceptance. Reconcile
+   hash-pinned tests against the reviewed sources (search for `afb9b99da103`,
+   `a497c85edbc0`, `20f3c54d`) and document each changed pin. The `fix/f3-atv-praesidium`
+   follow-up (copy checks `verified-focused.xml` 654 passed and
+   `verified-offline-gates.xml` 438 passed, 0 skips) remains pending. The separate
+   four-file `fix/main-red-tests` candidate `571f50c57` passed all 6,174 tests and
+   remains unmerged on its own branch. See the candidate
+   report (`D:/Project/f-scratch/red-tests/20261207T092722Z/laptop-verification-01/verification-report.md`).
+3. Complete live wiki regeneration and lint. Rebuild the vector index if Black
+   Library or documents changed
    (`./.venv/Scripts/python.exe ingest.py --rebuild`), and diff document identity
-   against the 3,404 / 1,128 baseline.
-6. Create a new benchmark expectation version only for reviewed official facts, then
-   re-run R8.
+   against the 3,404 / 1,128 baseline. In the Dec 7 scratch copy, Windows `tar`
+   corrupted non-ASCII wiki paths. The first-generation wiki handoff on the
+   separate branch at `5b1ef83175` reproduced all 4,978 files byte-for-byte
+   with zero lint errors on a copy. Live installation remains pending. See the
+   manifest and lint logs (`D:/Project/f-scratch/f3/wiki-handoff-replay-t3-c5ba9dbd/`).
+4. **Requested Unicode R8 execution complete.** The run on [#119](https://github.com/sha156/wh40k-oracle/pull/119)
+   at `9bb9814bd` completed all 115 questions on unchanged v3.7 gold with exit 0
+   and scored 82.6% (95 correct, 15 partial, 5 wrong). It recorded 26 degraded
+   answers and 8 of 21 dated-source contracts qualified. Answer quality and
+   source coverage still require sign-off. Version benchmark expectations only
+   for reviewed official facts. See the Unicode run report
+   (`D:/Project/f-scratch/f3/r8-unicode-20261210T071808Z-6891a5/REPORT.md`).
 
-**Exit:** the new baseline is recorded; the full suite, lint and benchmark are green.
+   The earlier F3 diagnostic with distorted wiki paths exited 0 and scored
+   88.7% (102 correct, 8 partial, 5 wrong). A separate Dec 7 Unicode attempt
+   failed embedding initialization before scoring and exited 1. The diagnostic
+   JSON and initialization logs are under
+   `D:/Project/f-scratch/f3/20261207T092658Z/integrated/`. F10's 86.1 came from
+   its own benchmark on `b91c6aac2`.
+   **Dec 12, copy verification:** `d2adcb594` plus the reviewed 13-file overlay
+   preserves field-specific citations through failed synthesis and web formatting,
+   includes all four current faction prices alongside two historical subjects in
+   the Chinese homonym probe, and no longer prices spelling guesses as exact
+   matches. The original real-asset run had 2 failures and 24 skips. After
+   authenticating the F6 ability delta and staging all 11 retained CSVs, the
+   affected modules passed 47/47 and the separate dated-source module passed
+   17/17. Running the acceptance file alongside its parent had omitted it.
+   These focused results do not certify the full suite. The offline replay of
+   115 stored questions and 21 contracts is not a new benchmark score.
+
+   The offline index validator matched exactly 1,127 of 1,127 selected Black
+   Library documents against the 3,403-member copy. It excluded the undated
+   Legends capture `2904` before indexing. Structured historical lookup remains
+   available; neither a new history vector nor a live index was installed.
+   Evidence: `D:/Project/f-scratch/finish-20261212/RELEASE-CHECKPOINT.md`.
+5. Docker/API-image verification remains an owner-accepted gap. For future
+   authorized maintenance, stop the API before a database replacement because
+   the Windows read-only bind mount can block it.
+
+**Exit:** the baseline is recorded. The full suite, lint and benchmark remain
+independent acceptance gates.
 
 ## F4 — New Adeptus Custodes codex content
 
+- **Dec 10 owner decision:** Stage officially verifiable fields only. Leave
+  mirror-only numbers out. The integration candidate combined the
+  [#120 history branch](https://github.com/sha156/wh40k-oracle/pull/120) with
+  `571f50c57` at `22f29f597`. That combination passed 6,189 full-suite tests and
+  452 focused tests on the history copy. Merge to main and deployment remain pending.
 - **Depends on:** F3. **Parallel with:** F5. **Model:** strongest for DSL; default for
   the import.
 - **Context:** 11 official units have no datasheet: Custodian Guard Sodality, Sentinel
@@ -929,12 +990,40 @@ source; tests and lint are green.
 3. **Done.** Combine all 13 overlays into the shared report.
 4. **Catalogue and scoped literal PDF checks done 2026-12-01.** The replacement
    Sororitas, Mechanicus and Imperial Agents PDFs support all 22 guarded rows
-   (24 cells). Five Agents citations moved from page 10 to page 8. Follow up on
-   the wider source changes and Aquila Kill Team removal before F5.5, and address
-   both Custodes Printed Product Update entries through F3/F4. See the
+   (24 cells). Five Agents citations moved from page 10 to page 8. The October
+   Agents PDFs omit Aquila Kill Team and the promoted MFM still lists it. On
+   Dec 10 the owner retained Aquila's card and history and its official prices,
+   with the disclosure “Current rule body unverified”. F4 owns the current
+   Custodes Codex and scoped Printed Product Update entries for Auric Champions'
+   Superior Creation and the Dawneagle Shield-Captain's Leader entry. See the
    [literal verification report](../reports/2026-10-01-official-field-preflight-acceptance.md#f54-literal-pdf-verification).
-5. Do a guarded copied rehearsal (A/B/C row-state chains, rollback and idempotency
-   controls), then promote the data, DSL, Chinese and wiki changes.
+5. **Guarded copy rehearsal complete 2026-12-07.** All 307 rows reached their
+   expected targets across 419 guarded cells. Rollback and replay controls passed.
+   The F5-only wiki diff changed 187 Markdown and two JSON files with zero lint
+   errors. The F5-related rerun on the frozen release DB and pinned sources passed
+   476 tests. Six reviewed-overlay and real-corpus DSL checks passed on the
+   candidate. Two release-era assertions on the F3 copy reflect approved names
+   already present in the F3 baseline and identical in the no-F5 control and
+   candidate. The full repository suite remains open. Optional overlay release
+   and promotion still require pinned restore inputs, outstanding source decisions
+   and reviewed installation steps. See the
+   [copied rehearsal](../reports/2026-12-07-f55-copied-rehearsal.md).
+6. **Dec 10 cross-rehearsal and opt-in gate:** Both F5/F6 orders reached the same
+   logical rows on copies. The F5 gate with Aquila's disclosure and paired rollback
+   passed against the published F6 pair. F5 deployment remains pending the
+   December-reconciled gate, which is in progress, and separate release approval.
+   See the approval sheet (`D:/Project/f-scratch/f5-f6-20261210/APPROVAL.md`).
+7. **Dec 12, copy-only gate:** The owner chose no December current cost for the
+   Exhibition of Slaughter Periapt. November's 20 is dated evidence only; the
+   Spectacle of Spite version remains 25. Do not alias either to Prelude Performer.
+   The normalized warm copy matched the prior cold rebuild logically, not byte
+   for byte. The strengthened offline profile passed 117 focused tests and 22
+   negative controls for evidence, retention, disclosure and destination drift.
+   Rebuild from scratch and compare again before considering promotion. In the
+   **pre-correction** wiki comparison, 1,362 of 1,725 overlapping paths changed
+   only dates; 363 need further review, including link losses. The earlier 23-file
+   rollback did not cover them. Require a corrected paired render, lint, source
+   checks and a complete rollback test. No live F5 installation is authorized.
 
 **Exit:** promoted with evidence; tests and lint green.
 
@@ -942,40 +1031,63 @@ source; tests and lint are green.
 
 - **Depends on:** R9. **Model:** default.
 
-The 2026-11-29 [source audit](../reports/2026-11-29-f6-long-tail.md) completed the
-four searches below without changing runtime data. Keep unresolved items open for
-new source evidence; repeat Black Library rechecks periodically.
+The 2026-11-29 [source audit](../reports/2026-11-29-f6-long-tail.md) established
+the initial backlog. The Dec 7 recheck covered 58 open items: 0 newly proven,
+53 still unproven and 5 contradicted. It opened no PR. Keep the unresolved cases
+open for new evidence. See the
+report (`D:/Project/f-scratch/f6/20261207T092608Z-research/REPORT.md`),
+item classifications (`D:/Project/f-scratch/f6/20261207T092608Z-research/classifications.json`)
+and verification record (`D:/Project/f-scratch/f6/20261207T092608Z-research/verification.txt`).
 
 PR #106 merged the December 1 code for 11 lookup aliases, the official Dreadherder
 preview priced by MFM, and the source binding for Black Library detail `2904`.
-The post-F3 DB already contains the aliases and preview, but not the Chinese
-projection for `2904`. The December 4 UTC follow-up replayed the approved detail
+The frozen F3 DB already contained those 11 aliases and the preview. The
+December 4 UTC follow-up replayed the approved detail
 cache and verified a scoped DB candidate: 13 new lookup aliases, the `2904`
 community detail and identity rows, and two weapon names on the existing
 Legends Imperial Space Marine. Display names, numerical profiles, prices and
-matched-play membership are unchanged. The DB/cache candidate awaits promotion.
-The changed Black Library listings `2742` and `2754` remain excluded pending review.
+matched-play membership were unchanged. That rehearsal is preserved under
+`D:/Project/f-scratch/f6/20261204T041123Z/`.
 
-Tasks:
+**Dec 10 publication:** The F6-only swap installed SQLite SHA-256
+`7f6c9ec6f72cc538189f38c39a4838167212fe229ca93474b01a136e4938f58c` and the
+Black Library detail cache SHA-256
+`5b1fbe256a21862a5e33a20cfbfcef5cecea1c2df19800e99e0443abced46bdd`.
+The scoped delta added 13 alias rows and detail and identity rows for `2904`,
+and localized two Imperial Space Marine weapon labels. Current membership held
+at 997. Publication scope was SQLite and the detail cache. F5, wiki and FAISS
+were outside that scope. The rollback SQLite hash is the frozen F3 hash above.
+See the promotion receipt
+(`D:/Project/py/RAG/db/backups/f6-20261210T120916Z-a9a9ef66/PROMOTION-RECEIPT.json`).
+The changed Black Library listings `2742` and `2754` remain excluded. The Dec 12
+check confirmed listing changes but no corresponding verified detail identities.
+The two public GW catalogues yielded no new titles for the missing Custodes and
+Ork material. This limited check does not establish that a withdrawn title has
+no replacement elsewhere, or that the text of a shared title is unchanged.
+See `D:/Project/f-scratch/finish-20261212/source-deltas/REPORT.md`.
+
+Source status and maintenance:
 - Find public official rules for Gunwagon, Runtherd and the 28 Ork enhancement keys.
-  **Audit:** MFM confirms all prices, but 0/30 full released rules were verified
-  from official public sources. Wahapedia 11e has both datasheets and all 28 exact
-  enhancement keys; defer mirror-body import to the owner-approved track.
-  Keep the existing preview labels, including Dreadherder.
+  **Dec 7:** Official MFM confirms prices for both units and all 28 enhancements.
+  The public official material reviewed verified 0/30 full released Codex bodies.
+  Dreadherder is an official preview. Wahapedia 11e has both datasheets and all
+  28 exact enhancement keys. Mirror-body import remains deferred to the
+  owner-approved track.
 - Add Chinese names for Captain on Bike `000002702_w4` and `_w9` only with source
-  evidence. **Audit:** the official Chinese PDFs and Black Library do not establish
-  either exact profile's Chinese name; retain English.
-- Search for provenance for the 47 unsupported historical canonical names.
-  **Audit:** 25 exact spellings now have non-retired, canonical-identity evidence
+  evidence. **Dec 7:** neither exact profile has a verified Chinese name.
+  Keep both in English.
+- Retain the provenance tally for the 47 historical canonical names.
+  **Dec 7:** 25 exact spellings have non-retired, canonical-identity evidence
   (12 existing aliases and 13 newly reviewed community aliases). Twenty-one remain
   unproven; one Grey Knights Stormhawk spelling has only cross-faction exact evidence
   and conflicts with the Grey Knights official Chinese spelling. No display name changed.
 - Periodically recheck the 4 quarantined Black Library wrong-identity responses and
   the remaining source gaps upstream (`scripts/fetch_blacklibrary_details.py`).
-  **Audit:** `2904` was verified again and is in the scoped DB/cache candidate;
-  fresh requests for `992`, `1001`, `1002`, and `1094` still return the wrong identities.
-  Nothing was written to the live database or detail cache.
-- Fix benchmark #41 (Ork Boyz, partial).
+  **Dec 7:** Fresh requests for `992`, `1001`, `1002` and `1094` still return
+  wrong-faction identities. All four remain quarantined. Live database and
+  detail-cache hashes matched before and after the Dec 7 recheck. Verified
+  detail `2904` was published in the Dec 10 F6 swap.
+- Benchmark #41 (Ork Boyz, partial) fix merged in PR #89.
 - In the keyword index, link "规则页 NN.NN" to the core-rules section pages.
   Implemented on `feat/f6-keyword-rule-links`. The generated Markdown and Codex link all
   37 numbered entries to verified sections. The 13 unit-specific entries have no section number.
@@ -1020,7 +1132,38 @@ Tasks:
 5. Change the GNHF convention so commit subjects describe the change. 101 of PR #75's
    139 commits read "knowledge handoff… no additional edits were needed", including
    ones that change code. Record this as a learn-notes decision.
-6. After F3, archive `archive/drift-20261101/` per the archive conventions.
+6. **Dec 10:** Verified the drift tar and a restoration of all 130 files and nine
+   directories. The original archive was retained. With explicit owner approval,
+   exactly the seven named idle worktrees in the cleanup receipt were removed,
+   with all branch refs retained. See the cleanup receipt
+   (`D:/Project/f-scratch/f8/drift-20261210/cleanup-20261210T123117405854Z/RECEIPT.json`).
+   The project-local launcher was verified in online and offline installations
+   (18 tests each, identical CLI bytes). The implementation is on the feature
+   branch at `4b0481d5a`; integration into `main` remains open. Do not change the
+   global installation or submit a third-party PR.
+
+## F10 — December 10 candidate evidence
+
+- Keyword candidate `c4182ebb1` passed live 3/3 each for #87 and #89. See the
+  keyword report (`D:/Project/f-scratch/f10/semantic-c4182-20261210T084634Z/REPORT.md`).
+- The multipart branch checkpoint `924224594` passed 8/9 visible and 6/9 raw
+  answers in its live trial. Completeness remains open. See the
+  multipart report (`D:/Project/f-scratch/f10/live-924224594/REPORT.md`).
+- Experimental `c3ac8e821` remains disabled by default and is a no-go after two
+  withheld questions exposed confusion between actor and timing. Earlier offline
+  in-scope checks passed 6/6 and 5/5, and 870 focused tests passed. The experiment
+  used zero paid runs. See the experiment report
+  (`D:/Project/f-scratch/f10/production-retrieval-6bc958d9/REPORT.md`).
+- **Dec 12: keep the experiment disabled.** On the independently authored
+  24-question scope check, both the initial candidate and a separately written
+  revision deferred all 12 eligible and all 12 ineligible queries. Only the
+  latter 12 were correct. This was a routing check, not a retrieval or answer
+  score. The later time-marker and allocation fixes passed 126 focused tests.
+  Replaying the original first retrieval for each of 27 archived responses
+  reproduced all 27 prior web event streams and verified eight distinct spans
+  against the PDF. These are just three unique questions, not 27 fresh trials.
+  Keep the independently verified glossary fix separate from this experiment. Evidence:
+  `D:/Project/f-scratch/finish-20261212/scope-next/scope-summary.json`.
 
 ---
 
@@ -1113,6 +1256,23 @@ Tasks:
 
 - 2026-12-01 — Recorded the F2, F3, F8 and F10 merges and refreshed the `CLAUDE.md` status — the table omitted merged PRs #92, #95, #97, #98 and #100, and the F2 scheduled-run and F3 live-promotion gates are still open — Codex worker.
 
+- 2026-12-07 — Recorded the Dec 3 F3 promotion, F5.5 copied rehearsal, F6 source
+  recheck, F10 host verification and F17 merge — the plan still called for completed
+  work and needed to show the remaining acceptance and adoption decisions —
+  Codex worker.
+
+- 2026-12-10 UTC — Recorded the completed F3 Unicode R8 run, candidate full-suite
+  result and copied wiki handoff — answer-quality approval and live wiki
+  installation remain open — Codex worker.
+
+- 2026-12-10 UTC — Recorded the F6-only publication, F8 archive and authorized
+  cleanup, F3–F5 owner decisions, and scoped F3/F4/F10 candidate evidence —
+  publication and acceptance now reflect the verified receipts — Codex worker.
+
+- 2026-12-12 UTC — Separated copy staging, data verification and actual release
+  for F3–F6, corrected the project-only GNHF scope and recorded the independent
+  F10 routing failure to avoid treating narrow replays as acceptance — coordinator.
+
 ## Review log
 
 The adversarial review was done inline, without a sub-agent, against completeness,
@@ -1144,9 +1304,9 @@ above. Findings and fixes:
    Both now list the exact test files, taken from the worker XML: 314 and 193 cases.
 10. **Verification.** R5 described the per-column check on `units`/`weapons` without
     giving a query. It now includes a script with the explicit allowed-ID sets.
-11. **Safety.** F3 publishes while Docker may be running. On Windows the bind mount
-    can block the replace (compare the still-unexplained PermissionError), so F3 now
-    stops the API container first.
+11. **Safety.** The F3 promotion procedure required stopping the API container
+    before replacement. On Windows the bind mount can block the replace (compare
+    the still-unexplained PermissionError).
 12. **Cost.** The v3.6 benchmark run in R8 is now optional, since it is a second paid
     run.
 13. **F2.1–F2.3 review, 2026-11-28.** Ported only the staged implementation and its
