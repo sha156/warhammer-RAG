@@ -334,6 +334,33 @@ def _rag_evidence_facts(
     return facts
 
 
+def _stat_source_labels(sources: Any, model: Dict[str, Any]):
+    """Use the same field/value check for the fallback text and the web source list."""
+    for source in sources if isinstance(sources, list) else []:
+        if not isinstance(source, dict) or not isinstance(source.get("name"), str) or not source["name"].strip():
+            continue
+        if source.get("scope") == "datasheet_base":
+            yield source, "底本", "", f"（{source.get('date') or '日期未记录'}）"
+        elif source.get("scope") == "stat_amendment":
+            field, value = source.get("field"), source.get("value")
+            if (field not in ("M", "T", "SV", "W", "LD", "OC") or value is None
+                    or model.get(field.lower()) is None or str(model[field.lower()]) != str(value)):
+                continue
+            version = f" v{source['version']}" if source.get("version") else ""
+            date = ""
+            if source.get("date_kind") == "matched_play_start" and source.get("date"):
+                date = f"，匹配赛起始日 {source['date']}"
+            yield source, f"{field} {value} 修订", version, date
+
+
+def _stat_source_note(sources: Any, model: Dict[str, Any]) -> str:
+    notes = []
+    for source, label, version, date in _stat_source_labels(sources, model):
+        page = f" p.{source['page']}" if source.get("page") else ""
+        notes.append(f"{label}：{source['name']}{version}{page}{date}")
+    return "（" + "；".join(notes) + "）" if notes else ""
+
+
 def _evidence_facts(tool_name: str, result: Any) -> List[str]:
     """Bounded facts for deterministic presentation when synthesis is incomplete."""
     if not isinstance(result, dict):
@@ -462,6 +489,7 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
                                    for key in ("m", "t", "sv", "w", "ld", "oc")
                                    if model.get(key) is not None)
                 if stats:
+                    stats += _stat_source_note(result.get("body_sources"), model)
                     facts.append(f"{label} / {model.get('name') or '模型'}：{stats}")
             qualify(start, datasheet)
         qualify(0, historical)
@@ -571,6 +599,7 @@ def _evidence_sources(result: Dict[str, Any]) -> List[Dict[str, Any]]:
                 if isinstance(item, dict) and item and item not in sources:
                     sources.append(dict(item))
 
+    add(result.get("body_sources"))
     add(result.get("official_sources"))
     add(result.get("sources"))
     if result.get("passages"):

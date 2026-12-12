@@ -8,6 +8,7 @@
 除 mock 用例外，末尾两条直接跑真库/真缓存（缺则跳过），断言的是「对账守恒」
 与「补不到的单位不许凭空出现中文正文」这两件本轮真正要保的事。
 """
+import hashlib
 import json
 import sqlite3
 from pathlib import Path
@@ -170,10 +171,21 @@ class TestRealCorpus:
         import shutil
         copy = tmp_path / "repro.sqlite"
         shutil.copyfile(str(DB), str(copy))
-        details = json.loads(DETAILS_CACHE.read_text(encoding="utf-8"))
+        cache = DETAILS_CACHE.read_bytes()
+        release = json.loads((REPO / "tests/fixtures/chinese_name_recovery.json").read_bytes())
+        f6_details = hashlib.sha256(cache).hexdigest() == release["f6_promotion"]["details_sha256"]
+        if f6_details:
+            # Accept the wrapper only for the approved details/list pairing.
+            assert (hashlib.sha256(LIST_CACHE.read_bytes()).hexdigest()
+                    == release["f3_promotion"]["inventory_sha256"])
+        details = json.loads(cache)
         for case in bindings:
-            source = [r for r in details if r.get("id") == case["record"]["id"]]
-            assert source == [case["record"]], case["canonical"]["id"]
+            record, = [r for r in details if r.get("id") == case["record"]["id"]]
+            if f6_details:
+                provenance = record["provenance"]
+                assert provenance["status"] == "retained_previous_cache"
+                record = {**record, "provenance": provenance["previous"]}
+            assert record == case["record"], case["canonical"]["id"]
         populate_zh_details(copy, details)
         conn = sqlite3.connect(str(copy))
         try:

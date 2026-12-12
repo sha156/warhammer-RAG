@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from pathlib import Path
@@ -65,6 +66,42 @@ EXPECTED_ZH_KW_SPANS = 180      # 其中切出的词条段（中文【】写法�
 EXPECTED_EN_ROWS = 4041         # abilities 表行数
 EXPECTED_EN_KW_SPANS = 445      # 其中切出的词条段（英文 [] 写法；kwb 里全是阵营关键词，
                                 # 一条都不该在这里）
+
+
+def _verified_f6_additions(conn: sqlite3.Connection) -> int:
+    """Only the reviewed F6 bundle adds Imperial Space Marine's three abilities."""
+    pins = json.loads((REPO_ROOT / "tests/fixtures/chinese_name_recovery.json").read_bytes())
+    original = pins["source_sha256"]
+    listing = "db_sources/blacklibrary/units.json"
+    details = "db_sources/blacklibrary/details.json"
+    f3 = {**original, listing: pins["f3_promotion"]["inventory_sha256"]}
+    f6 = {**f3, details: pins["f6_promotion"]["details_sha256"]}
+    sources = {key: hashlib.sha256((REPO_ROOT / key).read_bytes()).hexdigest() for key in original}
+    assert sources in (original, f3, f6), "Unreviewed localization bundle"
+
+    binding = conn.execute(
+        "SELECT canonical_id, source_id FROM blacklibrary_detail_identity "
+        "WHERE canonical_id='000000148' OR source_id='2904'"
+    ).fetchall()
+    rows = conn.execute(
+        "SELECT abilities_json FROM unit_zh_detail WHERE canonical_id='000000148'"
+    ).fetchall()
+    if sources != f6:
+        assert binding == [] and rows == []
+        return 0
+
+    assert binding == [("000000148", "2904")]
+    record, = [r for r in json.loads((REPO_ROOT / details).read_bytes()) if r["id"] == 2904]
+    expected = record["detail"]["能力"]
+    assert [item["id"] for item in expected] == [11938, 11939, 11940]
+    assert [json.loads(raw) for (raw,) in rows] == [expected]
+    assert [
+        (item["id"], span.kw.slug, span.kw.text)
+        for item in expected
+        for span in _spans(item.get("contentHtml"))
+        if isinstance(span, AbilityKwSpan)
+    ] == [(11939, "assault", "[突击]")]
+    return 3
 
 
 def _spans(raw_html: str):
@@ -157,6 +194,7 @@ def test_whole_library_spans_lose_no_text_and_have_no_hollow_keywords() -> None:
     """
     conn = sqlite3.connect(str(DB_PATH))
     try:
+        additions = _verified_f6_additions(conn)
         zh_items = []
         for (aj,) in conn.execute("SELECT abilities_json FROM unit_zh_detail"):
             try:
@@ -168,7 +206,7 @@ def test_whole_library_spans_lose_no_text_and_have_no_hollow_keywords() -> None:
     finally:
         conn.close()
 
-    assert len(zh_items) == EXPECTED_ZH_ITEMS
+    assert len(zh_items) == EXPECTED_ZH_ITEMS + additions
     assert len(en_rows) == EXPECTED_EN_ROWS
 
     zh_kw = en_kw = 0
@@ -187,11 +225,12 @@ def test_whole_library_spans_lose_no_text_and_have_no_hollow_keywords() -> None:
                 en_kw += 1
                 assert s.kw.slug and s.kw.base, s.kw.text
 
-    assert (zh_kw, en_kw) == (EXPECTED_ZH_KW_SPANS, EXPECTED_EN_KW_SPANS)
-    _assert_cards_cover_canonical_ability_rows()
+    expected_zh_kw = EXPECTED_ZH_KW_SPANS + (1 if additions else 0)
+    assert (zh_kw, en_kw) == (expected_zh_kw, EXPECTED_EN_KW_SPANS)
+    _assert_cards_cover_canonical_ability_rows(has_f6=bool(additions))
 
 
-def _assert_cards_cover_canonical_ability_rows() -> None:
+def _assert_cards_cover_canonical_ability_rows(*, has_f6: bool) -> None:
     from contextlib import closing
 
     from db_compile.blacklibrary import load_zh_detail
@@ -200,7 +239,7 @@ def _assert_cards_cover_canonical_ability_rows() -> None:
 
     with closing(sqlite3.connect(DB_PATH)) as conn:
         ids = conn.execute("SELECT canonical_id FROM unit_zh_detail").fetchall()
-        checked = 0
+        checked = set()
         for (unit_id,) in ids:
             official = load_abilities(conn, unit_id)
             localized = (load_zh_detail(DB_PATH, unit_id) or {}).get("能力")
@@ -220,8 +259,9 @@ def _assert_cards_cover_canonical_ability_rows() -> None:
                         or entry.get("name") == row.get("name_zh"))
                     for entry in localized
                 ), (unit_id, name, ability.name)
-            checked += 1
-    assert checked == 1107  # F9 release snapshot: units with both ability sources
+            checked.add(unit_id)
+    assert ("000000148" in checked) == has_f6
+    assert len(checked - {"000000148"}) == 1107  # F9 units with both ability sources
 
 
 @needs_assets

@@ -13,7 +13,7 @@ import re
 from typing import Any, Callable, Dict, List, Optional, Protocol
 
 from agent.answer_notes import clean_answer, distinct_notes, qualify_answer, qualify_sections
-from agent.loop import AgentLoop, AgentResult, _evidence_qualifiers, _evidence_unit_rows
+from agent.loop import AgentLoop, AgentResult, _evidence_qualifiers, _evidence_unit_rows, _stat_source_labels
 from web_api.contract import (
     Answer, CalcStep, Cite, Cta, Sensitivity, TraceStep, Verdict,
 )
@@ -79,8 +79,17 @@ def _derive_cites(result: AgentResult, recorder: TraceRecorder) -> List[Cite]:
     for ds_res in recorder.get_results("get_datasheet"):
         if isinstance(ds_res, dict) and ds_res.get("found") and ds_res.get("datasheet"):
             ds = ds_res["datasheet"]
-            _add("L3 结构库 · " + str(ds.get("faction") or "未知"),
-                 term=str(ds.get("name_en") or ""), section="属性块")
+            unit = str(ds.get("name_en") or "")
+            _add("L3 结构库 · " + str(ds.get("faction") or "未知"), term=unit, section="属性块")
+            # Only the recorded tool can supply scoped stat sources. A model's
+            # bibliography or an MFM capture is not evidence for a card field.
+            for model in ds.get("models") or []:
+                if not isinstance(model, dict):
+                    continue
+                for source, label, version, date in _stat_source_labels(ds_res.get("body_sources"), model):
+                    url = source.get("url")
+                    _add(source["name"], page=source.get("page"), term=unit,
+                         section=f"{label}{version}{date}", url=url if isinstance(url, str) else None)
 
     # 武器按名直查：一条武器行的属性属于具体持有单位，逐单位列出处。
     for weapon_res in recorder.get_results("get_weapon_profile"):

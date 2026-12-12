@@ -329,11 +329,13 @@ def entity_resolver(name: str, resolver: Optional[EntityResolver] = None) -> Dic
         "canonical_id": result.canonical_id,
         "name_en": result.name_en,
         "confidence": result.confidence,
-        "candidates": result.candidates,
+        # Multiple spelling guesses also occur in the raw candidate list.
+        # Only selectable identities may be re-queried or expanded into prices.
+        "candidates": [c for c in result.candidates if c not in result.suggestions],
         "suggestions": list(result.suggestions),
     }
     if not result.canonical_id:
-        if result.candidates:
+        if out["candidates"]:
             out["note"] = _RESOLVER_AMBIGUOUS_NOTE
         elif result.suggestions:
             out["note"] = _RESOLVER_NEAR_MISS_NOTE
@@ -1187,7 +1189,7 @@ def get_datasheet(
         if near:
             # Keep a recoverable multiple-match result visible to the agent,
             # but never invite an exact re-query of an unverified suggestion.
-            reason = "ambiguous" if resolved.get("candidates") else "near_miss_only"
+            reason = "ambiguous" if resolved.get("confidence") == "ambiguous" else "near_miss_only"
             return {"found": False, "datasheet": None, "reason": reason,
                     "suggestions": list(near), "note": _RESOLVER_NEAR_MISS_NOTE}
         if resolved.get("confidence") == "ambiguous" and resolved.get("candidates"):

@@ -55,3 +55,26 @@ def test_expand_query_no_alias_returns_unchanged():
     # 纯 ASCII 查询不可能命中任何中文别名键
     q = "hello world 12345"
     assert expand_query(q) == q
+
+
+def test_selected_blacklibrary_corpus_stays_filtered_with_explicit_book_scope(monkeypatch):
+    import app
+    from tests.test_f3_blacklibrary_selection import selected_store
+
+    store = selected_store()
+    manifest = {"defaults": {"edition": "10", "layer": "codex-base"},
+                "books": {}, "prefixes": []}
+    monkeypatch.setattr(app, "_CORPUS_MANIFEST", manifest)
+    monkeypatch.setattr(app, "expand_query", lambda text: text)
+    app._build_bm25.clear()
+    try:
+        bm25 = app.build_bm25(store)
+        assert [d.page_content for d in bm25.docs] == ["current needle"]
+        for scope in (None, ["黑图书馆"]):
+            errors = []
+            dense = app.hybrid_retrieve("needle", store, None, None, scope, errors)
+            assert [p["text"] for p in dense] == ["current needle"] and not errors
+            sparse = app._scoped_bm25(store, bm25, scope)
+            assert [d.page_content for d in sparse.invoke("needle")] == ["current needle"]
+    finally:
+        app._build_bm25.clear()

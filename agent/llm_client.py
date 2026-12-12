@@ -468,6 +468,12 @@ def _deduplicate_price_views(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Keep each faction's price and citation when a grouped reply is oversized."""
     units = []
     for unit in payload.get("units") or []:
+        # The prompt uses historical_points_source for the old tiers and dates.
+        # Drop only its exact singleton mirror, never a distinct citation.
+        history = unit.get("historical_points_source")
+        if history and unit.get("points_sources") == [history]:
+            unit = unit.copy()
+            del unit["points_sources"]
         candidates = unit.get("candidates") if unit.get("points_only") else None
         if candidates and unit.get("ambiguous"):
             unit = unit.copy()
